@@ -61,7 +61,7 @@ mod tests {
     use eqn_core::set::Z;
 
     use super::*;
-    use crate::operator_impl::ZAdd;
+    use crate::number::ZAdd;
 
     type Expr = MonoidExpr<(ZAdd,)>;
 

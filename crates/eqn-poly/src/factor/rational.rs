@@ -2,9 +2,9 @@
 //! primitive one over `\mathbb{Z}`, factored modulo a prime, Hensel lifted
 //! and recombined (Zassenhaus).
 
-use eqn_algebra::field::fraction::{Fraction, FractionField, Q};
+use eqn_algebra::field::fraction::{Fraction, FractionField};
 use eqn_algebra::field::{Fp, PrimeField};
-use eqn_algebra::operator_impl::{ZAdd, ZMul};
+use eqn_algebra::number::{Q, ZAdd, ZMul};
 use eqn_algebra::ring::domain::{GcdDomain, UniqueFactorizationDomain};
 use eqn_core::quotient::Quotient;
 use eqn_core::set::{N, Z};

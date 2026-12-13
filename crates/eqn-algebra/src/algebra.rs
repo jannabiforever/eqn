@@ -32,7 +32,7 @@ mod tests {
 
     use super::*;
     use crate::module::ModuleElem;
-    use crate::operator_impl::{ZAdd, ZMul};
+    use crate::number::{ZAdd, ZMul};
 
     type Integers = (ZAdd, ZMul);
 

@@ -34,7 +34,7 @@ A rewriter uses only the laws of the structure it is written for.
 assume commutativity and leaves it alone.
 
 ```rust
-use eqn_algebra::operator_impl::{ZAdd, ZMul};
+use eqn_algebra::number::{ZAdd, ZMul};
 use eqn_algebra::ring::RingExpr;
 use eqn_algebra::ring::rewriter::{CommutativeRingRewriter, RingRewriter};
 use eqn_core::rewriter::Expression;
@@ -56,7 +56,7 @@ conjugate `-x + 3 + x`.
 ```rust
 use eqn_algebra::group::GroupExpr;
 use eqn_algebra::group::solver::{AbelianGroupSolver, GroupSolver};
-use eqn_algebra::operator_impl::ZAdd;
+use eqn_algebra::number::ZAdd;
 use eqn_core::solver::{Equation, SolutionSet};
 use eqn_core::symbol::Symbol;
 
@@ -80,7 +80,7 @@ Euclidean algorithm, and a unique factorization domain whose `factor` gives
 a unit and powers of primes.
 
 ```rust
-use eqn_algebra::operator_impl::{ZAdd, ZMul};
+use eqn_algebra::number::{ZAdd, ZMul};
 use eqn_algebra::ring::domain::{GcdDomain, UniqueFactorizationDomain};
 use eqn_core::set::Z;
 
@@ -98,7 +98,7 @@ The rationals are the field of fractions of the integers: a quotient of
 fractions by equality of ratios, each class held in lowest terms.
 
 ```rust
-use eqn_algebra::field::fraction::Q;
+use eqn_algebra::number::Q;
 
 assert_eq!("6/4".parse::<Q>().unwrap(), "3/2".parse::<Q>().unwrap());
 assert_eq!("-6/-4".parse::<Q>().unwrap(), "3/2".parse::<Q>().unwrap());

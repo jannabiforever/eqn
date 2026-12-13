@@ -127,7 +127,7 @@ mod tests {
     use crate::group::normal::NormalSubgroup;
     use crate::group::quotient::QuotientGroup;
     use crate::monoid::MonoidElem;
-    use crate::operator_impl::QMul;
+    use crate::number::QMul;
 
     fn equation(src: &str) -> Equation<Expr> {
         src.parse().unwrap()
@@ -179,7 +179,7 @@ mod tests {
     fn carried<H: Group>(expr: Expr, element: &impl Fn(i64) -> MonoidElem<H>) -> GroupExpr<H> {
         match expr {
             Expr::Const(n) => GroupExpr::Const(element(n)),
-            Expr::Symbol(symbol) => GroupExpr::Symbol(Symbol::new(symbol.name)),
+            Expr::Symbol(symbol) => GroupExpr::Symbol(Symbol::new(symbol.name())),
             Expr::Inv(inner) => GroupExpr::Inv(Box::new(carried(*inner, element))),
             Expr::Op(factors) => {
                 GroupExpr::Op(factors.into_iter().map(|f| carried(f, element)).collect())

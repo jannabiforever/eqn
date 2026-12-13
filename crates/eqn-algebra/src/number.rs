@@ -6,7 +6,7 @@ use eqn_core::op::BinaryOperator;
 use eqn_core::set::{N, Z};
 use num_integer::Integer;
 
-use crate::field::fraction::{FracAdd, FracMul};
+use crate::field::fraction::{Frac, FracAdd, FracMul};
 use crate::ring::domain::{
     EuclideanDomain, Factorization, IntegralDomain, UniqueFactorizationDomain,
 };
@@ -20,6 +20,9 @@ pub struct NAdd;
 #[derive(BinaryOperator)]
 #[operator(domain = N, symbol = "*", apply = Mul::mul, identity = N::from(1u8), associative, commutative)]
 pub struct NMul;
+
+/// The rational numbers, the field of fractions of the integers.
+pub type Q = Frac<(ZAdd, ZMul)>;
 
 /// Addition of rational numbers.
 pub type QAdd = FracAdd<(ZAdd, ZMul)>;
@@ -189,7 +192,7 @@ mod tests {
     use eqn_core::op::{Associative, Commutative, Identity, Inverse};
 
     use super::*;
-    use crate::field::fraction::{Fraction, Q};
+    use crate::field::fraction::Fraction;
 
     /// `a, b, c` drawn from each domain, wide enough to leave the machine
     /// words behind.

@@ -25,8 +25,8 @@ pub mod group;
 pub mod module;
 /// Monoids and their rewriters.
 pub mod monoid;
-/// The operations of the number systems `N`, `Z` and `Q`.
-pub mod operator_impl;
+/// The number systems `N`, `Z` and `Q` and their operations.
+pub mod number;
 /// Semirings, rings, their ideals and quotients, and the hierarchy of
 /// domains between rings and fields.
 pub mod ring;

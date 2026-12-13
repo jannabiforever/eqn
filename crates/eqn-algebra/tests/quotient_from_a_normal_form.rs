@@ -1,5 +1,5 @@
 use eqn_algebra::group::quotient::Modulo;
-use eqn_algebra::operator_impl::{ZAdd, ZMul};
+use eqn_algebra::number::{ZAdd, ZMul};
 use eqn_algebra::ring::SemiRing;
 use eqn_algebra::ring::ideal::Ideal;
 use eqn_algebra::ring::quotient::QuotientRing;

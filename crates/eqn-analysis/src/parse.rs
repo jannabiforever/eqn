@@ -181,8 +181,8 @@ where
 
 #[cfg(test)]
 mod tests {
-    use eqn_algebra::field::fraction::{Fraction, Q};
-    use eqn_algebra::operator_impl::{QAdd, QMul};
+    use eqn_algebra::field::fraction::Fraction;
+    use eqn_algebra::number::{Q, QAdd, QMul};
     use eqn_core::set::Z;
 
     use super::*;

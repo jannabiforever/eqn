@@ -173,7 +173,7 @@ mod tests {
 
     use super::*;
     use crate::field::{Fp, PrimeField};
-    use crate::operator_impl::{ZAdd, ZMul};
+    use crate::number::{ZAdd, ZMul};
     use crate::ring::SemiRing;
 
     type Integers = (ZAdd, ZMul);

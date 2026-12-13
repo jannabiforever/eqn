@@ -6,6 +6,10 @@
 //! sums, wedge products and the exterior derivative `d`, and the rewriters
 //! in [`rewriter`] bring it to a normal form in the basis
 //! `dx^{i_1} \wedge ... \wedge dx^{i_k}` of the chart.
+//!
+//! **Experimental.** This crate ships so that it can be tried, but its API is
+//! not settled and may break in 0.2. It is expected to change more than the
+//! rest of eqn.
 
 #![warn(missing_docs)]
 
@@ -180,8 +184,8 @@ impl<M: Manifold> Chart<M> {
 
 #[cfg(test)]
 mod tests {
-    use eqn_algebra::field::fraction::{Fraction, Q};
-    use eqn_algebra::operator_impl::{QAdd, QMul, ZAdd, ZMul};
+    use eqn_algebra::field::fraction::Fraction;
+    use eqn_algebra::number::{Q, QAdd, QMul, ZAdd, ZMul};
     use eqn_analysis::rewriter::ElementaryRewriter;
     use eqn_analysis::{ElementaryExpr, ElementaryFunctionRing};
     use eqn_core::rewriter::Rewriter;

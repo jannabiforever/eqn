@@ -5,6 +5,10 @@
 //! differentiation. [`ElementaryFunctionRing`] is the differential ring
 //! they form, with one derivation per symbol, and
 //! [`rewriter::ElementaryRewriter`] brings them to a canonical form.
+//!
+//! **Experimental.** This crate ships so that it can be tried, but its API is
+//! not settled and may break in 0.2. It is expected to change more than the
+//! rest of eqn.
 
 #![warn(missing_docs)]
 
@@ -195,8 +199,8 @@ impl<F: Field> DifferentialRing for ElementaryFunctionRing<F> {
 
 #[cfg(test)]
 mod tests {
-    use eqn_algebra::field::fraction::{Fraction, Q};
-    use eqn_algebra::operator_impl::{QAdd, QMul};
+    use eqn_algebra::field::fraction::Fraction;
+    use eqn_algebra::number::{Q, QAdd, QMul};
     use eqn_core::set::Z;
 
     use super::*;

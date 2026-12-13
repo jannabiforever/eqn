@@ -20,7 +20,7 @@
 //! ```
 //! use eqn::algebra::group::GroupExpr;
 //! use eqn::algebra::group::rewriter::AbelianGroupRewriter;
-//! use eqn::algebra::operator_impl::ZAdd;
+//! use eqn::algebra::number::ZAdd;
 //! use eqn::core::rewriter::Expression;
 //! use eqn::core::symbol::Symbol;
 //!
