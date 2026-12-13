@@ -32,6 +32,10 @@ impl<I: Ideal + ?Sized> NormalSubgroup for I {
 /// violation.
 pub trait MaximalIdeal: Ideal<Ring: CommutativeRing> {
     /// An inverse of `element` modulo `I`, for `element` outside `I`.
+    ///
+    /// # Panics
+    ///
+    /// May panic if `element` lies in `I`.
     fn inverse(element: RingElem<Self::Ring>) -> RingElem<Self::Ring>;
 }
 

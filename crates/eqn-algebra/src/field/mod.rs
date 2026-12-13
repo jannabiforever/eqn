@@ -23,6 +23,10 @@ pub trait Field: Ring<Multiplication: Commutative + Inverse> {
     const DIV_SYMBOL: &'static str = <Self::Multiplication as Inverse>::INVERSE_SYMBOL;
 
     /// The multiplicative inverse of nonzero `a`.
+    ///
+    /// # Panics
+    ///
+    /// May panic if `a` is zero.
     fn invert(a: RingElem<Self>) -> RingElem<Self> {
         <Self::Multiplication as Inverse>::inverse(a)
     }
@@ -138,6 +142,10 @@ impl<const P: u64> Fp<P> {
     }
 
     /// The multiplicative inverse of a nonzero residue.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `self` is zero.
     pub fn inverse(self) -> Self {
         assert!(!self.is_zero(), "zero has no multiplicative inverse");
         self.pow(P - 2)
@@ -222,6 +230,9 @@ impl<const P: u64> Mul for Fp<P> {
     }
 }
 
+/// # Panics
+///
+/// Panics if `rhs` is zero.
 impl<const P: u64> Div for Fp<P> {
     type Output = Self;
 

@@ -59,6 +59,10 @@ pub trait GcdDomain: IntegralDomain {
     fn gcd(a: RingElem<Self>, b: RingElem<Self>) -> RingElem<Self>;
 
     /// The quotient `a / b`, for nonzero `b` dividing `a`.
+    ///
+    /// # Panics
+    ///
+    /// May panic if `b` is zero or does not divide `a`.
     fn divide_exactly(a: RingElem<Self>, b: &RingElem<Self>) -> RingElem<Self>;
 }
 
@@ -71,6 +75,10 @@ pub trait GcdDomain: IntegralDomain {
 /// zero is a contract violation.
 pub trait UniqueFactorizationDomain: GcdDomain {
     /// The factorization of nonzero `a` into irreducibles.
+    ///
+    /// # Panics
+    ///
+    /// May panic if `a` is zero.
     fn factor(a: RingElem<Self>) -> Factorization<Self>;
 }
 
@@ -122,6 +130,10 @@ pub trait EuclideanDomain: IntegralDomain {
     fn norm(a: &RingElem<Self>) -> N;
 
     /// The quotient and remainder of `a` by nonzero `b`.
+    ///
+    /// # Panics
+    ///
+    /// May panic if `b` is zero.
     fn div_rem(a: RingElem<Self>, b: &RingElem<Self>) -> (RingElem<Self>, RingElem<Self>);
 }
 

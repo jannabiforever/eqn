@@ -25,7 +25,11 @@ pub struct Fraction<R: IntegralDomain> {
 }
 
 impl<R: IntegralDomain> Fraction<R> {
-    /// `numerator / denominator`. `denominator` must be nonzero.
+    /// `numerator / denominator`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `denominator` is zero.
     pub fn new(numerator: RingElem<R>, denominator: RingElem<R>) -> Self {
         assert!(denominator != R::zero(), "denominator is zero");
         Self {
@@ -83,7 +87,11 @@ impl<R: IntegralDomain> Fraction<R> {
         Self::new(R::negate(self.numerator), self.denominator)
     }
 
-    /// `(a / b)^{-1} = b / a`. `a` must be nonzero.
+    /// `(a / b)^{-1} = b / a`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `a` is zero.
     pub fn reciprocal(self) -> Self {
         Self::new(self.denominator, self.numerator)
     }
@@ -206,6 +214,10 @@ impl<R: GcdDomain> LowestTerms<R> {
     }
 
     /// The multiplicative inverse of a nonzero class.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `class` is zero.
     pub fn inverted(class: Frac<R>) -> Frac<R> {
         Quotient::new(class.into_representative().reciprocal())
     }

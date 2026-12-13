@@ -450,6 +450,11 @@ impl<R: Ring> Rewriter for RingRewriter<R> {
 /// additionally folds all constants of a product into one leading constant,
 /// collects repeated factors into powers (`x * y * x -> x^2 * y`), and sorts
 /// factors and terms into a canonical order.
+///
+/// # Panics
+///
+/// Rewriting panics if collecting repeated factors gives an exponent that
+/// overflows `usize`.
 #[derive_where::derive_where(Default)]
 pub struct CommutativeRingRewriter<R: Ring> {
     _ring_marker: std::marker::PhantomData<R>,
