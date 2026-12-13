@@ -1,3 +1,9 @@
+//! Elementary functions over a field and their symbolic derivatives.
+//!
+//! **Experimental.** This crate ships so that it can be tried, but its API is
+//! not settled and may break in 0.2. It is expected to change more than the
+//! rest of eqn.
+
 // NOTE: `eqn_core::rewriter` is not re-exported here (unlike `set`/`symbol`)
 // because it would collide with this crate's own private `rewriter` module
 // below.

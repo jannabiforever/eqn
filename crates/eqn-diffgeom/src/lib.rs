@@ -1,3 +1,9 @@
+//! Differential forms on manifolds and the exterior derivative.
+//!
+//! **Experimental.** This crate ships so that it can be tried, but its API is
+//! not settled and may break in 0.2. It is expected to change more than the
+//! rest of eqn.
+
 use std::collections::HashSet;
 
 use eqn_algebra::ring::RingElem;
