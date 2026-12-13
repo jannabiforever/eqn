@@ -426,11 +426,11 @@ mod tests {
     use crate::monoid::Monoid;
 
     fn group(src: &str) -> Expr {
-        GroupRewriter::new().rewrited_expr(expr(src))
+        GroupRewriter::new().rewritten_expr(expr(src))
     }
 
     fn abelian(src: &str) -> Expr {
-        AbelianGroupRewriter::new().rewrited_expr(expr(src))
+        AbelianGroupRewriter::new().rewritten_expr(expr(src))
     }
 
     #[test]
@@ -489,8 +489,8 @@ mod tests {
     where
         R::Expr: PartialEq + std::fmt::Debug + Clone,
     {
-        let once = rewriter.rewrited_expr(expr);
-        assert_eq!(rewriter.rewrited_expr(once.clone()), once);
+        let once = rewriter.rewritten_expr(expr);
+        assert_eq!(rewriter.rewritten_expr(once.clone()), once);
     }
 
     #[test]
