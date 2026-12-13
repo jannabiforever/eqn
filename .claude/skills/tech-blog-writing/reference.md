@@ -1,4 +1,4 @@
-# Twelve posts and their Hacker News threads
+# Thirteen posts and their Hacker News threads
 
 Collected on 2026-12-13 through the HN Algolia search API (stories by
 points, queried for Rust, types, launches, algebra and named classics),

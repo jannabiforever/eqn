@@ -11,7 +11,7 @@ this skill follows from that. The readers it is written for (Hacker News,
 r/rust, This Week in Rust) are engineers who read the comments before the
 post, look for the weakest claim, and say so in public.
 
-This skill is distilled from twelve posts that did well on Hacker News and
+This skill is distilled from thirteen posts that did well on Hacker News and
 the comment threads under them, read on 2026-12-13, plus the HN and This
 Week in Rust submission guidelines. Per-post notes, scores and links are in
 [reference.md](reference.md). Read it once before the first post.
