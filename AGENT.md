@@ -48,6 +48,8 @@ quotients, and naming.
 ## Before you finish
 
 `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
-`cargo test --workspace`. Then reread every doc comment you touched and ask
+`cargo test --workspace`. If the change touches a crate, add a change file
+with `knope document-change` (see `CONTRIBUTING.md`) unless it should stay
+out of the changelog. Then reread every doc comment you touched and ask
 whether a reader with an algebra textbook and no access to the code would
 agree it is true.

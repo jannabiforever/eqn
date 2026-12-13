@@ -169,7 +169,10 @@ fails, run `cargo fmt` with that toolchain. The examples in this README run
 as doctests, so an API change that breaks one fails `cargo test`. A
 `flake.nix` and `.devcontainer` provide the toolchain.
 
-Read [AGENT.md](AGENT.md) and [.pattern/](.pattern) before writing code.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR: it points to
+the binding rules in [AGENT.md](AGENT.md) and [.pattern/](.pattern), and a
+PR that changes a crate adds a change file (`knope document-change`) that
+becomes its `CHANGELOG.md` entry.
 
 ## License
 
