@@ -202,9 +202,10 @@ where
 
 #[cfg(test)]
 mod tests {
+    use eqn_algebra::field::fraction::{Fraction, Q};
     use eqn_algebra::operator_impl::{QAdd, QMul};
     use eqn_analysis::ElementaryExpr;
-    use eqn_core::set::Q;
+    use eqn_core::set::Z;
     use eqn_core::symbol::Symbol;
 
     use super::*;
@@ -214,7 +215,7 @@ mod tests {
     type Fun = ElementaryExpr<(QAdd, QMul)>;
 
     fn c(i: i64) -> Fun {
-        Fun::Const(Q::from(i))
+        Fun::Const(Q::from(Fraction::integral(Z::from(i))))
     }
 
     fn x() -> Fun {

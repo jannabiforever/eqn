@@ -181,15 +181,16 @@ where
 
 #[cfg(test)]
 mod tests {
+    use eqn_algebra::field::fraction::{Fraction, Q};
     use eqn_algebra::operator_impl::{QAdd, QMul};
-    use eqn_core::set::Q;
+    use eqn_core::set::Z;
 
     use super::*;
 
     type Expr = ElementaryExpr<(QAdd, QMul)>;
 
     fn c(i: i64) -> Expr {
-        Expr::Const(Q::from(i))
+        Expr::Const(Q::from(Fraction::integral(Z::from(i))))
     }
 
     fn x() -> Expr {

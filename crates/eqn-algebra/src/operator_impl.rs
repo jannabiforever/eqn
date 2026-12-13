@@ -1,7 +1,10 @@
 use std::ops::{Add, Mul, Neg};
 
 use eqn_core::op::{Associative, BinaryOperator, Commutative};
-use eqn_core::set::{N, Q, Rational, Z};
+use eqn_core::set::{N, Z};
+
+use crate::field::fraction::{FracAdd, FracMul};
+use crate::ring::domain::{EuclideanDomain, IntegralDomain};
 
 #[derive(Associative, BinaryOperator, Commutative)]
 #[operator(domain = N, symbol = "+", apply = Add::add, identity = N::ZERO)]
@@ -11,13 +14,9 @@ pub struct NAdd;
 #[operator(domain = N, symbol = "*", apply = Mul::mul, identity = N::from(1u8))]
 pub struct NMul;
 
-#[derive(Associative, BinaryOperator, Commutative)]
-#[operator(domain = Q, symbol = "+", apply = Add::add, identity = Rational::zero(), inverse = Neg::neg, inverse_symbol = "-")]
-pub struct QAdd;
+pub type QAdd = FracAdd<(ZAdd, ZMul)>;
 
-#[derive(Associative, BinaryOperator, Commutative)]
-#[operator(domain = Q, symbol = "*", apply = Mul::mul, identity = Rational::one(), inverse = Rational::recip, inverse_symbol = "/")]
-pub struct QMul;
+pub type QMul = FracMul<(ZAdd, ZMul)>;
 
 #[derive(Associative, BinaryOperator, Commutative)]
 #[operator(domain = Z, symbol = "+", apply = Add::add, identity = Z::ZERO, inverse = Neg::neg, inverse_symbol = "-")]
@@ -27,11 +26,36 @@ pub struct ZAdd;
 #[operator(domain = Z, symbol = "*", apply = Mul::mul, identity = Z::from(1))]
 pub struct ZMul;
 
+/// The integers are normalized to be nonnegative.
+impl IntegralDomain for (ZAdd, ZMul) {
+    fn normal_unit(a: &Z) -> Z {
+        if *a < Z::ZERO {
+            Z::from(-1)
+        } else {
+            Z::from(1)
+        }
+    }
+}
+
+/// The integers are Euclidean with the absolute value as their norm, and
+/// divide with the quotient rounded toward zero.
+impl EuclideanDomain for (ZAdd, ZMul) {
+    fn norm(a: &Z) -> N {
+        a.magnitude().clone()
+    }
+
+    fn div_rem(a: Z, b: &Z) -> (Z, Z) {
+        let remainder = &a % b;
+        (a / b, remainder)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use eqn_core::op::{Identity, Inverse};
 
     use super::*;
+    use crate::field::fraction::{Fraction, Q};
 
     /// `a, b, c` drawn from each domain, wide enough to leave the machine
     /// words behind.
@@ -56,11 +80,11 @@ mod tests {
 
     fn rationals() -> [Q; 5] {
         [
-            Q::zero(),
-            Q::one(),
-            Q::new(Z::from(-3), Z::from(4)),
-            Q::new(Z::from(1), Z::from(2).pow(100)),
-            Q::new(Z::from(3).pow(80), Z::from(7)),
+            QAdd::identity(),
+            QMul::identity(),
+            Q::new(Fraction::new(Z::from(-3), Z::from(4))),
+            Q::new(Fraction::new(Z::from(1), Z::from(2).pow(100))),
+            Q::new(Fraction::new(Z::from(3).pow(80), Z::from(7))),
         ]
     }
 
