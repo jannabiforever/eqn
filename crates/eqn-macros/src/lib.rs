@@ -22,18 +22,6 @@ fn marker_impl(input: TokenStream, trait_path: Path) -> TokenStream {
     .into()
 }
 
-/// Declares the operator associative. Requires a `BinaryOperator` impl.
-#[proc_macro_derive(Associative)]
-pub fn derive_associative(input: TokenStream) -> TokenStream {
-    marker_impl(input, parse_quote!(::eqn_core::op::Associative))
-}
-
-/// Declares the operator commutative. Requires a `BinaryOperator` impl.
-#[proc_macro_derive(Commutative)]
-pub fn derive_commutative(input: TokenStream) -> TokenStream {
-    marker_impl(input, parse_quote!(::eqn_core::op::Commutative))
-}
-
 /// Declares the type a set. Requires `Clone + Eq + Debug`.
 #[proc_macro_derive(Set)]
 pub fn derive_set(input: TokenStream) -> TokenStream {
