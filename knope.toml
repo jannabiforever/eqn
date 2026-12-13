@@ -1,0 +1,48 @@
+# Release tooling: https://knope.tech
+#
+# All eqn crates share one version (`workspace.package.version`), so knope
+# sees the workspace as a single package with one CHANGELOG.md. Each PR that
+# changes a crate adds a change file under `.changeset/` (`knope
+# document-change`); `knope prepare-release` turns the pending change files
+# into the next version and a CHANGELOG entry. See CONTRIBUTING.md.
+
+[package]
+versioned_files = [
+    "Cargo.toml",
+    # Path dependencies carry the version too, so `cargo publish` can resolve
+    # them; keep them in lockstep with the workspace version.
+    { path = "Cargo.toml", dependency = "eqn-algebra" },
+    { path = "Cargo.toml", dependency = "eqn-analysis" },
+    { path = "Cargo.toml", dependency = "eqn-core" },
+    { path = "Cargo.toml", dependency = "eqn-macros" },
+    { path = "Cargo.toml", dependency = "eqn-parser" },
+    { path = "Cargo.toml", dependency = "eqn-poly" },
+]
+changelog = "CHANGELOG.md"
+
+[changes]
+# Commit titles here ("Feat: ...") are not Conventional Commits; release
+# notes come from change files only.
+ignore_conventional_commits = true
+
+[[workflows]]
+name = "document-change"
+help_text = "Add a change file under .changeset/ describing this PR"
+
+[[workflows.steps]]
+type = "CreateChangeFile"
+
+[[workflows]]
+name = "prepare-release"
+help_text = "Bump the workspace version and move pending change files into CHANGELOG.md"
+
+[[workflows.steps]]
+type = "PrepareRelease"
+
+[[workflows.steps]]
+type = "Command"
+command = "cargo update --workspace"
+
+[[workflows.steps]]
+type = "Command"
+command = "git add Cargo.lock"

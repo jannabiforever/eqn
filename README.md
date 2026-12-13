@@ -65,3 +65,6 @@ cargo test --workspace
 CI runs `cargo fmt --check`, `cargo clippy --workspace --all-targets -D
 warnings`, and the tests on both the pinned nightly and stable. All four must
 pass. There are no warnings in this repository, allowed or otherwise.
+
+Contributions: see `CONTRIBUTING.md`. A PR that changes a crate adds a change
+file (`knope document-change`) that becomes its `CHANGELOG.md` entry.
