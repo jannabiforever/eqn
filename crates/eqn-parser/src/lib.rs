@@ -85,3 +85,8 @@ where
             .map_err(|e| ParseError::new(format!("invalid constant `{text}`: {e}")))
     }
 }
+
+// NOTE: the crate README's examples compile as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;

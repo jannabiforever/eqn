@@ -13,6 +13,11 @@ use eqn_core::symbol::Symbol;
 mod parse;
 pub mod rewriter;
 
+// NOTE: the crate README's examples compile as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;
+
 /// Elementary transcendental functions.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Elementary {
