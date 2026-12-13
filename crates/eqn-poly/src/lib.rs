@@ -11,7 +11,7 @@ use eqn_core::op::{Associative, BinaryOperator, Commutative};
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
-pub mod domain;
+mod domain;
 pub mod factor;
 pub mod finite_field;
 mod parse;
@@ -226,7 +226,7 @@ impl<R: CommutativeRing> Set for Polynomial<R> {}
     inverse = Neg::neg,
     inverse_symbol = R::SUB_SYMBOL
 )]
-pub struct PolyAdd<R: CommutativeRing>(PhantomData<R>);
+pub struct PolynomialAdd<R: CommutativeRing>(PhantomData<R>);
 
 #[derive(Associative, BinaryOperator, Commutative)]
 #[operator(
@@ -235,24 +235,24 @@ pub struct PolyAdd<R: CommutativeRing>(PhantomData<R>);
     apply = Mul::mul,
     identity = Polynomial::one()
 )]
-pub struct PolyMul<R: CommutativeRing>(PhantomData<R>);
+pub struct PolynomialMul<R: CommutativeRing>(PhantomData<R>);
 
 /// The commutative ring of polynomials over `R`.
 ///
-/// A newtype rather than the `(Polynomial, PolyAdd, PolyMul)` tuple so this
-/// crate can implement foreign traits like [`DifferentialRing`] on it.
+/// A newtype rather than the `(Polynomial, PolynomialAdd, PolynomialMul)` tuple
+/// so this crate can implement foreign traits like [`DifferentialRing`] on it.
 pub struct PolynomialRing<R: CommutativeRing>(PhantomData<R>);
 
 impl<R: CommutativeRing> SemiRing for PolynomialRing<R> {
     type Domain = Polynomial<R>;
-    type Addition = PolyAdd<R>;
-    type Multiplication = PolyMul<R>;
+    type Addition = PolynomialAdd<R>;
+    type Multiplication = PolynomialMul<R>;
 }
 
 impl<R: CommutativeRing> Module for PolynomialRing<R> {
     type Scalars = R;
     type Domain = Polynomial<R>;
-    type Addition = PolyAdd<R>;
+    type Addition = PolynomialAdd<R>;
 
     fn scale(scalar: ModuleScalar<Self>, value: ModuleElem<Self>) -> ModuleElem<Self> {
         Polynomial::constant(scalar) * value

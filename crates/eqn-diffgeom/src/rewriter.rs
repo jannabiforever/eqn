@@ -347,7 +347,7 @@ mod tests {
         let f = GradedCommutativeRewriter::new(ixy(), TrivialRewriter::new());
         let expr = ipow(ix(), 2) * iy();
         assert_eq!(
-            f.rewrited_expr(DifferentialForm::Differential(Box::new(isc(expr)))),
+            f.rewritten_expr(DifferentialForm::Differential(Box::new(isc(expr)))),
             DifferentialForm::Add(vec![
                 DifferentialForm::Wedged(vec![isc(ic(2) * ix() * iy()), idx(),]),
                 DifferentialForm::Wedged(vec![isc(ipow(ix(), 2)), idy()]),
@@ -363,7 +363,7 @@ mod tests {
         let dd = DifferentialForm::Differential(Box::new(DifferentialForm::Differential(
             Box::new(isc(expr)),
         )));
-        assert_eq!(f.rewrited_expr(dd), isc(ic(0)));
+        assert_eq!(f.rewritten_expr(dd), isc(ic(0)));
     }
 
     #[test]
@@ -372,7 +372,7 @@ mod tests {
         let f = GradedCommutativeRewriter::new(ixy(), TrivialRewriter::new());
         let xy_dx = DifferentialForm::Wedged(vec![isc(ix() * iy()), idx()]);
         assert_eq!(
-            f.rewrited_expr(DifferentialForm::Differential(Box::new(xy_dx))),
+            f.rewritten_expr(DifferentialForm::Differential(Box::new(xy_dx))),
             DifferentialForm::Wedged(vec![isc(ic(-1) * ix()), idx(), idy(),])
         );
     }
@@ -380,8 +380,8 @@ mod tests {
     #[test]
     fn d_squared_and_d_const_vanish() {
         let f = ExteriorRewriter::new(xy(), ElementaryRewriter::<(QAdd, QMul)>::new());
-        assert_eq!(f.rewrited_expr(d(dx())), sc(c(0)));
-        assert_eq!(f.rewrited_expr(d(sc(c(7)))), sc(c(0)));
+        assert_eq!(f.rewritten_expr(d(dx())), sc(c(0)));
+        assert_eq!(f.rewritten_expr(d(sc(c(7)))), sc(c(0)));
     }
 
     #[test]
@@ -389,7 +389,7 @@ mod tests {
         let f = ExteriorRewriter::new(xy(), ElementaryRewriter::<(QAdd, QMul)>::new());
         // d(x*y) = y dx + x dy
         assert_eq!(
-            f.rewrited_expr(d(sc(ElementaryExpr::Mul(vec![x(), y()])))),
+            f.rewritten_expr(d(sc(ElementaryExpr::Mul(vec![x(), y()])))),
             DifferentialForm::Add(vec![wedge(vec![sc(y()), dx()]), wedge(vec![sc(x()), dy()])])
         );
     }
@@ -398,7 +398,7 @@ mod tests {
     fn exterior_keeps_order_and_distributes() {
         let f = ExteriorRewriter::new(xy(), ElementaryRewriter::<(QAdd, QMul)>::new());
         assert_eq!(
-            f.rewrited_expr(wedge(vec![dy(), dx()])),
+            f.rewritten_expr(wedge(vec![dy(), dx()])),
             wedge(vec![dy(), dx()])
         );
         // 2 \wedge (x + dy) \wedge dx = 2x \wedge dx + 2 dy \wedge dx
@@ -408,7 +408,7 @@ mod tests {
             dx(),
         ]);
         assert_eq!(
-            f.rewrited_expr(e),
+            f.rewritten_expr(e),
             DifferentialForm::Add(vec![
                 wedge(vec![sc(ElementaryExpr::Mul(vec![c(2), x()])), dx()]),
                 wedge(vec![sc(c(2)), dy(), dx()]),
@@ -421,21 +421,21 @@ mod tests {
         let f = GradedCommutativeRewriter::new(xy(), ElementaryRewriter::<(QAdd, QMul)>::new());
         // dy \wedge dx = -(dx \wedge dy)
         assert_eq!(
-            f.rewrited_expr(wedge(vec![dy(), dx()])),
+            f.rewritten_expr(wedge(vec![dy(), dx()])),
             wedge(vec![sc(c(-1)), dx(), dy()])
         );
         // dx \wedge dx = 0
-        assert_eq!(f.rewrited_expr(wedge(vec![dx(), dx()])), sc(c(0)));
+        assert_eq!(f.rewritten_expr(wedge(vec![dx(), dx()])), sc(c(0)));
         // dx \wedge dy + dy \wedge dx = 0 ; dx \wedge dy + dx \wedge dy = 2 dx
         // \wedge dy
         let a = wedge(vec![dx(), dy()]);
         let b = wedge(vec![dy(), dx()]);
         assert_eq!(
-            f.rewrited_expr(DifferentialForm::Add(vec![a.clone(), b])),
+            f.rewritten_expr(DifferentialForm::Add(vec![a.clone(), b])),
             sc(c(0))
         );
         assert_eq!(
-            f.rewrited_expr(DifferentialForm::Add(vec![a.clone(), a])),
+            f.rewritten_expr(DifferentialForm::Add(vec![a.clone(), a])),
             wedge(vec![sc(c(2)), dx(), dy()])
         );
     }
@@ -446,7 +446,7 @@ mod tests {
         let top = wedge(vec![dx(), dy(), dz]);
         assert_eq!(
             ExteriorRewriter::new(xy(), ElementaryRewriter::<(QAdd, QMul)>::new())
-                .rewrited_expr(top),
+                .rewritten_expr(top),
             sc(c(0))
         );
     }
@@ -455,8 +455,8 @@ mod tests {
     where
         R::Expr: PartialEq + std::fmt::Debug + Clone,
     {
-        let once = rewriter.rewrited_expr(expr);
-        assert_eq!(rewriter.rewrited_expr(once.clone()), once);
+        let once = rewriter.rewritten_expr(expr);
+        assert_eq!(rewriter.rewritten_expr(once.clone()), once);
     }
 
     #[test]
@@ -533,7 +533,7 @@ mod tests {
         // d(x^2) = 2x dx
         let f = GradedCommutativeRewriter::new(xy(), ElementaryRewriter::<(QAdd, QMul)>::new());
         assert_eq!(
-            f.rewrited_expr(d(sc(pow(x(), 2)))),
+            f.rewritten_expr(d(sc(pow(x(), 2)))),
             wedge(vec![sc(ElementaryExpr::Mul(vec![c(2), x()])), dx()])
         );
     }
@@ -547,7 +547,7 @@ mod tests {
             ElementaryExpr::elementary(eqn_analysis::Elementary::Sin, y()),
         ]));
         assert_eq!(
-            f.rewrited_expr(d(expr)),
+            f.rewritten_expr(d(expr)),
             DifferentialForm::Add(vec![
                 wedge(vec![sc(ElementaryExpr::Mul(vec![c(2), x()])), dx()]),
                 wedge(vec![
@@ -566,7 +566,7 @@ mod tests {
         // d(x*y) = y dx + x dy
         let f = GradedCommutativeRewriter::new(xy(), ElementaryRewriter::<(QAdd, QMul)>::new());
         assert_eq!(
-            f.rewrited_expr(d(sc(ElementaryExpr::Mul(vec![x(), y()])))),
+            f.rewritten_expr(d(sc(ElementaryExpr::Mul(vec![x(), y()])))),
             DifferentialForm::Add(vec![wedge(vec![sc(y()), dx()]), wedge(vec![sc(x()), dy()])])
         );
     }
@@ -577,7 +577,7 @@ mod tests {
         let f = GradedCommutativeRewriter::new(xy(), ElementaryRewriter::<(QAdd, QMul)>::new());
         let xy_dx = wedge(vec![sc(ElementaryExpr::Mul(vec![x(), y()])), dx()]);
         assert_eq!(
-            f.rewrited_expr(d(xy_dx)),
+            f.rewritten_expr(d(xy_dx)),
             wedge(vec![sc(ElementaryExpr::Mul(vec![c(-1), x()])), dx(), dy()])
         );
     }
@@ -587,17 +587,17 @@ mod tests {
         // d(d(x^2 y)) = 0
         let f = GradedCommutativeRewriter::new(xy(), ElementaryRewriter::<(QAdd, QMul)>::new());
         let expr = sc(ElementaryExpr::Mul(vec![pow(x(), 2), y()]));
-        assert_eq!(f.rewrited_expr(d(d(expr))), sc(c(0)));
+        assert_eq!(f.rewritten_expr(d(d(expr))), sc(c(0)));
     }
 
     #[test]
     fn repeated_atom_and_degree_above_dim_vanish() {
         let f = GradedCommutativeRewriter::new(xy(), ElementaryRewriter::<(QAdd, QMul)>::new());
-        assert_eq!(f.rewrited_expr(wedge(vec![dx(), dy(), dx()])), sc(c(0)));
+        assert_eq!(f.rewritten_expr(wedge(vec![dx(), dy(), dx()])), sc(c(0)));
 
         let dz = d(sc(ElementaryExpr::Symbol(Symbol::new("z"))));
         let top = wedge(vec![dx(), dy(), dz]);
-        assert_eq!(f.rewrited_expr(top), sc(c(0)));
+        assert_eq!(f.rewritten_expr(top), sc(c(0)));
     }
 
     #[test]
@@ -609,12 +609,12 @@ mod tests {
         // `2 * a * x`, not `2 * x * a`.
         let expr = sc(ElementaryExpr::Mul(vec![a(), pow(x(), 2)]));
         assert_eq!(
-            f.rewrited_expr(d(expr)),
+            f.rewritten_expr(d(expr)),
             wedge(vec![sc(ElementaryExpr::Mul(vec![c(2), a(), x()])), dx()])
         );
 
         // d(a) = 0: `a` is not a chart coordinate.
-        assert_eq!(f.rewrited_expr(d(sc(a()))), sc(c(0)));
+        assert_eq!(f.rewritten_expr(d(sc(a()))), sc(c(0)));
     }
 
     #[test]
@@ -624,7 +624,7 @@ mod tests {
         let xy_chart =
             GradedCommutativeRewriter::new(xy(), ElementaryRewriter::<(QAdd, QMul)>::new());
         assert_eq!(
-            xy_chart.rewrited_expr(d(expr())),
+            xy_chart.rewritten_expr(d(expr())),
             DifferentialForm::Add(vec![
                 wedge(vec![sc(ElementaryExpr::Mul(vec![c(2), x()])), dx()]),
                 wedge(vec![sc(ElementaryExpr::Mul(vec![c(2), y()])), dy()]),
@@ -636,7 +636,7 @@ mod tests {
         let xz_chart =
             GradedCommutativeRewriter::new(xz(), ElementaryRewriter::<(QAdd, QMul)>::new());
         assert_eq!(
-            xz_chart.rewrited_expr(d(expr())),
+            xz_chart.rewritten_expr(d(expr())),
             wedge(vec![sc(ElementaryExpr::Mul(vec![c(2), x()])), dx()])
         );
     }
@@ -654,13 +654,13 @@ mod tests {
         // the (x, y) chart used everywhere else in this file, where
         // position order and alphabetical order coincide.
         assert_eq!(
-            f.rewrited_expr(d(sc(ElementaryExpr::Mul(vec![x(), y()])))),
+            f.rewritten_expr(d(sc(ElementaryExpr::Mul(vec![x(), y()])))),
             DifferentialForm::Add(vec![wedge(vec![sc(x()), dy()]), wedge(vec![sc(y()), dx()])])
         );
 
         // dx \wedge dy = -(dy \wedge dx): position 1 sorts after position 0.
         assert_eq!(
-            f.rewrited_expr(wedge(vec![dx(), dy()])),
+            f.rewritten_expr(wedge(vec![dx(), dy()])),
             wedge(vec![sc(c(-1)), dy(), dx()])
         );
     }

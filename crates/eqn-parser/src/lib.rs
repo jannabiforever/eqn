@@ -47,7 +47,7 @@ mod parser;
 pub use ast::Ast;
 pub use error::ParseError;
 pub use grammar::{Assoc, Grammar};
-pub use lexer::Token;
+use lexer::Token;
 
 /// A grammar together with a lowering of its [`Ast`] into a typed tree.
 ///
