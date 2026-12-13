@@ -72,6 +72,7 @@ pub struct LinearSolver<R: EuclideanDomain> {
 }
 
 impl<R: EuclideanDomain> LinearSolver<R> {
+    /// The solver over `R`.
     pub fn new() -> Self {
         Self::default()
     }
@@ -113,6 +114,7 @@ pub struct PolynomialSolver<R: EuclideanDomain> {
 }
 
 impl<R: EuclideanDomain> PolynomialSolver<R> {
+    /// The solver over `R`.
     pub fn new() -> Self {
         Self::default()
     }
