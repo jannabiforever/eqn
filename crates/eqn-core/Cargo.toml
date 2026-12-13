@@ -2,6 +2,12 @@
 name = "eqn-core"
 version.workspace = true
 edition.workspace = true
+description = "Core of eqn: sets, binary operators, law markers, expressions, rewriters, quotients and solvers, with exact N and Z."
+keywords = ["algebra", "symbolic", "cas", "math", "rewriting"]
+categories.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 anyhow.workspace = true
