@@ -63,3 +63,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       # `cargo +<version>` overrides the pinned nightly in rust-toolchain.toml.
       - run: cargo +${{ steps.msrv.outputs.version }} check --workspace --all-targets
+
+  fresh-consumers:
+    # Build each crate as a new user gets it: alone, outside the workspace,
+    # with the newest semver-compatible dependencies instead of Cargo.lock.
+    # Catches a missing dependency feature that the workspace build enables
+    # by accident (eqn 0.1.0 broke this way).
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: scripts/check-fresh-consumers.sh
