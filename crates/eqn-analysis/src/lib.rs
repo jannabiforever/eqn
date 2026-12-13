@@ -158,8 +158,9 @@ impl<F: Field> DifferentialRing for ElementaryFunctionRing<F> {
 
 #[cfg(test)]
 mod tests {
+    use eqn_algebra::field::fraction::{Fraction, Q};
     use eqn_algebra::operator_impl::{QAdd, QMul};
-    use eqn_core::set::Q;
+    use eqn_core::set::Z;
 
     use super::*;
 
@@ -169,7 +170,7 @@ mod tests {
     #[test]
     fn scaling_an_elementary_function_multiplies_it_by_a_constant() {
         let x = ElementaryExpr::<Rationals>::Symbol(Symbol::new("x"));
-        let scalar = Q::from(2);
+        let scalar = Q::from(Fraction::integral(Z::from(2)));
 
         assert_eq!(
             Functions::scale(scalar.clone(), x.clone()),

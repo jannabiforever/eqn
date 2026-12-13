@@ -9,4 +9,6 @@ derive-where.workspace = true
 eqn-macros.workspace = true
 eqn-parser.workspace = true
 num-bigint.workspace = true
+
+[dev-dependencies]
 num-integer.workspace = true

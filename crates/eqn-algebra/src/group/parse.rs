@@ -109,6 +109,7 @@ mod tests {
     use eqn_core::set::Z;
 
     use super::*;
+    use crate::field::fraction::Fraction;
     use crate::operator_impl::ZAdd;
 
     type Expr = GroupExpr<(ZAdd,)>;
@@ -145,7 +146,10 @@ mod tests {
             error::<Mul>("-x"),
             ParseError::new("group expressions have no `-` operator")
         );
-        assert_eq!("-3".parse::<Mul>().unwrap(), Mul::Const((-3).into()));
+        assert_eq!(
+            "-3".parse::<Mul>().unwrap(),
+            Mul::Const(Fraction::integral(Z::from(-3)).into())
+        );
         assert_eq!(
             "x^-1".parse::<Mul>().unwrap(),
             Mul::Pow {

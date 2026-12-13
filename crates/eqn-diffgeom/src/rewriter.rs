@@ -237,11 +237,12 @@ impl<M: Manifold, N: Rewriter<Expr = ZeroForm<M>>> Rewriter for GradedCommutativ
 mod tests {
     use std::num::NonZeroUsize;
 
+    use eqn_algebra::field::fraction::{Fraction, Q};
     use eqn_algebra::operator_impl::{QAdd, QMul};
     use eqn_analysis::ElementaryExpr;
     use eqn_analysis::rewriter::ElementaryRewriter;
     use eqn_core::rewriter::TrivialRewriter;
-    use eqn_core::set::{Q, Z};
+    use eqn_core::set::Z;
     use eqn_core::symbol::Symbol;
     use eqn_poly::Polynomial;
 
@@ -273,7 +274,7 @@ mod tests {
     }
 
     fn c(i: i64) -> ZeroForm<Plane> {
-        ElementaryExpr::Const(Q::from(i))
+        ElementaryExpr::Const(Q::from(Fraction::integral(Z::from(i))))
     }
 
     fn sc(e: ZeroForm<Plane>) -> DifferentialForm<Plane> {

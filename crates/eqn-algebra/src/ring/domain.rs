@@ -1,0 +1,250 @@
+use eqn_core::set::N;
+
+use super::{CommutativeRing, RingElem};
+use crate::field::Field;
+
+// ================================================================================
+// Integral domains
+// ================================================================================
+
+/// An integral domain: a commutative ring with `1 != 0` and no zero divisors,
+/// so `a * b = 0` implies `a = 0` or `b = 0`.
+///
+/// Two elements are associates when each is a unit multiple of the other.
+/// `normal_unit` chooses one associate in each class: `normal_unit(a)` is a
+/// unit `u` such that `u * a` is the chosen associate of `a`, and associates
+/// have the same chosen associate. `normal_unit(0)` is `1`.
+///
+/// NOTE: the choice of associates is data, not a law. It lives here because
+/// a gcd and a fraction in lowest terms are unique only up to a unit, and
+/// they become canonical only once a choice is made.
+pub trait IntegralDomain: CommutativeRing {
+    fn normal_unit(a: &RingElem<Self>) -> RingElem<Self>;
+
+    /// The chosen associate of `a`.
+    fn normalize(a: RingElem<Self>) -> RingElem<Self> {
+        Self::multiply(Self::normal_unit(&a), a)
+    }
+}
+
+/// A field is an integral domain whose nonzero elements are all associates
+/// of `1`.
+impl<F: Field> IntegralDomain for F {
+    fn normal_unit(a: &RingElem<Self>) -> RingElem<Self> {
+        if *a == F::zero() {
+            F::one()
+        } else {
+            F::invert(a.clone())
+        }
+    }
+}
+
+// ================================================================================
+// GCD domains
+// ================================================================================
+
+/// A GCD domain: an integral domain in which every two elements have a
+/// greatest common divisor, a common divisor that every common divisor
+/// divides.
+///
+/// `gcd(a, b)` is that divisor, normalized, so `gcd(0, 0) = 0`.
+/// `divide_exactly(a, b)` is the unique `q` with `q * b = a`; it exists only
+/// when `b` is nonzero and divides `a`, and asking otherwise is a contract
+/// violation.
+pub trait GcdDomain: IntegralDomain {
+    fn gcd(a: RingElem<Self>, b: RingElem<Self>) -> RingElem<Self>;
+
+    fn divide_exactly(a: RingElem<Self>, b: &RingElem<Self>) -> RingElem<Self>;
+}
+
+/// A unique factorization domain: a GCD domain in which every nonzero
+/// nonunit is a product of irreducibles, unique up to order and associates.
+///
+/// TODO: factorization itself.
+pub trait UniqueFactorizationDomain: GcdDomain {}
+
+// ================================================================================
+// Euclidean domains
+// ================================================================================
+
+/// A Euclidean domain: an integral domain with a Euclidean function `norm`
+/// on its nonzero elements and a division with remainder. For `b != 0`,
+/// `div_rem(a, b)` is `(q, r)` with `a = q * b + r` and either `r = 0` or
+/// `norm(r) < norm(b)`.
+pub trait EuclideanDomain: IntegralDomain {
+    fn norm(a: &RingElem<Self>) -> N;
+
+    fn div_rem(a: RingElem<Self>, b: &RingElem<Self>) -> (RingElem<Self>, RingElem<Self>);
+}
+
+/// A Euclidean domain is a GCD domain: the Euclidean algorithm terminates
+/// because the norm of the remainder decreases, and its last nonzero
+/// remainder is a gcd.
+impl<E: EuclideanDomain> GcdDomain for E {
+    fn gcd(a: RingElem<Self>, b: RingElem<Self>) -> RingElem<Self> {
+        let (mut a, mut b) = (a, b);
+        while b != E::zero() {
+            let (_, remainder) = E::div_rem(a, &b);
+            a = b;
+            b = remainder;
+        }
+        E::normalize(a)
+    }
+
+    fn divide_exactly(a: RingElem<Self>, b: &RingElem<Self>) -> RingElem<Self> {
+        E::div_rem(a, b).0
+    }
+}
+
+/// A Euclidean domain is a unique factorization domain.
+impl<E: EuclideanDomain> UniqueFactorizationDomain for E {}
+
+/// A field is a Euclidean domain whose division leaves no remainder.
+impl<F: Field> EuclideanDomain for F {
+    fn norm(_: &RingElem<Self>) -> N {
+        N::ZERO
+    }
+
+    fn div_rem(a: RingElem<Self>, b: &RingElem<Self>) -> (RingElem<Self>, RingElem<Self>) {
+        (F::multiply(a, F::invert(b.clone())), F::zero())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use eqn_core::set::Z;
+
+    use super::*;
+    use crate::field::{Fp, PrimeField};
+    use crate::operator_impl::{ZAdd, ZMul};
+    use crate::ring::SemiRing;
+
+    type Integers = (ZAdd, ZMul);
+    type F5 = PrimeField<5>;
+
+    fn integers() -> Vec<Z> {
+        (-12..=12)
+            .map(Z::from)
+            .chain([Z::from(2).pow(70) * Z::from(3), -Z::from(3).pow(50)])
+            .collect()
+    }
+
+    fn residues() -> Vec<Fp<5>> {
+        (0..5).map(Fp::new).collect()
+    }
+
+    /// Checks that `R` has no zero divisors and that `normal_unit` picks one
+    /// associate per class: it returns a unit, and `a` and `-a` normalize to
+    /// the same element.
+    fn assert_integral_domain_laws<R: GcdDomain>(elements: &[RingElem<R>]) {
+        assert_ne!(R::one(), R::zero());
+        for a in elements {
+            let unit = R::normal_unit(a);
+            assert_eq!(
+                R::multiply(R::divide_exactly(R::one(), &unit), unit),
+                R::one()
+            );
+            assert_eq!(R::normalize(a.clone()), R::normalize(R::negate(a.clone())));
+            assert_eq!(
+                R::normalize(R::normalize(a.clone())),
+                R::normalize(a.clone())
+            );
+
+            for b in elements {
+                if *a != R::zero() && *b != R::zero() {
+                    assert_ne!(R::multiply(a.clone(), b.clone()), R::zero());
+                }
+            }
+        }
+    }
+
+    /// Checks `a = q b + r` with `r = 0` or `norm(r) < norm(b)` for every
+    /// nonzero divisor.
+    fn assert_division_with_remainder<E: EuclideanDomain>(elements: &[RingElem<E>]) {
+        for a in elements {
+            for b in elements.iter().filter(|b| **b != E::zero()) {
+                let (quotient, remainder) = E::div_rem(a.clone(), b);
+                assert_eq!(
+                    E::add(E::multiply(quotient, b.clone()), remainder.clone()),
+                    *a
+                );
+                assert!(remainder == E::zero() || E::norm(&remainder) < E::norm(b));
+            }
+        }
+    }
+
+    /// Checks that `gcd(a, b)` is normalized, divides `a` and `b`, and is
+    /// divided by every common divisor drawn from `elements`.
+    fn assert_gcd_is_greatest<E: EuclideanDomain>(elements: &[RingElem<E>]) {
+        for a in elements {
+            for b in elements {
+                let gcd = E::gcd(a.clone(), b.clone());
+                assert_eq!(E::normalize(gcd.clone()), gcd);
+                assert!(divides::<E>(&gcd, a) && divides::<E>(&gcd, b));
+                for c in elements {
+                    if divides::<E>(c, a) && divides::<E>(c, b) {
+                        assert!(divides::<E>(c, &gcd));
+                    }
+                }
+            }
+        }
+    }
+
+    /// `d | a`, decided by the remainder of `a` on division by `d`.
+    fn divides<E: EuclideanDomain>(d: &RingElem<E>, a: &RingElem<E>) -> bool {
+        if *d == E::zero() {
+            *a == E::zero()
+        } else {
+            E::div_rem(a.clone(), d).1 == E::zero()
+        }
+    }
+
+    #[test]
+    fn integers_are_an_integral_domain_normalized_to_nonnegatives() {
+        assert_integral_domain_laws::<Integers>(&integers());
+        assert_eq!(Integers::normalize(Z::from(-6)), Z::from(6));
+        assert_eq!(Integers::normalize(Z::ZERO), Z::ZERO);
+    }
+
+    #[test]
+    fn integer_division_leaves_a_remainder_smaller_than_the_divisor() {
+        assert_division_with_remainder::<Integers>(&integers());
+    }
+
+    #[test]
+    fn integer_gcd_is_the_greatest_common_divisor() {
+        let small: Vec<_> = (-12..=12).map(Z::from).collect();
+        assert_gcd_is_greatest::<Integers>(&small);
+        assert_eq!(Integers::gcd(Z::from(-12), Z::from(18)), Z::from(6));
+        assert_eq!(Integers::gcd(Z::ZERO, Z::ZERO), Z::ZERO);
+        assert_eq!(
+            Integers::gcd(
+                Z::from(2).pow(70) * Z::from(3),
+                Z::from(2).pow(65) * Z::from(5)
+            ),
+            Z::from(2).pow(65)
+        );
+    }
+
+    #[test]
+    fn integer_exact_division_undoes_multiplication() {
+        for a in integers() {
+            for b in integers().into_iter().filter(|b| *b != Z::ZERO) {
+                let product = Integers::multiply(a.clone(), b.clone());
+                assert_eq!(Integers::divide_exactly(product, &b), a);
+            }
+        }
+    }
+
+    #[test]
+    fn a_prime_field_is_a_euclidean_domain_with_zero_remainders() {
+        assert_integral_domain_laws::<F5>(&residues());
+        assert_division_with_remainder::<F5>(&residues());
+        assert_gcd_is_greatest::<F5>(&residues());
+        for a in residues() {
+            assert_eq!(F5::div_rem(a, &Fp::new(3)).1, Fp::zero());
+        }
+        assert_eq!(F5::gcd(Fp::new(3), Fp::new(4)), Fp::one());
+        assert_eq!(F5::gcd(Fp::zero(), Fp::zero()), Fp::zero());
+    }
+}

@@ -68,6 +68,26 @@ impl<X: Set, N: NormalForm<X>> Quotient<X, N> {
 
 impl<X: Set, N: NormalForm<X>> Set for Quotient<X, N> {}
 
+/// The class of an element.
+impl<X: Set, N: NormalForm<X>> From<X> for Quotient<X, N> {
+    fn from(element: X) -> Self {
+        Self::new(element)
+    }
+}
+
+/// Reads a representative and takes its class.
+impl<X, N> std::str::FromStr for Quotient<X, N>
+where
+    X: Set + std::str::FromStr,
+    N: NormalForm<X>,
+{
+    type Err = X::Err;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        s.parse().map(Self::new)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::hash::{DefaultHasher, Hash, Hasher};
@@ -129,6 +149,13 @@ mod tests {
         }
 
         assert!(Parity::new(Z::from(2)) < Parity::new(Z::from(-3)));
+    }
+
+    #[test]
+    fn parsing_and_conversion_take_the_class_of_the_representative() {
+        assert_eq!("7".parse::<Parity>().unwrap(), Parity::new(Z::from(1)));
+        assert_eq!(Parity::from(Z::from(-4)), Parity::new(Z::from(0)));
+        assert!("x".parse::<Parity>().is_err());
     }
 
     #[test]

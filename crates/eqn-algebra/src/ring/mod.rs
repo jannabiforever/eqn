@@ -6,6 +6,7 @@ use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
 pub mod differential;
+pub mod domain;
 pub mod ideal;
 mod parse;
 pub mod quotient;

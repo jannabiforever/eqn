@@ -9,9 +9,10 @@ use std::num::NonZeroUsize;
 use std::ops::{Add, Mul, Neg, Rem, Sub};
 
 use eqn_algebra::field::Field;
+use eqn_algebra::ring::domain::{EuclideanDomain, IntegralDomain};
 use eqn_algebra::ring::{RingElem, SemiRing};
 use eqn_core::op::{Associative, BinaryOperator, Commutative};
-use eqn_core::set::Set;
+use eqn_core::set::{N, Set};
 use eqn_core::symbol::Symbol;
 
 use crate::{Monomial, Polynomial};
@@ -81,25 +82,6 @@ impl<F: Field> Univariate<F> {
                 .enumerate()
                 .skip(1)
                 .map(|(i, coefficient)| F::multiply(F::from_usize(i), coefficient))
-                .collect(),
-        )
-    }
-
-    /// The monic greatest common divisor, with `gcd(0, 0) = 0`.
-    pub fn gcd(self, other: Self) -> Self {
-        let (mut a, mut b) = (self, other);
-        while !b.is_zero() {
-            let remainder = a % &b;
-            a = b;
-            b = remainder;
-        }
-        let Some(leading) = a.leading() else {
-            return a;
-        };
-        let scale = F::invert(leading.clone());
-        Self::new(
-            a.0.into_iter()
-                .map(|coefficient| F::multiply(coefficient, scale.clone()))
                 .collect(),
         )
     }
@@ -246,6 +228,28 @@ impl<F: Field> SemiRing for UnivariateRing<F> {
     type Multiplication = UnivariateMul<F>;
 }
 
+/// `F[x]` is normalized to monic polynomials: the normal unit of a nonzero
+/// polynomial is the inverse of its leading coefficient.
+impl<F: Field> IntegralDomain for UnivariateRing<F> {
+    fn normal_unit(a: &Univariate<F>) -> Univariate<F> {
+        match a.leading() {
+            Some(leading) => Univariate::new(vec![F::invert(leading.clone())]),
+            None => Univariate::one(),
+        }
+    }
+}
+
+/// `F[x]` is Euclidean with the degree as its norm.
+impl<F: Field> EuclideanDomain for UnivariateRing<F> {
+    fn norm(a: &Univariate<F>) -> N {
+        N::from(a.degree().unwrap_or(0))
+    }
+
+    fn div_rem(a: Univariate<F>, b: &Univariate<F>) -> (Univariate<F>, Univariate<F>) {
+        a.div_rem(b)
+    }
+}
+
 /// The same polynomial, in the symbol `x`.
 impl<F: Field> From<Univariate<F>> for Polynomial<F> {
     fn from(univariate: Univariate<F>) -> Self {
@@ -296,6 +300,7 @@ impl<F: Field> TryFrom<Polynomial<F>> for Univariate<F> {
 mod tests {
     use eqn_algebra::field::{Fp, PrimeField};
     use eqn_algebra::ring::Ring;
+    use eqn_algebra::ring::domain::GcdDomain;
 
     use super::*;
 
@@ -368,6 +373,28 @@ mod tests {
     }
 
     #[test]
+    fn gcd_is_the_shared_factor_made_monic() {
+        let shared = poly([1, 1]);
+        let a = &shared * &poly([2, 1]);
+        let b = &shared * &poly([0, 2]);
+
+        assert_eq!(Poly::gcd(a.clone(), b), shared);
+        assert_eq!(Poly::gcd(a.clone(), P::zero()), Poly::gcd(a.clone(), a));
+        assert_eq!(Poly::gcd(P::zero(), P::zero()), P::zero());
+    }
+
+    #[test]
+    fn every_polynomial_normalizes_to_a_monic_associate() {
+        for a in below_degree(3).into_iter().filter(|a| !a.is_zero()) {
+            let normalized = Poly::normalize(a.clone());
+            assert_eq!(normalized.leading(), Some(&Fp::one()));
+            assert_eq!(Poly::normalize(Poly::negate(a.clone())), normalized);
+            assert_eq!(Poly::normalize(&a * &poly([2])), normalized);
+        }
+        assert_eq!(Poly::normalize(P::zero()), P::zero());
+    }
+
+    #[test]
     fn division_recovers_the_dividend_with_a_remainder_of_lower_degree() {
         let divisors: Vec<_> = below_degree(3)
             .into_iter()
@@ -375,22 +402,27 @@ mod tests {
             .collect();
         for a in below_degree(4) {
             for b in &divisors {
-                let (quotient, remainder) = a.clone().div_rem(b);
-                assert!(remainder.degree() < b.degree());
-                assert_eq!(Poly::add(Poly::multiply(quotient, b.clone()), remainder), a);
+                let (quotient, remainder) = Poly::div_rem(a.clone(), b);
+                assert_eq!(
+                    Poly::add(Poly::multiply(quotient, b.clone()), remainder.clone()),
+                    a
+                );
+                assert!(remainder.is_zero() || Poly::norm(&remainder) < Poly::norm(b));
             }
         }
     }
 
     #[test]
-    fn gcd_is_the_shared_factor_made_monic() {
-        let shared = poly([1, 1]);
-        let a = &shared * &poly([2, 1]);
-        let b = &shared * &poly([0, 2]);
-
-        assert_eq!(a.clone().gcd(b), shared);
-        assert_eq!(a.clone().gcd(P::zero()), a.clone().gcd(a));
-        assert_eq!(P::zero().gcd(P::zero()), P::zero());
+    fn a_product_has_no_zero_factor_unless_one_factor_is_zero() {
+        let nonzero: Vec<_> = below_degree(3)
+            .into_iter()
+            .filter(|a| !a.is_zero())
+            .collect();
+        for a in &nonzero {
+            for b in &nonzero {
+                assert!(!Poly::multiply(a.clone(), b.clone()).is_zero());
+            }
+        }
     }
 
     #[test]
