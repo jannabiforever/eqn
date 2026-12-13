@@ -20,7 +20,7 @@ pub trait Rewriter {
 
     /// Returns a new expression that has been formatted using this rewriter's
     /// strategy.
-    fn rewrited_expr(&self, expr: Self::Expr) -> Self::Expr {
+    fn rewritten_expr(&self, expr: Self::Expr) -> Self::Expr {
         let mut expr = expr;
         self.rewrite_expr(&mut expr);
         expr
@@ -135,14 +135,14 @@ pub trait Expression: Clone + From<Symbol<Self::Domain>> {
     where
         R: Rewriter<Expr = Self>,
     {
-        rewriter.rewrited_expr(self)
+        rewriter.rewritten_expr(self)
     }
 
     fn rewritten<R>(&self, rewriter: &R) -> Self
     where
         R: Rewriter<Expr = Self>,
     {
-        rewriter.rewrited_expr(self.clone())
+        rewriter.rewritten_expr(self.clone())
     }
 }
 
