@@ -21,6 +21,7 @@ use crate::field::Field;
 /// a gcd and a fraction in lowest terms are unique only up to a unit, and
 /// they become canonical only once a choice is made.
 pub trait IntegralDomain: CommutativeRing {
+    /// The unit taking `a` to its chosen associate.
     fn normal_unit(a: &RingElem<Self>) -> RingElem<Self>;
 
     /// The chosen associate of `a`.
@@ -54,8 +55,10 @@ impl<F: Field> IntegralDomain for F {
 /// when `b` is nonzero and divides `a`, and asking otherwise is a contract
 /// violation.
 pub trait GcdDomain: IntegralDomain {
+    /// The normalized greatest common divisor of `a` and `b`.
     fn gcd(a: RingElem<Self>, b: RingElem<Self>) -> RingElem<Self>;
 
+    /// The quotient `a / b`, for nonzero `b` dividing `a`.
     fn divide_exactly(a: RingElem<Self>, b: &RingElem<Self>) -> RingElem<Self>;
 }
 
@@ -67,6 +70,7 @@ pub trait GcdDomain: IntegralDomain {
 /// with multiplicities `e_i` such that `a = u \prod_i p_i^{e_i}`. Factoring
 /// zero is a contract violation.
 pub trait UniqueFactorizationDomain: GcdDomain {
+    /// The factorization of nonzero `a` into irreducibles.
     fn factor(a: RingElem<Self>) -> Factorization<Self>;
 }
 
@@ -89,7 +93,9 @@ impl<F: Field> UniqueFactorizationDomain for F {
 /// not derived.
 #[derive_where::derive_where(Clone, Debug; RingElem<R>)]
 pub struct Factorization<R: IntegralDomain + ?Sized> {
+    /// The unit `u`.
     pub unit: RingElem<R>,
+    /// The irreducibles `p_i` with their multiplicities `e_i`.
     pub factors: Vec<(RingElem<R>, NonZeroUsize)>,
 }
 
@@ -112,8 +118,10 @@ impl<R: IntegralDomain + ?Sized> Factorization<R> {
 /// `div_rem(a, b)` is `(q, r)` with `a = q * b + r` and either `r = 0` or
 /// `norm(r) < norm(b)`.
 pub trait EuclideanDomain: IntegralDomain {
+    /// The Euclidean function, on nonzero elements.
     fn norm(a: &RingElem<Self>) -> N;
 
+    /// The quotient and remainder of `a` by nonzero `b`.
     fn div_rem(a: RingElem<Self>, b: &RingElem<Self>) -> (RingElem<Self>, RingElem<Self>);
 }
 

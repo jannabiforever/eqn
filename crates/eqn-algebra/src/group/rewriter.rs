@@ -385,6 +385,7 @@ pub struct GroupRewriter<G: Group> {
 }
 
 impl<G: Group> GroupRewriter<G> {
+    /// The rewriter.
     pub fn new() -> Self {
         Self::default()
     }
@@ -406,6 +407,7 @@ pub struct AbelianGroupRewriter<G: AbelianGroup> {
 }
 
 impl<G: AbelianGroup> AbelianGroupRewriter<G> {
+    /// The rewriter.
     pub fn new() -> Self {
         Self::default()
     }

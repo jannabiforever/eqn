@@ -398,14 +398,14 @@ impl<SR: SemiRing> SemiRingExpr<SR> {
 // Formatters
 // ================================================================================
 
-/// Canonicalizes [`SemiRingExpr`]s using the semi-ring laws (see
-/// [`SemiRingExpr::normalize`]).
+/// Canonicalizes [`SemiRingExpr`]s using the semi-ring laws.
 #[derive_where::derive_where(Default)]
 pub struct SemiRingRewriter<SR: SemiRing> {
     _semi_ring_marker: std::marker::PhantomData<SR>,
 }
 
 impl<SR: SemiRing> SemiRingRewriter<SR> {
+    /// The rewriter.
     pub fn new() -> Self {
         Self::default()
     }
@@ -430,6 +430,7 @@ pub struct RingRewriter<R: Ring> {
 }
 
 impl<R: Ring> RingRewriter<R> {
+    /// The rewriter.
     pub fn new() -> Self {
         Self::default()
     }
@@ -455,6 +456,7 @@ pub struct CommutativeRingRewriter<R: Ring> {
 }
 
 impl<R: Ring> CommutativeRingRewriter<R> {
+    /// The rewriter.
     pub fn new() -> Self {
         Self::default()
     }

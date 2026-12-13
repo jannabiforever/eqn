@@ -15,14 +15,18 @@ pub type ModuleScalar<M> = RingElem<<M as Module>::Scalars>;
 /// unital, distributes over both additions, and respects scalar
 /// multiplication.
 pub trait Module {
+    /// The ring of scalars.
     type Scalars: Ring;
+    /// The underlying set.
     type Domain: Set;
+    /// The addition of the module.
     type Addition: BinaryOperator<Domain = Self::Domain>
         + Associative
         + Commutative
         + Identity
         + Inverse;
 
+    /// Scalar multiplication, `scalar \cdot value`.
     fn scale(scalar: ModuleScalar<Self>, value: ModuleElem<Self>) -> ModuleElem<Self>;
 }
 

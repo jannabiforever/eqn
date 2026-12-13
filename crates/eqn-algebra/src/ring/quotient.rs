@@ -20,6 +20,7 @@ impl<I: Ideal> Modulo<I> {
         ))
     }
 
+    /// The class `1 + I`.
     pub fn one() -> Quotient<RingElem<I::Ring>, I> {
         Quotient::new(I::Ring::one())
     }

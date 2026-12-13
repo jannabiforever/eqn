@@ -13,22 +13,28 @@ use crate::ring::domain::{
 
 #[derive(Associative, BinaryOperator, Commutative)]
 #[operator(domain = N, symbol = "+", apply = Add::add, identity = N::ZERO)]
+/// Addition of natural numbers.
 pub struct NAdd;
 
 #[derive(Associative, BinaryOperator, Commutative)]
 #[operator(domain = N, symbol = "*", apply = Mul::mul, identity = N::from(1u8))]
+/// Multiplication of natural numbers.
 pub struct NMul;
 
+/// Addition of rational numbers.
 pub type QAdd = FracAdd<(ZAdd, ZMul)>;
 
+/// Multiplication of rational numbers.
 pub type QMul = FracMul<(ZAdd, ZMul)>;
 
 #[derive(Associative, BinaryOperator, Commutative)]
 #[operator(domain = Z, symbol = "+", apply = Add::add, identity = Z::ZERO, inverse = Neg::neg, inverse_symbol = "-")]
+/// Addition of integers.
 pub struct ZAdd;
 
 #[derive(Associative, BinaryOperator, Commutative)]
 #[operator(domain = Z, symbol = "*", apply = Mul::mul, identity = Z::from(1))]
+/// Multiplication of integers.
 pub struct ZMul;
 
 /// The integers are normalized to be nonnegative.

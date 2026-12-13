@@ -5,10 +5,14 @@ use eqn_core::symbol::Symbol;
 
 use crate::monoid::{Monoid, MonoidElem};
 
+/// Normal subgroups.
 pub mod normal;
 mod parse;
+/// Quotient groups by a normal subgroup.
 pub mod quotient;
+/// Rewriters that canonicalize group expressions.
 pub mod rewriter;
+/// Solvers for equations in a group.
 pub mod solver;
 
 /// A group: a set equipped with an associative binary operation, an identity
@@ -56,12 +60,19 @@ where
 /// it from a [`crate::monoid::MonoidExpr`].
 #[derive_where::derive_where(Clone, Debug, Eq, PartialEq)]
 pub enum GroupExpr<G: Group> {
+    /// An element of the group.
     Const(MonoidElem<G>),
+    /// A variable.
     Symbol(Symbol<G::Domain>),
+    /// The inverse `a^{-1}`.
     Inv(Box<GroupExpr<G>>),
+    /// The product `a_1 * ... * a_n`, in order.
     Op(Vec<GroupExpr<G>>),
+    /// `base^{exponent}`; a negative exponent is a power of the inverse.
     Pow {
+        /// The base.
         base: Box<GroupExpr<G>>,
+        /// The integer exponent.
         exponent: isize,
     },
 }

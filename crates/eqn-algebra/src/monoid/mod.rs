@@ -4,6 +4,7 @@ use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
 mod parse;
+/// Rewriters that canonicalize monoid expressions.
 pub mod rewriter;
 
 /// An element of a monoid.
@@ -13,9 +14,12 @@ pub type MonoidElem<M> = <M as Monoid>::Domain;
 /// identity element. Both laws are demanded as bounds, so an operator
 /// must declare them to qualify.
 pub trait Monoid {
+    /// The underlying set.
     type Domain: Set;
+    /// The monoid operation.
     type Operator: BinaryOperator<Domain = Self::Domain> + Associative + Identity;
 
+    /// The identity element.
     fn identity() -> MonoidElem<Self> {
         <Self::Operator as Identity>::identity()
     }
@@ -23,6 +27,7 @@ pub trait Monoid {
     /// Source spelling of the operation.
     const SYMBOL: &'static str = <Self::Operator as BinaryOperator>::SYMBOL;
 
+    /// The product `lhs * rhs`.
     fn apply(lhs: MonoidElem<Self>, rhs: MonoidElem<Self>) -> MonoidElem<Self> {
         <Self::Operator as BinaryOperator>::apply(lhs, rhs)
     }
@@ -42,8 +47,11 @@ where
 /// applications of the monoid's operator.
 #[derive_where::derive_where(Clone, Debug, Eq, PartialEq)]
 pub enum MonoidExpr<M: Monoid> {
+    /// An element of the monoid.
     Const(MonoidElem<M>),
+    /// A variable.
     Symbol(Symbol<M::Domain>),
+    /// The product `a_1 * ... * a_n`, in order.
     Op(Vec<MonoidExpr<M>>),
 }
 
@@ -54,6 +62,7 @@ impl<M: Monoid> MonoidExpr<M> {
         Self::Const(value)
     }
 
+    /// The product `self * rhs`, as one flat application.
     pub fn apply(self, rhs: Self) -> Self {
         match (self, rhs) {
             (Self::Op(mut lhs), Self::Op(rhs)) => {

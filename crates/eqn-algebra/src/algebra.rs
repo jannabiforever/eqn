@@ -13,6 +13,7 @@ pub trait Algebra:
         Addition = <Self as SemiRing>::Addition,
     >
 {
+    /// The image of a scalar in the algebra, `scalar \cdot 1`.
     fn from_scalar(scalar: ModuleScalar<Self>) -> RingElem<Self> {
         Self::scale(scalar, Self::one())
     }

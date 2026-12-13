@@ -5,11 +5,17 @@ use eqn_core::rewriter::Expression;
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
+/// Differential rings: commutative rings with commuting derivations.
 pub mod differential;
+/// Integral domains, and the GCD, unique factorization and Euclidean
+/// domains between them and fields.
 pub mod domain;
+/// Ideals and maximal ideals of a ring.
 pub mod ideal;
 mod parse;
+/// Quotient rings by an ideal.
 pub mod quotient;
+/// Rewriters that canonicalize semiring and ring expressions.
 pub mod rewriter;
 
 // ================================================================================
@@ -29,6 +35,7 @@ pub type RingMul<S> = <S as SemiRing>::Multiplication;
 /// monoid. Distributivity and annihilation (`0 * a = 0`) relate the two
 /// operators and cannot be encoded as bounds; they are part of the contract.
 pub trait SemiRing {
+    /// The underlying set.
     type Domain: Set;
 
     /// The addition operator for this semi-ring.
@@ -57,10 +64,12 @@ pub trait SemiRing {
     /// Source spelling of multiplication.
     const MUL_SYMBOL: &'static str = <Self::Multiplication as BinaryOperator>::SYMBOL;
 
+    /// The sum `a + b`.
     fn add(a: RingElem<Self>, b: RingElem<Self>) -> RingElem<Self> {
         <Self::Addition as BinaryOperator>::apply(a, b)
     }
 
+    /// The product `a * b`.
     fn multiply(a: RingElem<Self>, b: RingElem<Self>) -> RingElem<Self> {
         <Self::Multiplication as BinaryOperator>::apply(a, b)
     }
@@ -132,12 +141,19 @@ where
 /// and products, and powers (repeated multiplication, exponent >= 1).
 #[derive_where::derive_where(Clone, Debug, Eq, PartialEq)]
 pub enum SemiRingExpr<SR: SemiRing> {
+    /// An element of the semiring.
     Const(SR::Domain),
+    /// A variable.
     Symbol(Symbol<SR::Domain>),
+    /// `a_1 + ... + a_n`
     Add(Vec<SemiRingExpr<SR>>),
+    /// `a_1 * ... * a_n`, in order.
     Mul(Vec<SemiRingExpr<SR>>),
+    /// `base^{exponent}`
     Pow {
+        /// The base.
         base: Box<SemiRingExpr<SR>>,
+        /// The exponent, at least `1`.
         exponent: NonZeroUsize,
     },
 }
@@ -183,13 +199,21 @@ impl<D: Set, SR: SemiRing<Domain = D>> From<Symbol<D>> for SemiRingExpr<SR> {
 /// what distinguishes it from [`SemiRingExpr`].
 #[derive_where::derive_where(Clone, Debug, Eq, PartialEq)]
 pub enum RingExpr<R: Ring> {
+    /// An element of the ring.
     Const(R::Domain),
+    /// A variable.
     Symbol(Symbol<R::Domain>),
+    /// The additive inverse `-a`.
     Neg(Box<RingExpr<R>>),
+    /// `a_1 + ... + a_n`
     Add(Vec<RingExpr<R>>),
+    /// `a_1 * ... * a_n`, in order.
     Mul(Vec<RingExpr<R>>),
+    /// `base^{exponent}`
     Pow {
+        /// The base.
         base: Box<RingExpr<R>>,
+        /// The exponent, at least `1`.
         exponent: NonZeroUsize,
     },
 }

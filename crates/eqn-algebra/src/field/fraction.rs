@@ -39,18 +39,22 @@ impl<R: IntegralDomain> Fraction<R> {
         Self::new(element, R::one())
     }
 
+    /// The numerator.
     pub const fn numerator(&self) -> &RingElem<R> {
         &self.numerator
     }
 
+    /// The denominator.
     pub const fn denominator(&self) -> &RingElem<R> {
         &self.denominator
     }
 
+    /// `0 / 1`.
     pub fn zero() -> Self {
         Self::integral(R::zero())
     }
 
+    /// `1 / 1`.
     pub fn one() -> Self {
         Self::integral(R::one())
     }
@@ -90,7 +94,9 @@ impl<R: IntegralDomain> Set for Fraction<R> {}
 /// Why a string is not a [`Fraction`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum ParseFractionError<E> {
+    /// The numerator or denominator is not an element of the domain.
     Element(E),
+    /// The denominator is zero.
     ZeroDenominator,
 }
 
@@ -128,10 +134,14 @@ where
 
 #[derive(Associative, BinaryOperator, Commutative)]
 #[operator(domain = Fraction<R>, symbol = R::ADD_SYMBOL, apply = Fraction::sum, identity = Fraction::zero())]
+/// Addition of fractions, `a / b + c / d = (a d + c b) / (b d)`, before
+/// equal ratios are identified.
 pub struct FractionAdd<R: IntegralDomain>(PhantomData<R>);
 
 #[derive(Associative, BinaryOperator, Commutative)]
 #[operator(domain = Fraction<R>, symbol = R::MUL_SYMBOL, apply = Fraction::product, identity = Fraction::one())]
+/// Multiplication of fractions, `(a / b)(c / d) = (a c) / (b d)`, before
+/// equal ratios are identified.
 pub struct FractionMul<R: IntegralDomain>(PhantomData<R>);
 
 // ================================================================================
@@ -180,26 +190,32 @@ impl<R: GcdDomain> Congruence<FractionMul<R>> for LowestTerms<R> {}
 pub type Frac<R> = Quotient<Fraction<R>, LowestTerms<R>>;
 
 impl<R: GcdDomain> LowestTerms<R> {
+    /// The sum of two classes.
     pub fn added(lhs: Frac<R>, rhs: Frac<R>) -> Frac<R> {
         Quotient::new(lhs.into_representative().sum(rhs.into_representative()))
     }
 
+    /// The product of two classes.
     pub fn multiplied(lhs: Frac<R>, rhs: Frac<R>) -> Frac<R> {
         Quotient::new(lhs.into_representative().product(rhs.into_representative()))
     }
 
+    /// The additive inverse of a class.
     pub fn negated(class: Frac<R>) -> Frac<R> {
         Quotient::new(class.into_representative().negative())
     }
 
+    /// The multiplicative inverse of a nonzero class.
     pub fn inverted(class: Frac<R>) -> Frac<R> {
         Quotient::new(class.into_representative().reciprocal())
     }
 
+    /// The class of `0 / 1`.
     pub fn zero() -> Frac<R> {
         Quotient::new(Fraction::zero())
     }
 
+    /// The class of `1 / 1`.
     pub fn one() -> Frac<R> {
         Quotient::new(Fraction::one())
     }
@@ -214,6 +230,7 @@ impl<R: GcdDomain> LowestTerms<R> {
     inverse = LowestTerms::negated,
     inverse_symbol = R::SUB_SYMBOL
 )]
+/// Addition of fractions in lowest terms.
 pub struct FracAdd<R: GcdDomain>(PhantomData<R>);
 
 /// Multiplication of fractions. Its inverse is defined on nonzero elements
