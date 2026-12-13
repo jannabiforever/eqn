@@ -52,10 +52,13 @@ The library compiles on stable Rust.
 
 ```toml
 [dependencies]
-eqn-core = { git = "https://github.com/jannabiforever/eqn" }
-eqn-algebra = { git = "https://github.com/jannabiforever/eqn" }
-eqn-poly = { git = "https://github.com/jannabiforever/eqn" }
+eqn = "0.1"
 ```
+
+The `eqn` crate re-exports each crate below as a module, so `eqn-algebra`
+is `eqn::algebra` and `eqn-core` is `eqn::core`. Until 0.1.0 is on
+crates.io, depend on the repository instead:
+`eqn = { git = "https://github.com/jannabiforever/eqn" }`.
 
 ## A quick look
 
@@ -155,6 +158,7 @@ assert_eq!(
 | `eqn-poly`     | Polynomial rings, `R[x]`, finite fields `F_{p^n}`, gcd and factoring, linear and polynomial solvers.                      |
 | `eqn-analysis` | Elementary functions over a field and symbolic differentiation. Experimental: may break in 0.2.                           |
 | `eqn-diffgeom` | Manifolds, differential forms, charts and the exterior derivative. Experimental: may break in 0.2.                        |
+| `eqn`          | All of the above, one module per crate.                                                                                   |
 
 ## Building and contributing
 

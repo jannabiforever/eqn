@@ -477,16 +477,16 @@ where
 mod tests {
     use std::ops::{Add, Mul};
 
-    use eqn_core::op::{Associative, BinaryOperator};
+    use eqn_core::op::BinaryOperator;
 
     use super::*;
 
-    #[derive(Associative, BinaryOperator, Commutative)]
-    #[operator(domain = i64, symbol = "+", apply = Add::add, identity = 0, inverse = |a| -a, inverse_symbol = "-")]
+    #[derive(BinaryOperator)]
+    #[operator(domain = i64, symbol = "+", apply = Add::add, identity = 0, inverse = |a| -a, inverse_symbol = "-", associative, commutative)]
     struct TestAdd;
 
-    #[derive(Associative, BinaryOperator, Commutative)]
-    #[operator(domain = i64, symbol = "*", apply = Mul::mul, identity = 1)]
+    #[derive(BinaryOperator)]
+    #[operator(domain = i64, symbol = "*", apply = Mul::mul, identity = 1, associative, commutative)]
     struct TestMul;
 
     struct TestSemiRing;
@@ -509,15 +509,15 @@ mod tests {
     }
 
     fn semi_ring_rewrite(src: &str) -> Expr {
-        SemiRingRewriter::new().rewrited_expr(expr(src))
+        SemiRingRewriter::new().rewritten_expr(expr(src))
     }
 
     fn ring_rewrite(src: &str) -> RExpr {
-        RingRewriter::new().rewrited_expr(ring(src))
+        RingRewriter::new().rewritten_expr(ring(src))
     }
 
     fn commutative_ring_rewrite(src: &str) -> RExpr {
-        CommutativeRingRewriter::new().rewrited_expr(ring(src))
+        CommutativeRingRewriter::new().rewritten_expr(ring(src))
     }
 
     #[test]
@@ -569,8 +569,8 @@ mod tests {
     where
         R::Expr: PartialEq + std::fmt::Debug + Clone,
     {
-        let once = rewriter.rewrited_expr(expr);
-        assert_eq!(rewriter.rewrited_expr(once.clone()), once);
+        let once = rewriter.rewritten_expr(expr);
+        assert_eq!(rewriter.rewritten_expr(once.clone()), once);
     }
 
     #[test]

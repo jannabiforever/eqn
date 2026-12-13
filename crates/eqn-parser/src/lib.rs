@@ -47,7 +47,7 @@ mod parser;
 pub use ast::Ast;
 pub use error::ParseError;
 pub use grammar::{Assoc, Grammar};
-pub use lexer::Token;
+use lexer::Token;
 
 /// A grammar together with a lowering of its [`Ast`] into a typed tree.
 ///
@@ -85,3 +85,8 @@ where
             .map_err(|e| ParseError::new(format!("invalid constant `{text}`: {e}")))
     }
 }
+
+// NOTE: the crate README's examples compile as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;

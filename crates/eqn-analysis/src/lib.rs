@@ -11,13 +11,18 @@ use eqn_algebra::field::Field;
 use eqn_algebra::module::{Module, ModuleElem, ModuleScalar};
 use eqn_algebra::ring::differential::DifferentialRing;
 use eqn_algebra::ring::{RingElem, SemiRing};
-use eqn_core::op::{Associative, BinaryOperator, Commutative};
+use eqn_core::op::BinaryOperator;
 use eqn_core::rewriter::Expression;
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
 mod parse;
 pub mod rewriter;
+
+// NOTE: the crate README's examples compile as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;
 
 /// Elementary transcendental functions.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -109,24 +114,28 @@ impl<F: Field> From<Symbol<F::Domain>> for ElementaryExpr<F> {
 impl<F: Field> Set for ElementaryExpr<F> {}
 
 /// Symbolic addition: builds the tree, does not normalize.
-#[derive(Associative, BinaryOperator, Commutative)]
+#[derive(BinaryOperator)]
 #[operator(
     domain = ElementaryExpr<F>,
     symbol = F::ADD_SYMBOL,
     apply = |a, b| ElementaryExpr::Add(vec![a, b]),
     identity = ElementaryExpr::Const(F::zero()),
     inverse = |a| ElementaryExpr::Neg(Box::new(a)),
-    inverse_symbol = F::SUB_SYMBOL
+    inverse_symbol = F::SUB_SYMBOL,
+    associative,
+    commutative,
 )]
 pub struct ElementaryAdd<F: Field>(std::marker::PhantomData<F>);
 
 /// Symbolic multiplication: builds the tree, does not normalize.
-#[derive(Associative, BinaryOperator, Commutative)]
+#[derive(BinaryOperator)]
 #[operator(
     domain = ElementaryExpr<F>,
     symbol = F::MUL_SYMBOL,
     apply = |a, b| ElementaryExpr::Mul(vec![a, b]),
-    identity = ElementaryExpr::Const(F::one())
+    identity = ElementaryExpr::Const(F::one()),
+    associative,
+    commutative,
 )]
 pub struct ElementaryMul<F: Field>(std::marker::PhantomData<F>);
 

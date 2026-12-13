@@ -20,9 +20,13 @@ pub mod rewriter;
 #[doc = include_str!("../../../README.md")]
 pub struct ReadmeDoctests;
 
+// NOTE: the crate README's examples compile as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct CrateReadmeDoctests;
+
 /// Source spellings of the wedge product: its character and its LaTeX name.
-pub const WEDGE_SYMBOLS: [&str; 2] = ["\u{2227}", r"\wedge"];
-pub const PARTIAL_DIFFERENTIAL_CHAR: char = '\u{2202}';
+pub(crate) const WEDGE_SYMBOLS: [&str; 2] = ["\u{2227}", r"\wedge"];
 
 /// A manifold is known to the library through its ring of functions.
 pub trait Manifold {
@@ -290,6 +294,6 @@ mod tests {
         // `substitute` does not normalize; compare after normalizing both
         // sides.
         let f = GradedCommutativeRewriter::<Plane, _>::new(xy.clone(), ElementaryRewriter::new());
-        assert_eq!(f.rewrited_expr(omega), f.rewrited_expr(expected));
+        assert_eq!(f.rewritten_expr(omega), f.rewritten_expr(expected));
     }
 }

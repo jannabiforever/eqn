@@ -7,16 +7,21 @@ use std::ops::{Add, Mul, Neg};
 use eqn_algebra::module::{Module, ModuleElem, ModuleScalar};
 use eqn_algebra::ring::differential::DifferentialRing;
 use eqn_algebra::ring::{CommutativeRing, RingElem, RingExpr, SemiRing};
-use eqn_core::op::{Associative, BinaryOperator, Commutative};
+use eqn_core::op::BinaryOperator;
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
-pub mod domain;
+mod domain;
 pub mod factor;
 pub mod finite_field;
 mod parse;
 pub mod solver;
 pub mod univariate;
+
+// NOTE: the crate README's examples compile as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;
 
 // ================================================================================
 // Monomial
@@ -217,42 +222,46 @@ impl<R: CommutativeRing> Mul for Polynomial<R> {
 
 impl<R: CommutativeRing> Set for Polynomial<R> {}
 
-#[derive(Associative, BinaryOperator, Commutative)]
+#[derive(BinaryOperator)]
 #[operator(
     domain = Polynomial<R>,
     symbol = R::ADD_SYMBOL,
     apply = Add::add,
     identity = Polynomial::zero(),
     inverse = Neg::neg,
-    inverse_symbol = R::SUB_SYMBOL
+    inverse_symbol = R::SUB_SYMBOL,
+    associative,
+    commutative,
 )]
-pub struct PolyAdd<R: CommutativeRing>(PhantomData<R>);
+pub struct PolynomialAdd<R: CommutativeRing>(PhantomData<R>);
 
-#[derive(Associative, BinaryOperator, Commutative)]
+#[derive(BinaryOperator)]
 #[operator(
     domain = Polynomial<R>,
     symbol = R::MUL_SYMBOL,
     apply = Mul::mul,
-    identity = Polynomial::one()
+    identity = Polynomial::one(),
+    associative,
+    commutative,
 )]
-pub struct PolyMul<R: CommutativeRing>(PhantomData<R>);
+pub struct PolynomialMul<R: CommutativeRing>(PhantomData<R>);
 
 /// The commutative ring of polynomials over `R`.
 ///
-/// A newtype rather than the `(Polynomial, PolyAdd, PolyMul)` tuple so this
-/// crate can implement foreign traits like [`DifferentialRing`] on it.
+/// A newtype rather than the `(Polynomial, PolynomialAdd, PolynomialMul)` tuple
+/// so this crate can implement foreign traits like [`DifferentialRing`] on it.
 pub struct PolynomialRing<R: CommutativeRing>(PhantomData<R>);
 
 impl<R: CommutativeRing> SemiRing for PolynomialRing<R> {
     type Domain = Polynomial<R>;
-    type Addition = PolyAdd<R>;
-    type Multiplication = PolyMul<R>;
+    type Addition = PolynomialAdd<R>;
+    type Multiplication = PolynomialMul<R>;
 }
 
 impl<R: CommutativeRing> Module for PolynomialRing<R> {
     type Scalars = R;
     type Domain = Polynomial<R>;
-    type Addition = PolyAdd<R>;
+    type Addition = PolynomialAdd<R>;
 
     fn scale(scalar: ModuleScalar<Self>, value: ModuleElem<Self>) -> ModuleElem<Self> {
         Polynomial::constant(scalar) * value

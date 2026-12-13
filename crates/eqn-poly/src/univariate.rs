@@ -12,7 +12,7 @@ use std::ops::{Add, Mul, Neg, Rem, Sub};
 use eqn_algebra::field::Field;
 use eqn_algebra::ring::domain::{EuclideanDomain, IntegralDomain};
 use eqn_algebra::ring::{CommutativeRing, RingElem, SemiRing};
-use eqn_core::op::{Associative, BinaryOperator, Commutative};
+use eqn_core::op::BinaryOperator;
 use eqn_core::set::{N, Set};
 use eqn_core::symbol::Symbol;
 
@@ -245,23 +245,27 @@ impl<F: Field> Rem<&Univariate<F>> for Univariate<F> {
 
 impl<R: CommutativeRing> Set for Univariate<R> {}
 
-#[derive(Associative, BinaryOperator, Commutative)]
+#[derive(BinaryOperator)]
 #[operator(
     domain = Univariate<R>,
     symbol = R::ADD_SYMBOL,
     apply = Add::add,
     identity = Univariate::zero(),
     inverse = Neg::neg,
-    inverse_symbol = R::SUB_SYMBOL
+    inverse_symbol = R::SUB_SYMBOL,
+    associative,
+    commutative,
 )]
 pub struct UnivariateAdd<R: CommutativeRing>(PhantomData<R>);
 
-#[derive(Associative, BinaryOperator, Commutative)]
+#[derive(BinaryOperator)]
 #[operator(
     domain = Univariate<R>,
     symbol = R::MUL_SYMBOL,
     apply = Mul::mul,
-    identity = Univariate::one()
+    identity = Univariate::one(),
+    associative,
+    commutative,
 )]
 pub struct UnivariateMul<R: CommutativeRing>(PhantomData<R>);
 

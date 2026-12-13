@@ -164,12 +164,12 @@ where
 mod tests {
     use std::ops::Add;
 
-    use eqn_core::op::{Associative, BinaryOperator};
+    use eqn_core::op::BinaryOperator;
 
     use super::*;
 
-    #[derive(Associative, BinaryOperator, Commutative)]
-    #[operator(domain = i64, symbol = "+", apply = Add::add, identity = 0)]
+    #[derive(BinaryOperator)]
+    #[operator(domain = i64, symbol = "+", apply = Add::add, identity = 0, associative, commutative)]
     struct TestOperator;
 
     type Expr = MonoidExpr<(TestOperator,)>;
@@ -180,14 +180,14 @@ mod tests {
 
     #[test]
     fn test_simplify_op() {
-        let simplified = NonCommutativeMonoidRewriter::new().rewrited_expr(expr("1 + 2 + x"));
+        let simplified = NonCommutativeMonoidRewriter::new().rewritten_expr(expr("1 + 2 + x"));
         assert_eq!(simplified, expr("3 + x"));
     }
 
     #[test]
     fn test_simplify_with_commutativity() {
         let simplified = CommutativeMonoidRewriter::new()
-            .rewrited_expr(expr("1 + (2 + y) + 0 + (x + 3) + 4 + x"));
+            .rewritten_expr(expr("1 + (2 + y) + 0 + (x + 3) + 4 + x"));
         assert_eq!(simplified, expr("10 + x + x + y"));
     }
 
@@ -195,8 +195,8 @@ mod tests {
     where
         R::Expr: PartialEq + std::fmt::Debug + Clone,
     {
-        let once = rewriter.rewrited_expr(expr);
-        assert_eq!(rewriter.rewrited_expr(once.clone()), once);
+        let once = rewriter.rewritten_expr(expr);
+        assert_eq!(rewriter.rewritten_expr(once.clone()), once);
     }
 
     #[test]
