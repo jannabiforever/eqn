@@ -1,0 +1,48 @@
+name: Changeset
+
+# Every PR that changes a published crate carries a change file in
+# `.changeset/` (run `knope document-change`). PRs that change no crate
+# code (docs, CI, tooling) pass without one; the `no changeset` label skips
+# the check for anything else that should not appear in the changelog, such
+# as a release PR.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+env:
+  KNOPE_VERSION: 0.24.0
+
+jobs:
+  changeset:
+    runs-on: ubuntu-latest
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'no changeset') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require a change file when a crate changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed=$(git diff --name-only "$BASE"...HEAD)
+          crates=$(grep -E '^(crates/|Cargo\.toml$)' <<< "$changed" || true)
+          added=$(git diff --name-only --diff-filter=AM "$BASE"...HEAD -- '.changeset/*.md')
+          if [ -n "$crates" ] && [ -z "$added" ]; then
+            echo "::error::This PR changes crate code but adds no change file."
+            echo "Run \`knope document-change\` and commit the file it writes to .changeset/,"
+            echo "or add the \`no changeset\` label if the change does not belong in CHANGELOG.md."
+            echo
+            echo "Crate files changed:"
+            echo "$crates"
+            exit 1
+          fi
+      - uses: knope-dev/action@v2.1.2
+        with:
+          version: ${{ env.KNOPE_VERSION }}
+      - name: Check knope.toml and pending change files
+        run: |
+          knope --validate
+          if ls .changeset/*.md > /dev/null 2>&1; then
+            knope prepare-release --dry-run
+          fi

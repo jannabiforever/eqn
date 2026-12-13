@@ -13,9 +13,9 @@ num-bigint = "0.5.1"
 num-integer = "0.1.47"
 thiserror = "2.0.20"
 
-eqn-algebra = { path = "crates/eqn-algebra" }
-eqn-analysis = { path = "crates/eqn-analysis" }
-eqn-core = { path = "crates/eqn-core" }
-eqn-macros = { path = "crates/eqn-macros" }
-eqn-parser = { path = "crates/eqn-parser" }
-eqn-poly = { path = "crates/eqn-poly" }
+eqn-algebra = { path = "crates/eqn-algebra", version = "0.1.0" }
+eqn-analysis = { path = "crates/eqn-analysis", version = "0.1.0" }
+eqn-core = { path = "crates/eqn-core", version = "0.1.0" }
+eqn-macros = { path = "crates/eqn-macros", version = "0.1.0" }
+eqn-parser = { path = "crates/eqn-parser", version = "0.1.0" }
+eqn-poly = { path = "crates/eqn-poly", version = "0.1.0" }
