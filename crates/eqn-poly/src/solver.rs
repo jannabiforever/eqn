@@ -2,14 +2,14 @@
 //! reading `lhs - rhs` as a polynomial in the unknown whose coefficients are
 //! polynomials in the other symbols.
 
-use eqn_algebra::ring::domain::EuclideanDomain;
+use eqn_algebra::ring::domain::{EuclideanDomain, UniqueFactorizationDomain};
 use eqn_algebra::ring::rewriter::CommutativeRingRewriter;
 use eqn_algebra::ring::{CommutativeRing, RingElem, RingExpr};
 use eqn_core::rewriter::Expression;
 use eqn_core::solver::{Equation, SolutionSet, Solver};
 use eqn_core::symbol::Symbol;
 
-use crate::Polynomial;
+use crate::{Polynomial, PolynomialRing};
 
 impl<R: CommutativeRing> Polynomial<R> {
     /// `lhs - rhs`, which vanishes exactly where the equation holds.
@@ -100,6 +100,60 @@ impl<R: EuclideanDomain> Solver for LinearSolver<R> {
     }
 }
 
+/// Solves polynomial equations in the unknown over a Euclidean domain whose
+/// polynomial ring factors. `lhs - rhs` is factored, and the solutions are
+/// the roots of its irreducible factors: `a x + b` with `a` a constant that
+/// divides `b` has the root `-b / a`, and a factor in the unknown alone with
+/// no root in `R` contributes none, since an irreducible of degree two or
+/// more has no root. When the roots of a factor depend on the other
+/// symbols, the equation is returned as a condition.
+#[derive_where::derive_where(Default)]
+pub struct PolynomialSolver<R: EuclideanDomain> {
+    _marker: std::marker::PhantomData<R>,
+}
+
+impl<R: EuclideanDomain> PolynomialSolver<R> {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+// NOTE: the bound restates the domain of `PolynomialRing<R>`, which a
+// where clause otherwise hides from the compiler.
+impl<R> Solver for PolynomialSolver<R>
+where
+    R: EuclideanDomain,
+    PolynomialRing<R>: UniqueFactorizationDomain<Domain = Polynomial<R>>,
+{
+    type Expr = RingExpr<R>;
+
+    fn solve(
+        &self,
+        equation: Equation<Self::Expr>,
+        unknown: &Symbol<R::Domain>,
+    ) -> SolutionSet<Self::Expr> {
+        let p = Polynomial::of_equation(equation);
+        if p == Polynomial::zero() {
+            return SolutionSet::All;
+        }
+
+        let mut roots = Vec::new();
+        for (factor, _) in PolynomialRing::<R>::factor(p.clone()).factors {
+            let in_unknown = factor.clone().in_symbol(unknown).into_coefficients();
+            match in_unknown.as_slice() {
+                [b] if b.as_constant().is_some() => {}
+                [b, a] => match Polynomial::linear_root(a, b.clone()) {
+                    Ok(root) => roots.extend(root),
+                    Err(()) => return p.into_condition(),
+                },
+                [_, _, _, ..] if factor.symbols().len() == 1 => {}
+                _ => return p.into_condition(),
+            }
+        }
+        SolutionSet::Finite(roots.into_iter().map(Polynomial::into_expr).collect())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use eqn_algebra::field::{Field, PrimeField};
@@ -110,11 +164,11 @@ mod tests {
     use eqn_parser::FromLiteral;
 
     use super::*;
-    use crate::PolynomialRing;
 
     type Integers = (ZAdd, ZMul);
     type Rationals = (QAdd, QMul);
     type F5 = PrimeField<5>;
+    type F7 = PrimeField<7>;
 
     fn equation<R>(src: &str) -> Equation<RingExpr<R>>
     where
@@ -149,9 +203,10 @@ mod tests {
         Symbol::new("x")
     }
 
+    /// Whether both sides evaluate to the same polynomial. The rewriter
+    /// does not expand powers of sums, so `(-y)^2` and `y^2` differ there.
     fn holds<R: CommutativeRing>(equation: Equation<RingExpr<R>>) -> bool {
-        let rewriter = CommutativeRingRewriter::new();
-        equation.lhs.rewrite(&rewriter) == equation.rhs.rewrite(&rewriter)
+        Polynomial::of_equation(equation) == Polynomial::zero()
     }
 
     /// The elements `g` of `elements` with `lhs[x := g] = rhs[x := g]`.
@@ -318,6 +373,118 @@ mod tests {
 
         for src in ["2 x + a = b", "a x = b", "x^2 = a", "x + a = x + b"] {
             let solved = equation(src).solve_for(&x(), &LinearSolver::<Rationals>::new());
+            for e in expressions(solved) {
+                assert_eq!(e.rewritten(&CommutativeRingRewriter::new()), e, "{src}");
+            }
+        }
+    }
+
+    /// Checks that `set` lists exactly the values of `expected`.
+    fn assert_finite<R>(set: SolutionSet<RingExpr<R>>, expected: &[&str])
+    where
+        R: CommutativeRing,
+        RingElem<R>: FromLiteral,
+    {
+        let SolutionSet::Finite(values) = set else {
+            panic!("{set:?} is not finite");
+        };
+        assert_eq!(values.len(), expected.len(), "{values:?}");
+        for src in expected {
+            assert!(values.contains(&expr(src)), "{src} in {values:?}");
+        }
+    }
+
+    #[test]
+    fn every_root_of_a_polynomial_over_a_prime_field_is_found_and_nothing_else() {
+        let sources = [
+            "x^2 + 1 = 0",
+            "x^5 = x",
+            "x^3 = 1",
+            "x^4 + 4 = 0",
+            "(x - 1)^2 (x + 2) = 0",
+            "x^3 + x + 1 = 0",
+            "x^2 = x^2 + 1",
+            "2 x + 1 = 0",
+            "x = x",
+        ];
+        let f5: Vec<_> = (0..5).map(RingElem::<F5>::new).collect();
+        let f7: Vec<_> = (0..7).map(RingElem::<F7>::new).collect();
+        for src in sources {
+            assert_solves_exactly(&PolynomialSolver::<F5>::new(), equation(src), &f5);
+            assert_solves_exactly(&PolynomialSolver::<F7>::new(), equation(src), &f7);
+        }
+    }
+
+    #[test]
+    fn every_root_with_parameters_satisfies_the_equation() {
+        for src in [
+            "x^3 = x",
+            "x^2 = y^2",
+            "(x - y) (2 x + 3 y) = 0",
+            "x^2 - (y + 1) x + y = 0",
+            "x^3 + 1 = 0",
+        ] {
+            assert_satisfies(&PolynomialSolver::<Rationals>::new(), src);
+        }
+        for src in ["2 x^2 = 8", "(x - a)^2 (x + 2 a) = 0"] {
+            assert_satisfies(&PolynomialSolver::<Integers>::new(), src);
+        }
+    }
+
+    #[test]
+    fn the_roots_are_the_linear_factors_over_the_rationals() {
+        let solver = PolynomialSolver::<Rationals>::new();
+
+        assert_finite(
+            equation("x^3 = x").solve_for(&x(), &solver),
+            &["0", "1", "-1"],
+        );
+        assert_finite(equation("x^2 = y^2").solve_for(&x(), &solver), &["y", "-y"]);
+        assert_finite(equation("x^4 = 4").solve_for(&x(), &solver), &[]);
+    }
+
+    #[test]
+    fn over_the_integers_a_rational_root_is_no_root() {
+        let solver = PolynomialSolver::<Integers>::new();
+
+        assert_finite(equation("4 x^2 = 1").solve_for(&x(), &solver), &[]);
+        assert_finite(
+            equation("(x - 1)^2 (2 x + 1) = 0").solve_for(&x(), &solver),
+            &["1"],
+        );
+        assert_finite(equation("2 x^2 = 8").solve_for(&x(), &solver), &["2", "-2"]);
+    }
+
+    #[test]
+    fn roots_that_depend_on_a_parameter_leave_a_condition() {
+        let solver = PolynomialSolver::<Rationals>::new();
+
+        assert_eq!(
+            equation("x^2 = y").solve_for(&x(), &solver),
+            SolutionSet::Condition(normal("x^2 - y = 0"))
+        );
+        assert_eq!(
+            equation("(x - 1) y = 0").solve_for(&x(), &solver),
+            SolutionSet::Condition(normal("x y - y = 0"))
+        );
+        assert_eq!(
+            equation("2 x = y").solve_for(&x(), &PolynomialSolver::<Integers>::new()),
+            SolutionSet::Condition(normal("2 x - y = 0"))
+        );
+    }
+
+    #[test]
+    fn polynomial_solutions_and_conditions_are_in_normal_form() {
+        fn expressions(set: SolutionSet<RingExpr<Rationals>>) -> Vec<RingExpr<Rationals>> {
+            match set {
+                SolutionSet::Finite(values) => values,
+                SolutionSet::All => vec![],
+                SolutionSet::Condition(Equation { lhs, rhs }) => vec![lhs, rhs],
+            }
+        }
+
+        for src in ["x^2 = y^2", "(2 x - y) (x + 3) = 0", "x^2 = y", "y x = y"] {
+            let solved = equation(src).solve_for(&x(), &PolynomialSolver::<Rationals>::new());
             for e in expressions(solved) {
                 assert_eq!(e.rewritten(&CommutativeRingRewriter::new()), e, "{src}");
             }
