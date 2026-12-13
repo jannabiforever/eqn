@@ -1,10 +1,15 @@
+use std::collections::BTreeMap;
+use std::num::NonZeroUsize;
 use std::ops::{Add, Mul, Neg};
 
 use eqn_core::op::{Associative, BinaryOperator, Commutative};
 use eqn_core::set::{N, Z};
+use num_integer::Integer;
 
 use crate::field::fraction::{FracAdd, FracMul};
-use crate::ring::domain::{EuclideanDomain, IntegralDomain};
+use crate::ring::domain::{
+    EuclideanDomain, Factorization, IntegralDomain, UniqueFactorizationDomain,
+};
 
 #[derive(Associative, BinaryOperator, Commutative)]
 #[operator(domain = N, symbol = "+", apply = Add::add, identity = N::ZERO)]
@@ -47,6 +52,129 @@ impl EuclideanDomain for (ZAdd, ZMul) {
     fn div_rem(a: Z, b: &Z) -> (Z, Z) {
         let remainder = &a % b;
         (a / b, remainder)
+    }
+}
+
+/// The integers factor into a sign and powers of positive primes.
+impl UniqueFactorizationDomain for (ZAdd, ZMul) {
+    fn factor(a: Z) -> Factorization<Self> {
+        assert!(a != Z::ZERO, "zero has no factorization");
+        let unit = Self::normal_unit(&a);
+        let mut primes = BTreeMap::new();
+        let mut rest = a.magnitude().clone();
+
+        for divisor in (2u32..PrimeSplitting::TRIAL_BOUND).map(N::from) {
+            if &divisor * &divisor > rest {
+                break;
+            }
+            while &rest % &divisor == N::ZERO {
+                rest /= &divisor;
+                *primes.entry(Z::from(divisor.clone())).or_insert(0usize) += 1;
+            }
+        }
+
+        let mut pending = Vec::from_iter((rest > N::from(1u8)).then_some(rest));
+        while let Some(n) = pending.pop() {
+            if PrimeSplitting::is_prime(&n) {
+                *primes.entry(Z::from(n)).or_insert(0) += 1;
+            } else {
+                let divisor = PrimeSplitting::divisor(&n);
+                pending.push(&n / &divisor);
+                pending.push(divisor);
+            }
+        }
+
+        Factorization {
+            unit: Z::from(unit),
+            factors: primes
+                .into_iter()
+                .filter_map(|(prime, multiplicity)| Some((prime, NonZeroUsize::new(multiplicity)?)))
+                .collect(),
+        }
+    }
+}
+
+/// Primality and splitting of natural numbers with no factor below
+/// `TRIAL_BOUND`.
+struct PrimeSplitting;
+
+impl PrimeSplitting {
+    const TRIAL_BOUND: u32 = 1000;
+
+    /// The first twenty primes, the Miller-Rabin bases.
+    const BASES: [u32; 20] = [
+        2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71,
+    ];
+
+    /// Whether `n > 1` is a strong probable prime to every base in `BASES`.
+    ///
+    /// TODO: a proven primality test. Passing the first thirteen prime bases
+    /// proves primality below `3.3 * 10^{24}`; above that a strong
+    /// pseudoprime to all twenty bases would be reported prime.
+    fn is_prime(n: &N) -> bool {
+        let one = N::from(1u8);
+        if *n <= one {
+            return false;
+        }
+        if Self::BASES.iter().any(|&base| N::from(base) == *n) {
+            return true;
+        }
+        if n.is_even() {
+            return false;
+        }
+
+        let n_minus_one = n - &one;
+        let twos = n_minus_one.trailing_zeros().unwrap_or(0);
+        let odd = &n_minus_one >> twos;
+        Self::BASES.iter().all(|&base| {
+            let mut x = N::from(base).modpow(&odd, n);
+            if x == one || x == n_minus_one {
+                return true;
+            }
+            for _ in 1..twos {
+                x = &x * &x % n;
+                if x == n_minus_one {
+                    return true;
+                }
+            }
+            false
+        })
+    }
+
+    /// A proper divisor of the odd composite `n`, by Pollard's rho method with
+    /// Brent's cycle detection on `x \mapsto x^2 + c`, trying `c = 1, 2, ...`
+    /// until one splits `n`.
+    fn divisor(n: &N) -> N {
+        let one = N::from(1u8);
+        (1u32..)
+            .find_map(|c| {
+                let c = N::from(c);
+                let step = |x: &N| (x * x + &c) % n;
+                let (mut power, mut length) = (1usize, 0usize);
+                let (mut tortoise, mut hare) = (N::from(2u8), step(&N::from(2u8)));
+                loop {
+                    let difference = if hare > tortoise {
+                        &hare - &tortoise
+                    } else {
+                        &tortoise - &hare
+                    };
+                    let divisor = difference.gcd(n);
+                    if divisor == *n {
+                        return None;
+                    }
+                    if divisor != one {
+                        return Some(divisor);
+                    }
+                    if power == length {
+                        tortoise = hare.clone();
+                        power *= 2;
+                        length = 0;
+                    }
+                    hare = step(&hare);
+                    length += 1;
+                }
+            })
+            .expect("some c splits every odd composite")
     }
 }
 

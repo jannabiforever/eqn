@@ -1,3 +1,5 @@
+use std::num::NonZeroUsize;
+
 use eqn_core::set::N;
 
 use super::{CommutativeRing, RingElem};
@@ -60,8 +62,46 @@ pub trait GcdDomain: IntegralDomain {
 /// A unique factorization domain: a GCD domain in which every nonzero
 /// nonunit is a product of irreducibles, unique up to order and associates.
 ///
-/// TODO: factorization itself.
-pub trait UniqueFactorizationDomain: GcdDomain {}
+/// `factor(a)` is that product for nonzero `a`: a unit `u` and pairwise
+/// non-associate irreducibles `p_i`, each the chosen associate of its class,
+/// with multiplicities `e_i` such that `a = u \prod_i p_i^{e_i}`. Factoring
+/// zero is a contract violation.
+pub trait UniqueFactorizationDomain: GcdDomain {
+    fn factor(a: RingElem<Self>) -> Factorization<Self>;
+}
+
+/// A field is a unique factorization domain with no irreducibles: every
+/// nonzero element is a unit.
+impl<F: Field> UniqueFactorizationDomain for F {
+    fn factor(a: RingElem<Self>) -> Factorization<Self> {
+        assert!(a != F::zero(), "zero has no factorization");
+        Factorization {
+            unit: a,
+            factors: Vec::new(),
+        }
+    }
+}
+
+/// A unit times a product of powers of irreducibles of an integral domain.
+///
+/// NOTE: the factors are a list, not a multiset, so two factorizations of
+/// one element may list them in different orders; `PartialEq` is therefore
+/// not derived.
+#[derive_where::derive_where(Clone, Debug; RingElem<R>)]
+pub struct Factorization<R: IntegralDomain + ?Sized> {
+    pub unit: RingElem<R>,
+    pub factors: Vec<(RingElem<R>, NonZeroUsize)>,
+}
+
+impl<R: IntegralDomain + ?Sized> Factorization<R> {
+    /// The element this factorization factors, `u \prod_i p_i^{e_i}`.
+    pub fn product(self) -> RingElem<R> {
+        self.factors
+            .into_iter()
+            .flat_map(|(factor, multiplicity)| std::iter::repeat_n(factor, multiplicity.get()))
+            .fold(self.unit, R::multiply)
+    }
+}
 
 // ================================================================================
 // Euclidean domains
@@ -95,9 +135,6 @@ impl<E: EuclideanDomain> GcdDomain for E {
         E::div_rem(a, b).0
     }
 }
-
-/// A Euclidean domain is a unique factorization domain.
-impl<E: EuclideanDomain> UniqueFactorizationDomain for E {}
 
 /// A field is a Euclidean domain whose division leaves no remainder.
 impl<F: Field> EuclideanDomain for F {
@@ -246,5 +283,61 @@ mod tests {
         }
         assert_eq!(F5::gcd(Fp::new(3), Fp::new(4)), Fp::one());
         assert_eq!(F5::gcd(Fp::zero(), Fp::zero()), Fp::zero());
+    }
+
+    /// The primes of `factor(a)` with their multiplicities, after checking
+    /// that they multiply back to `a`.
+    fn integer_factors(a: Z) -> Vec<(Z, usize)> {
+        let factorization = Integers::factor(a.clone());
+        let factors = factorization
+            .factors
+            .iter()
+            .map(|(p, e)| (p.clone(), e.get()))
+            .collect();
+        assert_eq!(factorization.product(), a);
+        factors
+    }
+
+    #[test]
+    fn integers_factor_into_a_sign_and_ascending_prime_powers() {
+        let z = |n: i64| Z::from(n);
+        assert_eq!(
+            integer_factors(z(-360)),
+            vec![(z(2), 3), (z(3), 2), (z(5), 1)]
+        );
+        assert_eq!(Integers::factor(z(-360)).unit, z(-1));
+        assert_eq!(integer_factors(z(1)), vec![]);
+        assert_eq!(integer_factors(z(-1)), vec![]);
+        assert_eq!(integer_factors(z(97)), vec![(z(97), 1)]);
+        assert_eq!(integer_factors(z(7).pow(20)), vec![(z(7), 20)]);
+    }
+
+    #[test]
+    fn integers_beyond_trial_division_split_into_their_primes() {
+        let z = |n: i64| Z::from(n);
+        let mersenne = z(2).pow(61) - z(1);
+        assert_eq!(integer_factors(mersenne.clone()), vec![(mersenne, 1)]);
+        assert_eq!(
+            integer_factors(z(1_000_003) * z(1_000_033)),
+            vec![(z(1_000_003), 1), (z(1_000_033), 1)]
+        );
+        assert_eq!(
+            integer_factors(z(2).pow(70) * z(4_294_967_291).pow(2) * z(1_000_003)),
+            vec![(z(2), 70), (z(1_000_003), 1), (z(4_294_967_291), 2)]
+        );
+        // 2^{64} + 1 = 274177 * 67280421310721
+        assert_eq!(
+            integer_factors(z(2).pow(64) + z(1)),
+            vec![(z(274_177), 1), (z(67_280_421_310_721), 1)]
+        );
+    }
+
+    #[test]
+    fn a_field_factors_every_nonzero_element_as_a_unit() {
+        for a in residues().into_iter().filter(|a| *a != Fp::zero()) {
+            let factorization = F5::factor(a);
+            assert!(factorization.factors.is_empty());
+            assert_eq!(factorization.unit, a);
+        }
     }
 }

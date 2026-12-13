@@ -11,6 +11,7 @@ use eqn_core::op::{Associative, BinaryOperator, Commutative};
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
+pub mod factor;
 pub mod finite_field;
 mod parse;
 pub mod univariate;

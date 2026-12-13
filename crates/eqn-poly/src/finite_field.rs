@@ -11,6 +11,7 @@ use eqn_algebra::ring::ideal::{Ideal, MaximalIdeal};
 use eqn_algebra::ring::quotient::QuotientMul;
 use eqn_core::map::Map;
 use eqn_core::quotient::{Congruence, NormalForm, Quotient};
+use eqn_core::set;
 
 use crate::univariate::{Univariate, UnivariateAdd, UnivariateMul, UnivariateRing};
 
@@ -335,7 +336,7 @@ impl<const P: u64, const SOURCE_DEGREE: usize, const TARGET_DEGREE: usize>
 impl<const P: u64> Univariate<PrimeField<P>> {
     /// Every monic polynomial of the given degree, in base-`P` coefficient
     /// order.
-    fn monic(degree: usize) -> impl Iterator<Item = Self> {
+    fn monics(degree: usize) -> impl Iterator<Item = Self> {
         let mut lower = Some(vec![0u64; degree]);
         std::iter::from_fn(move || {
             let digits = lower.as_mut()?;
@@ -374,7 +375,8 @@ impl<const P: u64> Univariate<PrimeField<P>> {
         let Some(degree) = self.degree().filter(|&degree| degree > 0) else {
             return false;
         };
-        (1..=degree / 2).all(|d| Self::monic(d).all(|divisor| !(self.clone() % &divisor).is_zero()))
+        (1..=degree / 2)
+            .all(|d| Self::monics(d).all(|divisor| !(self.clone() % &divisor).is_zero()))
     }
 
     pub fn is_primitive(&self) -> bool {
@@ -407,12 +409,17 @@ impl<const P: u64> Univariate<PrimeField<P>> {
             return false;
         };
         let generator = Self::x() % self;
-        if generator.is_zero() || generator.clone().pow_mod(order, self) != Self::one() {
+        if generator.is_zero()
+            || generator.clone().pow_mod(&set::N::from(order), self) != Self::one()
+        {
             return false;
         }
-        prime_factors(order)
-            .into_iter()
-            .all(|factor| generator.clone().pow_mod(order / factor, self) != Self::one())
+        prime_factors(order).into_iter().all(|factor| {
+            generator
+                .clone()
+                .pow_mod(&set::N::from(order / factor), self)
+                != Self::one()
+        })
     }
 
     fn is_compatible(&self) -> bool {
@@ -429,7 +436,7 @@ impl<const P: u64> Univariate<PrimeField<P>> {
             let subfield_order = Self::extension_order(d).unwrap();
             let subfield_generator = generator
                 .clone()
-                .pow_mod((order - 1) / (subfield_order - 1), self);
+                .pow_mod(&set::N::from((order - 1) / (subfield_order - 1)), self);
             subfield_generator.minimal_polynomial(d, self)
                 == Some(PolynomialSelection::Compatible.generate(d))
         })
@@ -449,7 +456,7 @@ impl<const P: u64> Univariate<PrimeField<P>> {
                 product[i + 1] = std::mem::take(&mut product[i + 1]) + coefficient;
             }
             polynomial = product;
-            conjugate = conjugate.pow_mod(u128::from(P), modulus);
+            conjugate = conjugate.pow_mod(&set::N::from(P), modulus);
         }
 
         polynomial
@@ -486,7 +493,7 @@ impl PolynomialSelection {
         assert!(degree > 0, "a field extension must have positive degree");
         const { Fp::<P>::assert_valid() };
 
-        let polynomial = Univariate::<PrimeField<P>>::monic(degree)
+        let polynomial = Univariate::<PrimeField<P>>::monics(degree)
             .find(|candidate| match self {
                 PolynomialSelection::Irreducible => candidate.is_irreducible(),
                 PolynomialSelection::Primitive => candidate.is_primitive(),
