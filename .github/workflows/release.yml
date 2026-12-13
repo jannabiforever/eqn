@@ -35,6 +35,7 @@ jobs:
       - name: CHANGELOG.md has an entry for this version
         run: grep -q "^## ${GITHUB_REF_NAME#v} " CHANGELOG.md
       - run: cargo test --workspace
+      - run: scripts/check-fresh-consumers.sh
       - run: cargo publish --workspace --dry-run
 
   publish:
