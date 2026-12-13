@@ -57,7 +57,7 @@ mod tests {
     use num_integer::Integer;
 
     use super::*;
-    use crate::operator_impl::{ZAdd, ZMul};
+    use crate::number::{ZAdd, ZMul};
     use crate::ring::Ring;
 
     type Integers = (ZAdd, ZMul);

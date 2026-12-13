@@ -304,7 +304,7 @@ impl<R: GcdDomain> GcdDomain for PolynomialRing<R> {
 #[cfg(test)]
 mod tests {
     use eqn_algebra::field::fraction::FractionField;
-    use eqn_algebra::operator_impl::{ZAdd, ZMul};
+    use eqn_algebra::number::{ZAdd, ZMul};
     use eqn_algebra::ring::Ring;
     use eqn_core::set::Z;
 

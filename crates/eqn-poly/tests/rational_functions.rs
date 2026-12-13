@@ -1,8 +1,8 @@
 use eqn_algebra::field::fraction::{
-    Frac, Fraction, FractionAdd, FractionField, FractionMul, LowestTerms, Q,
+    Frac, Fraction, FractionAdd, FractionField, FractionMul, LowestTerms,
 };
 use eqn_algebra::field::{Field, Fp, PrimeField};
-use eqn_algebra::operator_impl::{QAdd, QMul};
+use eqn_algebra::number::{Q, QAdd, QMul};
 use eqn_algebra::ring::{Ring, SemiRing};
 use eqn_core::op::BinaryOperator;
 use eqn_core::quotient::{NormalForm, Quotient};

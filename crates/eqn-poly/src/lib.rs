@@ -277,7 +277,7 @@ impl<R: CommutativeRing> DifferentialRing for PolynomialRing<R> {
 #[cfg(test)]
 mod tests {
     use eqn_algebra::algebra::Algebra;
-    use eqn_algebra::operator_impl::{ZAdd, ZMul};
+    use eqn_algebra::number::{ZAdd, ZMul};
     use eqn_core::set::Z;
 
     use super::*;

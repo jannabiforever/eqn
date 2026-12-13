@@ -1,7 +1,7 @@
 use eqn_algebra::group::GroupExpr;
 use eqn_algebra::group::rewriter::AbelianGroupRewriter;
 use eqn_algebra::group::solver::AbelianGroupSolver;
-use eqn_algebra::operator_impl::ZAdd;
+use eqn_algebra::number::ZAdd;
 use eqn_core::rewriter::Expression;
 use eqn_core::set::Z;
 use eqn_core::solver::{Equation, SolutionSet};

@@ -158,7 +158,7 @@ where
 mod tests {
     use eqn_algebra::field::{Field, PrimeField};
     use eqn_algebra::module::Module;
-    use eqn_algebra::operator_impl::{QAdd, QMul, ZAdd, ZMul};
+    use eqn_algebra::number::{QAdd, QMul, ZAdd, ZMul};
     use eqn_algebra::ring::SemiRing;
     use eqn_core::set::Set;
     use eqn_parser::FromLiteral;

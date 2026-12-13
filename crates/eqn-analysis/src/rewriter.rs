@@ -426,7 +426,7 @@ impl<F: Field> Rewriter for ElementaryRewriter<F> {
 
 #[cfg(test)]
 mod tests {
-    use eqn_algebra::operator_impl::{QAdd, QMul};
+    use eqn_algebra::number::{QAdd, QMul};
 
     use super::*;
 

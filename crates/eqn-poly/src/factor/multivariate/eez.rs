@@ -328,7 +328,7 @@ impl<F: FactorableField> Lifting<F> {
 mod tests {
     use eqn_algebra::field::PrimeField;
     use eqn_algebra::field::fraction::FractionField;
-    use eqn_algebra::operator_impl::{ZAdd, ZMul};
+    use eqn_algebra::number::{ZAdd, ZMul};
     use eqn_parser::FromLiteral;
 
     use super::*;

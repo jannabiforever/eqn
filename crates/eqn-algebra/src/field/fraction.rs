@@ -7,7 +7,6 @@ use eqn_core::op::{Associative, BinaryOperator, Commutative};
 use eqn_core::quotient::{Congruence, Equivalence, NormalForm, Quotient};
 use eqn_core::set::Set;
 
-use crate::operator_impl::{ZAdd, ZMul};
 use crate::ring::RingElem;
 use crate::ring::domain::{GcdDomain, IntegralDomain};
 
@@ -242,18 +241,12 @@ impl<R: GcdDomain> Map<RingElem<R>, Frac<R>> for Inclusion<R> {
     }
 }
 
-// ================================================================================
-// Rational numbers
-// ================================================================================
-
-/// The rational numbers, the field of fractions of the integers.
-pub type Q = Frac<(ZAdd, ZMul)>;
-
 #[cfg(test)]
 mod tests {
     use eqn_core::set::Z;
 
     use super::*;
+    use crate::number::{Q, ZAdd, ZMul};
     use crate::ring::SemiRing;
 
     type Integers = (ZAdd, ZMul);

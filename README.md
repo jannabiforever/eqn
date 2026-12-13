@@ -65,7 +65,7 @@ commutativity and leaves the conjugate alone.
 ```rust
 use eqn_algebra::group::GroupExpr;
 use eqn_algebra::group::rewriter::{AbelianGroupRewriter, GroupRewriter};
-use eqn_algebra::operator_impl::ZAdd;
+use eqn_algebra::number::ZAdd;
 use eqn_core::rewriter::Expression;
 use eqn_core::symbol::Symbol;
 
@@ -79,7 +79,7 @@ A solver answers in the ring it is given: `4 x^2 = 1` has the two roots
 `1/2` and `-1/2` over the rationals and none over the integers.
 
 ```rust
-use eqn_algebra::operator_impl::{QAdd, QMul, ZAdd, ZMul};
+use eqn_algebra::number::{QAdd, QMul, ZAdd, ZMul};
 use eqn_algebra::ring::RingExpr;
 use eqn_core::solver::{Equation, SolutionSet};
 use eqn_core::symbol::Symbol;
@@ -104,7 +104,7 @@ irreducible over the rationals and splits into two quadratics over `F_3`.
 
 ```rust
 use eqn_algebra::field::PrimeField;
-use eqn_algebra::operator_impl::{QAdd, QMul};
+use eqn_algebra::number::{QAdd, QMul};
 use eqn_algebra::ring::domain::UniqueFactorizationDomain;
 use eqn_poly::Polynomial;
 use eqn_poly::univariate::{Univariate, UnivariateRing};
@@ -120,7 +120,7 @@ Differentiation is a rewrite: the rewriter of elementary functions over a
 field eliminates every unevaluated derivative `D(f, x)`.
 
 ```rust
-use eqn_algebra::operator_impl::{QAdd, QMul};
+use eqn_algebra::number::{QAdd, QMul};
 use eqn_analysis::ElementaryExpr;
 use eqn_analysis::rewriter::ElementaryRewriter;
 use eqn_core::rewriter::Expression;
@@ -148,7 +148,7 @@ assert_eq!(
 | Crate          | Contents                                                                                                                  |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `eqn-parser`   | The lexer and grammar shared by every expression type.                                                                    |
-| `eqn-core`     | `Set`, `BinaryOperator`, the law markers, `Expression` and `Rewriter`, quotients, `Equation` and `Solver`; `N`, `Z`, `Q`. |
+| `eqn-core`     | `Set`, `BinaryOperator`, the law markers, `Expression` and `Rewriter`, quotients, `Equation` and `Solver`; `N`, `Z`. |
 | `eqn-macros`   | Derives for sets, operators and law markers.                                                                              |
 | `eqn-algebra`  | Monoids through fields, modules and algebras, quotients, integral and Euclidean domains, prime fields; group solvers.     |
 | `eqn-poly`     | Polynomial rings, `R[x]`, finite fields `F_{p^n}`, gcd and factoring, linear and polynomial solvers.                      |
