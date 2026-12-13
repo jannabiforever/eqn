@@ -56,6 +56,11 @@ These go in the README's "Known limitations" section.
 
 ## 4. Publish-readiness checklist
 
+Tracked in the [v0.1.0 milestone](https://github.com/jannabiforever/eqn/milestone/1):
+manifests #54, MSRV #55, facade #56, experimental crates #57, API docs
+#58, README #59, API review #60 (with #15, #20), release #61. This list is
+the scope; the issues carry the status.
+
 ### Manifests
 - [ ] `workspace.package`: `license = "MIT"`, `repository`, `homepage`,
       `authors` (or omit), `rust-version`, `readme`
