@@ -5,6 +5,10 @@ members = ["crates/*"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+repository = "https://github.com/jannabiforever/eqn"
+categories = ["mathematics", "science"]
 
 [workspace.dependencies]
 anyhow = "1.0.104"

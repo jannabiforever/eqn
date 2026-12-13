@@ -2,6 +2,12 @@
 name = "eqn-algebra"
 version.workspace = true
 edition.workspace = true
+description = "Monoids, groups, rings, fields and modules as types for eqn, with law-driven rewriters, group solvers and F_p."
+keywords = ["algebra", "group", "ring", "field", "cas"]
+categories.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 anyhow.workspace = true
