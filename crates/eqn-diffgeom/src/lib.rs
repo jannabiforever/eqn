@@ -1,3 +1,14 @@
+//! Differential forms on a manifold and the exterior derivative.
+//!
+//! A [`Manifold`] is known through its ring of functions, a differential
+//! ring whose derivations are the partial derivatives along a [`Chart`].
+//! A [`DifferentialForm`] is an expression built from those functions by
+//! sums, wedge products and the exterior derivative `d`, and the rewriters
+//! in [`rewriter`] bring it to a normal form in the basis
+//! `dx^{i_1} \wedge ... \wedge dx^{i_k}` of the chart.
+
+#![warn(missing_docs)]
+
 use std::collections::HashSet;
 
 use eqn_algebra::ring::RingElem;
@@ -6,6 +17,7 @@ use eqn_core::rewriter::Expression;
 use eqn_core::symbol::Symbol;
 
 mod parse;
+/// Rewriters that normalize differential forms in a chart.
 pub mod rewriter;
 
 // NOTE: the workspace README's examples compile as this crate's doctests,
@@ -27,6 +39,7 @@ pub trait Manifold {
     /// The ring of 0-forms along the [`Chart`].
     type Functions: DifferentialRing<Index: Clone + Into<RingElem<Self::Functions>>>;
 
+    /// The dimension of the manifold.
     const DIM: usize;
 }
 
@@ -36,13 +49,18 @@ pub type ZeroForm<M> = RingElem<<M as Manifold>::Functions>;
 /// A coordinate on the manifold `M`.
 pub type Coordinate<M> = <<M as Manifold>::Functions as DifferentialRing>::Index;
 
+/// A differential form on the manifold `M`, as an expression tree.
 #[derive_where::derive_where(Clone, Debug, Eq, PartialEq; ZeroForm<M>)]
 pub enum DifferentialForm<M: Manifold> {
     /// A 0-form: any element of `M`'s ring of functions.
     Scalar(ZeroForm<M>),
+    /// `-\omega`
     Neg(Box<Self>),
+    /// `\omega_1 + ... + \omega_n`
     Add(Vec<Self>),
+    /// `\omega_1 \wedge ... \wedge \omega_n`
     Wedged(Vec<Self>),
+    /// The exterior derivative `d\omega`.
     Differential(Box<Self>),
 }
 
@@ -140,6 +158,7 @@ impl<M: Manifold> Chart<M> {
         Self { coordinates }
     }
 
+    /// The coordinates, in chart order.
     pub fn coordinates(&self) -> &[Coordinate<M>] {
         &self.coordinates
     }
