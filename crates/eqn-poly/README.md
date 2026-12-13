@@ -22,9 +22,9 @@ equations, Groebner bases and roots outside the coefficient ring
 
 ```toml
 [dependencies]
-eqn-core = { git = "https://github.com/jannabiforever/eqn" }
-eqn-algebra = { git = "https://github.com/jannabiforever/eqn" }
-eqn-poly = { git = "https://github.com/jannabiforever/eqn" }
+eqn-core = "0.1"
+eqn-algebra = "0.1"
+eqn-poly = "0.1"
 ```
 
 ## A quick look

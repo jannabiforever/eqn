@@ -21,9 +21,9 @@ and series are outside the crate. The crate compiles on stable Rust.
 
 ```toml
 [dependencies]
-eqn-algebra = { git = "https://github.com/jannabiforever/eqn" }
-eqn-analysis = { git = "https://github.com/jannabiforever/eqn" }
-eqn-core = { git = "https://github.com/jannabiforever/eqn" }
+eqn-algebra = "0.1"
+eqn-analysis = "0.1"
+eqn-core = "0.1"
 ```
 
 ## A quick look

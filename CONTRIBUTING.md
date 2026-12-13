@@ -62,8 +62,13 @@ Releases are cut by the maintainer; never publish without their go-ahead.
    0.1.0`, since the manifests already say 0.1.0. Preview with `--dry-run`.
 2. Commit as `Release: vX.Y.Z`, open a PR with the `no changeset` label,
    and merge it.
-3. Tag the merge commit `vX.Y.Z` and create the GitHub release from the
-   changelog entry.
-4. `cargo publish` each crate in dependency order: `eqn-parser`,
+3. Tag the merge commit `vX.Y.Z` and push the tag. The `Release` workflow
+   (`.github/workflows/release.yml`) checks that the tag matches the
+   workspace version, runs the tests and `cargo publish --workspace
+   --dry-run`, then, in the `release` environment that holds
+   `CARGO_REGISTRY_TOKEN`, publishes every crate in dependency order and
+   creates the GitHub release from the changelog entry.
+4. If publishing stops partway, the crates already published stay
+   published. Publish the rest by hand in dependency order: `eqn-parser`,
    `eqn-macros`, `eqn-core`, `eqn-algebra`, `eqn-poly`, `eqn-analysis`,
    `eqn-diffgeom`, then the `eqn` facade.

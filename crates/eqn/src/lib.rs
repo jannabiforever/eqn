@@ -53,3 +53,9 @@ pub use eqn_macros as macros;
 pub use eqn_parser as parser;
 #[doc(inline)]
 pub use eqn_poly as poly;
+
+// NOTE: the workspace README is this crate's page on crates.io, and its
+// examples compile as doctests through the facade paths they show.
+#[cfg(doctest)]
+#[doc = include_str!("../../../README.md")]
+pub struct ReadmeDoctests;
