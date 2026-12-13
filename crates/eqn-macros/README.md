@@ -19,7 +19,7 @@ stable Rust.
 
 ```toml
 [dependencies]
-eqn-core = { git = "https://github.com/jannabiforever/eqn" }
+eqn-core = "0.1"
 ```
 
 ## A quick look

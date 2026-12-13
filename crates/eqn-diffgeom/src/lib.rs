@@ -24,12 +24,6 @@ mod parse;
 /// Rewriters that normalize differential forms in a chart.
 pub mod rewriter;
 
-// NOTE: the workspace README's examples compile as this crate's doctests,
-// because its dependencies reach every crate the README uses.
-#[cfg(doctest)]
-#[doc = include_str!("../../../README.md")]
-pub struct ReadmeDoctests;
-
 // NOTE: the crate README's examples compile as doctests.
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]

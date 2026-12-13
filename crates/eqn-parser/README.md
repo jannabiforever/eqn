@@ -23,7 +23,7 @@ stable Rust.
 
 ```toml
 [dependencies]
-eqn-parser = { git = "https://github.com/jannabiforever/eqn" }
+eqn-parser = "0.1"
 ```
 
 ## A quick look

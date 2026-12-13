@@ -7,6 +7,8 @@
 
 # EQN
 
+[![crates.io](https://img.shields.io/crates/v/eqn.svg)](https://crates.io/crates/eqn)
+[![docs.rs](https://img.shields.io/docsrs/eqn)](https://docs.rs/eqn)
 [![CI](https://github.com/jannabiforever/eqn/actions/workflows/ci.yml/badge.svg)](https://github.com/jannabiforever/eqn/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
@@ -33,8 +35,7 @@ declare is a law the rewriter cannot use.
 
 ## Status
 
-EQN is pre-1.0 and is not published on crates.io. Any release may change
-the public API.
+EQN is pre-1.0: any release may change the public API.
 
 - `eqn-analysis` and `eqn-diffgeom` are experimental: they ship so they can
   be tried, their API may break in 0.2, and they will change more than the
@@ -56,9 +57,8 @@ eqn = "0.1"
 ```
 
 The `eqn` crate re-exports each crate below as a module, so `eqn-algebra`
-is `eqn::algebra` and `eqn-core` is `eqn::core`. Until 0.1.0 is on
-crates.io, depend on the repository instead:
-`eqn = { git = "https://github.com/jannabiforever/eqn" }`.
+is `eqn::algebra` and `eqn-core` is `eqn::core`. Each crate is also
+published on its own, for a project that needs only part of the library.
 
 ## A quick look
 
@@ -67,11 +67,11 @@ may reorder terms, so `x` cancels `-x`; the group rewriter lacks
 commutativity and leaves the conjugate alone.
 
 ```rust
-use eqn_algebra::group::GroupExpr;
-use eqn_algebra::group::rewriter::{AbelianGroupRewriter, GroupRewriter};
-use eqn_algebra::number::ZAdd;
-use eqn_core::rewriter::Expression;
-use eqn_core::symbol::Symbol;
+use eqn::algebra::group::GroupExpr;
+use eqn::algebra::group::rewriter::{AbelianGroupRewriter, GroupRewriter};
+use eqn::algebra::number::ZAdd;
+use eqn::core::rewriter::Expression;
+use eqn::core::symbol::Symbol;
 
 let expr = "x + y - x".parse::<GroupExpr<(ZAdd,)>>().unwrap();
 
@@ -83,11 +83,11 @@ A solver answers in the ring it is given: `4 x^2 = 1` has the two roots
 `1/2` and `-1/2` over the rationals and none over the integers.
 
 ```rust
-use eqn_algebra::number::{QAdd, QMul, ZAdd, ZMul};
-use eqn_algebra::ring::RingExpr;
-use eqn_core::solver::{Equation, SolutionSet};
-use eqn_core::symbol::Symbol;
-use eqn_poly::solver::PolynomialSolver;
+use eqn::algebra::number::{QAdd, QMul, ZAdd, ZMul};
+use eqn::algebra::ring::RingExpr;
+use eqn::core::solver::{Equation, SolutionSet};
+use eqn::core::symbol::Symbol;
+use eqn::poly::solver::PolynomialSolver;
 
 let over_q = "4 x^2 = 1".parse::<Equation<RingExpr<(QAdd, QMul)>>>().unwrap();
 let SolutionSet::Finite(roots) = over_q.solve_for(&Symbol::new("x"), &PolynomialSolver::new()) else {
@@ -107,11 +107,11 @@ A polynomial ring over a unique factorization domain is one itself, so
 irreducible over the rationals and splits into two quadratics over `F_3`.
 
 ```rust
-use eqn_algebra::field::PrimeField;
-use eqn_algebra::number::{QAdd, QMul};
-use eqn_algebra::ring::domain::UniqueFactorizationDomain;
-use eqn_poly::Polynomial;
-use eqn_poly::univariate::{Univariate, UnivariateRing};
+use eqn::algebra::field::PrimeField;
+use eqn::algebra::number::{QAdd, QMul};
+use eqn::algebra::ring::domain::UniqueFactorizationDomain;
+use eqn::poly::Polynomial;
+use eqn::poly::univariate::{Univariate, UnivariateRing};
 
 let over_q = Univariate::try_from("x^4 + 1".parse::<Polynomial<(QAdd, QMul)>>().unwrap()).unwrap();
 assert_eq!(UnivariateRing::factor(over_q).factors.len(), 1);
@@ -124,10 +124,10 @@ Differentiation is a rewrite: the rewriter of elementary functions over a
 field eliminates every unevaluated derivative `D(f, x)`.
 
 ```rust
-use eqn_algebra::number::{QAdd, QMul};
-use eqn_analysis::ElementaryExpr;
-use eqn_analysis::rewriter::ElementaryRewriter;
-use eqn_core::rewriter::Expression;
+use eqn::algebra::number::{QAdd, QMul};
+use eqn::analysis::ElementaryExpr;
+use eqn::analysis::rewriter::ElementaryRewriter;
+use eqn::core::rewriter::Expression;
 
 type Expr = ElementaryExpr<(QAdd, QMul)>;
 

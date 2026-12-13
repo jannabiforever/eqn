@@ -21,10 +21,10 @@ on stable Rust.
 
 ```toml
 [dependencies]
-eqn-algebra = { git = "https://github.com/jannabiforever/eqn" }
-eqn-analysis = { git = "https://github.com/jannabiforever/eqn" }
-eqn-core = { git = "https://github.com/jannabiforever/eqn" }
-eqn-diffgeom = { git = "https://github.com/jannabiforever/eqn" }
+eqn-algebra = "0.1"
+eqn-analysis = "0.1"
+eqn-core = "0.1"
+eqn-diffgeom = "0.1"
 ```
 
 ## A quick look

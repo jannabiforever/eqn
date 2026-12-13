@@ -2,6 +2,13 @@
 name = "eqn"
 version.workspace = true
 edition.workspace = true
+description = "Computer algebra with algebraic structures as types: exact arithmetic, polynomials, factorization and equation solving. One dependency for every eqn crate."
+keywords = ["algebra", "cas", "symbolic", "polynomial", "math"]
+categories.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "../../README.md"
 
 [dependencies]
 eqn-algebra.workspace = true
