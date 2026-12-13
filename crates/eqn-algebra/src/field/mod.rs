@@ -2,7 +2,7 @@ use std::fmt;
 use std::ops::{Add, Div, Mul, Neg, Sub};
 use std::str::FromStr;
 
-use eqn_core::op::{Associative, BinaryOperator, Commutative, Inverse};
+use eqn_core::op::{BinaryOperator, Commutative, Inverse};
 use eqn_core::set::Set;
 
 use crate::algebra::Algebra;
@@ -241,14 +241,14 @@ impl<const P: u64> Div for Fp<P> {
     }
 }
 
-#[derive(Associative, BinaryOperator, Commutative)]
-#[operator(domain = Fp<P>, symbol = "+", apply = Add::add, identity = Fp::zero(), inverse = Neg::neg, inverse_symbol = "-")]
 /// Addition modulo `P`.
+#[derive(BinaryOperator)]
+#[operator(domain = Fp<P>, symbol = "+", apply = Add::add, identity = Fp::zero(), inverse = Neg::neg, inverse_symbol = "-", associative, commutative)]
 pub struct FpAdd<const P: u64>;
 
-#[derive(Associative, BinaryOperator, Commutative)]
-#[operator(domain = Fp<P>, symbol = "*", apply = Mul::mul, identity = Fp::one(), inverse = |a| a.inverse(), inverse_symbol = "/")]
 /// Multiplication modulo `P`.
+#[derive(BinaryOperator)]
+#[operator(domain = Fp<P>, symbol = "*", apply = Mul::mul, identity = Fp::one(), inverse = |a| a.inverse(), inverse_symbol = "/", associative, commutative)]
 pub struct FpMul<const P: u64>;
 
 /// The finite prime field `F_p`: the tuple of its operations.

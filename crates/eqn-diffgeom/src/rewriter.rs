@@ -197,6 +197,7 @@ pub struct ExteriorRewriter<M: Manifold, N: Rewriter<Expr = ZeroForm<M>>> {
 }
 
 impl<M: Manifold, N: Rewriter<Expr = ZeroForm<M>>> ExteriorRewriter<M, N> {
+    /// The rewriter in `chart`, with 0-forms canonicalized by `functions`.
     pub fn new(chart: Chart<M>, functions: N) -> Self {
         Self { chart, functions }
     }
@@ -220,6 +221,7 @@ pub struct GradedCommutativeRewriter<M: Manifold, N: Rewriter<Expr = ZeroForm<M>
 }
 
 impl<M: Manifold, N: Rewriter<Expr = ZeroForm<M>>> GradedCommutativeRewriter<M, N> {
+    /// The rewriter in `chart`, with 0-forms canonicalized by `functions`.
     pub fn new(chart: Chart<M>, functions: N) -> Self {
         Self { chart, functions }
     }

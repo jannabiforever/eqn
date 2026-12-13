@@ -37,12 +37,20 @@ impl<R: GcdDomain> Univariate<R> {
     }
 
     /// Every coefficient divided by `divisor`, which divides them all.
+    ///
+    /// # Panics
+    ///
+    /// May panic if `divisor` is zero or does not divide every coefficient.
     pub fn divide_coefficients(self, divisor: &RingElem<R>) -> Self {
         self.map_coefficients(|c| R::divide_exactly(c, divisor))
     }
 
     /// The pseudo-remainder `lc(b)^{deg a - deg b + 1} a \bmod b`, computed
     /// without dividing coefficients; `a` itself when `deg a < deg b`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `b` is zero.
     pub fn pseudo_remainder(self, b: &Self) -> Self {
         let n = b.degree().expect("pseudo-division by the zero polynomial");
         let leading = Self::constant(b.leading().expect("nonzero").clone());
@@ -163,6 +171,10 @@ impl<R: GcdDomain> Univariate<R> {
 
     /// The quotient by `b`, which divides `self`, by long division whose
     /// steps divide exactly by `lc(b)`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `b` is zero or does not divide `self`.
     pub fn divide_exactly(self, b: &Self) -> Self {
         let n = b.degree().expect("division by the zero polynomial");
         let leading = b.leading().expect("nonzero");

@@ -3,7 +3,7 @@ use std::marker::PhantomData;
 use std::str::FromStr;
 
 use eqn_core::map::Map;
-use eqn_core::op::{Associative, BinaryOperator, Commutative};
+use eqn_core::op::BinaryOperator;
 use eqn_core::quotient::{Congruence, Equivalence, NormalForm, Quotient};
 use eqn_core::set::Set;
 
@@ -140,16 +140,16 @@ where
     }
 }
 
-#[derive(Associative, BinaryOperator, Commutative)]
-#[operator(domain = Fraction<R>, symbol = R::ADD_SYMBOL, apply = Fraction::sum, identity = Fraction::zero())]
 /// Addition of fractions, `a / b + c / d = (a d + c b) / (b d)`, before
 /// equal ratios are identified.
+#[derive(BinaryOperator)]
+#[operator(domain = Fraction<R>, symbol = R::ADD_SYMBOL, apply = Fraction::sum, identity = Fraction::zero(), associative, commutative)]
 pub struct FractionAdd<R: IntegralDomain>(PhantomData<R>);
 
-#[derive(Associative, BinaryOperator, Commutative)]
-#[operator(domain = Fraction<R>, symbol = R::MUL_SYMBOL, apply = Fraction::product, identity = Fraction::one())]
 /// Multiplication of fractions, `(a / b)(c / d) = (a c) / (b d)`, before
 /// equal ratios are identified.
+#[derive(BinaryOperator)]
+#[operator(domain = Fraction<R>, symbol = R::MUL_SYMBOL, apply = Fraction::product, identity = Fraction::one(), associative, commutative)]
 pub struct FractionMul<R: IntegralDomain>(PhantomData<R>);
 
 // ================================================================================
@@ -233,28 +233,32 @@ impl<R: GcdDomain> LowestTerms<R> {
     }
 }
 
-#[derive(Associative, BinaryOperator, Commutative)]
+/// Addition of fractions in lowest terms.
+#[derive(BinaryOperator)]
 #[operator(
     domain = Frac<R>,
     symbol = R::ADD_SYMBOL,
     apply = LowestTerms::added,
     identity = LowestTerms::zero(),
     inverse = LowestTerms::negated,
-    inverse_symbol = R::SUB_SYMBOL
+    inverse_symbol = R::SUB_SYMBOL,
+    associative,
+    commutative,
 )]
-/// Addition of fractions in lowest terms.
 pub struct FracAdd<R: GcdDomain>(PhantomData<R>);
 
 /// Multiplication of fractions. Its inverse is defined on nonzero elements
 /// only, as for every field.
-#[derive(Associative, BinaryOperator, Commutative)]
+#[derive(BinaryOperator)]
 #[operator(
     domain = Frac<R>,
     symbol = R::MUL_SYMBOL,
     apply = LowestTerms::multiplied,
     identity = LowestTerms::one(),
     inverse = LowestTerms::inverted,
-    inverse_symbol = "/"
+    inverse_symbol = "/",
+    associative,
+    commutative,
 )]
 pub struct FracMul<R: GcdDomain>(PhantomData<R>);
 

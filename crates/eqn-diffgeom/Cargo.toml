@@ -2,6 +2,12 @@
 name = "eqn-diffgeom"
 version.workspace = true
 edition.workspace = true
+description = "Experimental: manifolds, charts, differential forms and the exterior derivative for eqn."
+keywords = ["geometry", "differential", "manifold", "cas", "math"]
+categories.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 anyhow.workspace = true

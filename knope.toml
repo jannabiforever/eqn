@@ -14,6 +14,7 @@ versioned_files = [
     { path = "Cargo.toml", dependency = "eqn-algebra" },
     { path = "Cargo.toml", dependency = "eqn-analysis" },
     { path = "Cargo.toml", dependency = "eqn-core" },
+    { path = "Cargo.toml", dependency = "eqn-diffgeom" },
     { path = "Cargo.toml", dependency = "eqn-macros" },
     { path = "Cargo.toml", dependency = "eqn-parser" },
     { path = "Cargo.toml", dependency = "eqn-poly" },

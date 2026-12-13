@@ -2,6 +2,12 @@
 name = "eqn-poly"
 version.workspace = true
 edition.workspace = true
+description = "Polynomial rings for eqn: arithmetic, gcd, resultants, factorization over Z, Q and finite fields, and solvers."
+keywords = ["polynomial", "factorization", "gcd", "algebra", "cas"]
+categories.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 anyhow.workspace = true

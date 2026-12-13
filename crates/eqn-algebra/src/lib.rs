@@ -49,3 +49,8 @@ impl<T> Flatten<T> for Vec<T> {
         })
     }
 }
+
+// NOTE: the crate README's examples compile as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;

@@ -166,12 +166,12 @@ where
 mod tests {
     use std::ops::Add;
 
-    use eqn_core::op::{Associative, BinaryOperator};
+    use eqn_core::op::BinaryOperator;
 
     use super::*;
 
-    #[derive(Associative, BinaryOperator, Commutative)]
-    #[operator(domain = i64, symbol = "+", apply = Add::add, identity = 0)]
+    #[derive(BinaryOperator)]
+    #[operator(domain = i64, symbol = "+", apply = Add::add, identity = 0, associative, commutative)]
     struct TestOperator;
 
     type Expr = MonoidExpr<(TestOperator,)>;

@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use eqn_core::op::{Associative, BinaryOperator, Commutative};
+use eqn_core::op::BinaryOperator;
 use eqn_core::quotient::{Equivalence, Quotient};
 
 use crate::group::normal::NormalSubgroup;
@@ -41,11 +41,9 @@ impl<N: NormalSubgroup> Modulo<N> {
 }
 
 /// Multiplication of cosets of a normal subgroup.
-#[derive(Associative, BinaryOperator)]
-#[operator(domain = Quotient<Dom<N>, N>, symbol = <N::Group as Monoid>::SYMBOL, apply = Modulo::<N>::applied, identity = Modulo::<N>::identity(), inverse = Modulo::<N>::inverted, inverse_symbol = <N::Group as Group>::INVERSE_SYMBOL)]
+#[derive(BinaryOperator)]
+#[operator(domain = Quotient<Dom<N>, N>, symbol = <N::Group as Monoid>::SYMBOL, apply = Modulo::<N>::applied, identity = Modulo::<N>::identity(), inverse = Modulo::<N>::inverted, inverse_symbol = <N::Group as Group>::INVERSE_SYMBOL, associative, commutative(N::Group: AbelianGroup))]
 pub struct QuotientOp<N: NormalSubgroup>(PhantomData<N>);
-
-impl<N: NormalSubgroup> Commutative for QuotientOp<N> where N::Group: AbelianGroup {}
 
 /// The quotient of a group by a normal subgroup, on the representatives `N`
 /// chooses.

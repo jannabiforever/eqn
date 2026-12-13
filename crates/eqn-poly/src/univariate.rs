@@ -12,7 +12,7 @@ use std::ops::{Add, Mul, Neg, Rem, Sub};
 use eqn_algebra::field::Field;
 use eqn_algebra::ring::domain::{EuclideanDomain, IntegralDomain};
 use eqn_algebra::ring::{CommutativeRing, RingElem, SemiRing};
-use eqn_core::op::{Associative, BinaryOperator, Commutative};
+use eqn_core::op::BinaryOperator;
 use eqn_core::set::{N, Set};
 use eqn_core::symbol::Symbol;
 
@@ -33,10 +33,12 @@ impl<R: CommutativeRing> Univariate<R> {
         polynomial
     }
 
+    /// The zero polynomial.
     pub fn zero() -> Self {
         Self(Vec::new())
     }
 
+    /// The constant polynomial `1`.
     pub fn one() -> Self {
         Self(vec![R::one()])
     }
@@ -51,14 +53,17 @@ impl<R: CommutativeRing> Univariate<R> {
         Self::new(vec![value])
     }
 
+    /// The coefficients, from the constant term to the leading one.
     pub fn coefficients(&self) -> &[RingElem<R>] {
         &self.0
     }
 
+    /// The coefficients by value, from the constant term to the leading one.
     pub fn into_coefficients(self) -> Vec<RingElem<R>> {
         self.0
     }
 
+    /// Whether this is the zero polynomial.
     pub fn is_zero(&self) -> bool {
         self.0.is_empty()
     }
@@ -122,6 +127,10 @@ impl<F: Field> Univariate<F> {
     }
 
     /// `self^exponent` reduced modulo `modulus`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `modulus` is zero.
     pub fn pow_mod(self, exponent: &N, modulus: &Self) -> Self {
         let base = self % modulus;
         (0..exponent.bits())
@@ -137,7 +146,11 @@ impl<F: Field> Univariate<F> {
     }
 
     /// Division with remainder: `(q, r)` with `self = q * divisor + r` and
-    /// `deg r < deg divisor`. Panics when `divisor` is zero.
+    /// `deg r < deg divisor`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `divisor` is zero.
     pub fn div_rem(mut self, divisor: &Self) -> (Self, Self) {
         let leading = divisor.leading().expect("division by the zero polynomial");
         if self.0.len() < divisor.0.len() {
@@ -235,6 +248,11 @@ impl<R: CommutativeRing> Mul for Univariate<R> {
     }
 }
 
+/// The remainder of division with remainder.
+///
+/// # Panics
+///
+/// Panics if `modulus` is zero.
 impl<F: Field> Rem<&Univariate<F>> for Univariate<F> {
     type Output = Self;
 
@@ -245,24 +263,30 @@ impl<F: Field> Rem<&Univariate<F>> for Univariate<F> {
 
 impl<R: CommutativeRing> Set for Univariate<R> {}
 
-#[derive(Associative, BinaryOperator, Commutative)]
+#[derive(BinaryOperator)]
 #[operator(
     domain = Univariate<R>,
     symbol = R::ADD_SYMBOL,
     apply = Add::add,
     identity = Univariate::zero(),
     inverse = Neg::neg,
-    inverse_symbol = R::SUB_SYMBOL
+    inverse_symbol = R::SUB_SYMBOL,
+    associative,
+    commutative,
 )]
+/// Addition in `R[x]`.
 pub struct UnivariateAdd<R: CommutativeRing>(PhantomData<R>);
 
-#[derive(Associative, BinaryOperator, Commutative)]
+#[derive(BinaryOperator)]
 #[operator(
     domain = Univariate<R>,
     symbol = R::MUL_SYMBOL,
     apply = Mul::mul,
-    identity = Univariate::one()
+    identity = Univariate::one(),
+    associative,
+    commutative,
 )]
+/// Multiplication in `R[x]`.
 pub struct UnivariateMul<R: CommutativeRing>(PhantomData<R>);
 
 /// The commutative ring `R[x]` over a commutative ring `R`.

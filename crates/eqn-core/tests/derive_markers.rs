@@ -1,9 +1,9 @@
 use std::ops::{Add, Neg};
 
-use eqn_core::op::{Associative, BinaryOperator, Commutative, Identity, Inverse};
+use eqn_core::op::{BinaryOperator, Identity, Inverse};
 
-#[derive(Associative, BinaryOperator, Commutative)]
-#[operator(domain = i64, symbol = "+", apply = Add::add, identity = 0, inverse = Neg::neg, inverse_symbol = "-")]
+#[derive(BinaryOperator)]
+#[operator(domain = i64, symbol = "+", apply = Add::add, identity = 0, inverse = Neg::neg, inverse_symbol = "-", associative, commutative)]
 struct AddSome;
 
 #[test]

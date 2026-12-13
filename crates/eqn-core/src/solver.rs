@@ -12,20 +12,25 @@ use crate::symbol::Symbol;
 // parameter and these bounds are exactly what std derive adds.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Equation<E: Expression> {
+    /// The left-hand side.
     pub lhs: E,
+    /// The right-hand side.
     pub rhs: E,
 }
 
 impl<E: Expression> Equation<E> {
+    /// The equation `lhs = rhs`.
     pub fn new(lhs: E, rhs: E) -> Self {
         Self { lhs, rhs }
     }
 
+    /// Replaces `sym` by `expr` on both sides.
     pub fn substitute(&mut self, sym: Symbol<ExprDom<E>>, expr: &E) {
         self.lhs.substitute(sym.clone(), expr);
         self.rhs.substitute(sym, expr);
     }
 
+    /// The equation with `sym` replaced by `expr` on both sides.
     pub fn substituted(mut self, sym: Symbol<ExprDom<E>>, expr: &E) -> Self {
         self.substitute(sym, expr);
         self
@@ -73,6 +78,7 @@ pub enum SolutionSet<E: Expression> {
 /// A method of solving an equation for one unknown, the counterpart of
 /// [`Rewriter`](crate::rewriter::Rewriter).
 pub trait Solver {
+    /// The kind of expression the equations it solves are written in.
     type Expr: Expression;
 
     /// The set of values of `unknown` that satisfy `equation`.

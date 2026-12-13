@@ -1,6 +1,6 @@
 use std::marker::PhantomData;
 
-use eqn_core::op::{Associative, BinaryOperator, Commutative, Inverse};
+use eqn_core::op::{BinaryOperator, Inverse};
 use eqn_core::quotient::Quotient;
 
 use super::{CommutativeRing, RingElem, SemiRing};
@@ -27,16 +27,9 @@ impl<I: Ideal> Modulo<I> {
 }
 
 /// Multiplication of residue classes.
-#[derive(Associative, BinaryOperator)]
-#[operator(domain = Quotient<RingElem<I::Ring>, I>, symbol = <I::Ring as SemiRing>::MUL_SYMBOL, apply = Modulo::<I>::multiplied, identity = Modulo::<I>::one())]
+#[derive(BinaryOperator)]
+#[operator(domain = Quotient<RingElem<I::Ring>, I>, symbol = <I::Ring as SemiRing>::MUL_SYMBOL, apply = Modulo::<I>::multiplied, identity = Modulo::<I>::one(), associative, commutative(I::Ring: CommutativeRing))]
 pub struct QuotientMul<I: Ideal>(PhantomData<I>);
-
-impl<I> Commutative for QuotientMul<I>
-where
-    I: Ideal,
-    I::Ring: CommutativeRing,
-{
-}
 
 /// The quotient of a commutative ring by a maximal ideal is a field.
 impl<I: MaximalIdeal> Inverse for QuotientMul<I> {
