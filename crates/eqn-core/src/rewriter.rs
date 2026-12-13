@@ -5,6 +5,7 @@ use crate::symbol::Symbol;
 
 /// AST rewriter - a strategy pattern
 pub trait Rewriter {
+    /// The kind of expression this rewriter transforms.
     type Expr;
 
     // ================================================================================
@@ -34,6 +35,7 @@ pub struct TrivialRewriter<E> {
 }
 
 impl<E> TrivialRewriter<E> {
+    /// The rewriter that leaves every expression unchanged.
     pub fn new() -> Self {
         Self::default()
     }
@@ -47,6 +49,7 @@ impl<E> Rewriter for TrivialRewriter<E> {
 
 /// Any expression containing [`Symbol`]s in the domain of a [`Set`].
 pub trait Expression: Clone + From<Symbol<Self::Domain>> {
+    /// The set the expression denotes an element of.
     type Domain: Set;
 
     // ================================================================================
@@ -55,6 +58,7 @@ pub trait Expression: Clone + From<Symbol<Self::Domain>> {
 
     /// Direct sub-expressions, left to right. Leaves return an empty slice.
     fn children(&self) -> &[Self];
+    /// Direct sub-expressions, left to right, mutably.
     fn children_mut(&mut self) -> &mut [Self];
 
     /// The symbol this node *is*, if it is a bare symbol.
@@ -119,11 +123,13 @@ pub trait Expression: Clone + From<Symbol<Self::Domain>> {
         }
     }
 
+    /// The expression with `sym` replaced by `expr`.
     fn substituted(mut self, sym: Symbol<Self::Domain>, expr: &Self) -> Self {
         self.substitute(sym, expr);
         self
     }
 
+    /// Rewrites the expression in place with `rewriter`.
     fn rewrite_mut<R>(&mut self, rewriter: &R)
     where
         R: Rewriter<Expr = Self>,
@@ -131,6 +137,7 @@ pub trait Expression: Clone + From<Symbol<Self::Domain>> {
         rewriter.rewrite_expr(self);
     }
 
+    /// The expression as `rewriter` rewrites it.
     fn rewrite<R>(self, rewriter: &R) -> Self
     where
         R: Rewriter<Expr = Self>,
@@ -138,6 +145,7 @@ pub trait Expression: Clone + From<Symbol<Self::Domain>> {
         rewriter.rewrited_expr(self)
     }
 
+    /// A rewritten copy of the expression, leaving it unchanged.
     fn rewritten<R>(&self, rewriter: &R) -> Self
     where
         R: Rewriter<Expr = Self>,
@@ -169,6 +177,8 @@ pub struct DescendantsMut<'a, E> {
 }
 
 impl<E: Expression> DescendantsMut<'_, E> {
+    /// The next node in pre-order, after descending into the previous one
+    /// unless [`skip_children`](Self::skip_children) was called.
     #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> Option<&mut E> {
         if let Some(node) = self.current.take() {
