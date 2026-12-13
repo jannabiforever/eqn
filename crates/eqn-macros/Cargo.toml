@@ -2,6 +2,12 @@
 name = "eqn-macros"
 version.workspace = true
 edition.workspace = true
+description = "Derive macros for eqn-core: Set, BinaryOperator and the Associative and Commutative law markers."
+keywords = ["derive", "algebra", "math", "cas"]
+categories = ["development-tools::procedural-macro-helpers"]
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [lib]
 proc-macro = true
