@@ -63,7 +63,8 @@ These go in the README's "Known limitations" section.
       (`mathematics`, `science`), inherit the workspace fields
 - [ ] Every `eqn-*` entry in `[workspace.dependencies]` gets
       `version = "0.1.0"` next to `path` (today `cargo package` fails:
-      "dependency `eqn-macros` does not specify a version")
+      "dependency `eqn-macros` does not specify a version"). Done in #52;
+      knope keeps these in lockstep from then on
 - [ ] Add `eqn-diffgeom` to `[workspace.dependencies]`
 - [ ] Crate-level docs of `eqn-analysis` and `eqn-diffgeom` say they are
       experimental and may break in 0.2
@@ -98,7 +99,12 @@ These go in the README's "Known limitations" section.
       section (20 source files use `assert!`/`panic!`)
 
 ### Release process
-- [ ] `CHANGELOG.md` (Keep a Changelog format) with a 0.1.0 entry
+- [ ] Change tracking via knope change files (#52): each crate-changing PR
+      adds `.changeset/*.md`, CI enforces it, and `CHANGELOG.md` is
+      generated, never hand-edited
+- [ ] `knope prepare-release --override-version 0.1.0` on a branch writes
+      the 0.1.0 `CHANGELOG.md` entry and bumps nothing; merge it as a
+      release PR labelled `no changeset`
 - [ ] Close superseded PR #27 and stale issues (#35 if `R` is gone)
 - [ ] `cargo publish --dry-run` for each crate in dependency order:
       parser, macros, core, algebra, poly, analysis, diffgeom, eqn
@@ -112,3 +118,5 @@ These go in the README's "Known limitations" section.
 2. An `eqn` facade crate ships, re-exporting each crate as a module. It is
    the one stated exception to `.pattern/007`.
 3. All crates move in lockstep on `workspace.package.version`.
+4. Releases are prepared with knope from per-PR change files (#52); see
+   `CONTRIBUTING.md`.
