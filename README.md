@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/eqn-wordmark-dark.svg">
+    <img alt="eqn" src="assets/logo/eqn-wordmark-light.svg" height="72">
+  </picture>
+</p>
+
 # EQN
 
 A Rust library that declares algebraic structures as types and rewrites
