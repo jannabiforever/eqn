@@ -438,7 +438,7 @@ mod tests {
     }
 
     fn rewrite(src: &str) -> Expr {
-        ElementaryRewriter::new().rewrited_expr(expr(src))
+        ElementaryRewriter::new().rewritten_expr(expr(src))
     }
 
     #[test]
@@ -498,11 +498,11 @@ mod tests {
         let x = Symbol::new("x");
 
         assert_eq!(
-            rewriter.rewrited_expr(Ring::derive(expr("x"), &x)),
+            rewriter.rewritten_expr(Ring::derive(expr("x"), &x)),
             expr("1")
         );
         assert_eq!(
-            rewriter.rewrited_expr(Ring::derive(expr("sin(x)"), &x)),
+            rewriter.rewritten_expr(Ring::derive(expr("sin(x)"), &x)),
             rewrite("D(sin(x), x)")
         );
     }
@@ -511,8 +511,8 @@ mod tests {
     where
         R::Expr: PartialEq + std::fmt::Debug + Clone,
     {
-        let once = rewriter.rewrited_expr(expr);
-        assert_eq!(rewriter.rewrited_expr(once.clone()), once);
+        let once = rewriter.rewritten_expr(expr);
+        assert_eq!(rewriter.rewritten_expr(once.clone()), once);
     }
 
     #[test]
