@@ -4,7 +4,7 @@
 //! [`Polynomial<R>`] is `R[x_1, ..., x_n]` on the symbols of `R`'s domain
 //! and [`univariate::Univariate<R>`] is `R[x]`. Each property of `R` that
 //! carries over to the polynomial ring is an impl: gcds and resultants over
-//! a GCD domain ([`domain`]), factorization over the integers, the
+//! a GCD domain, factorization over the integers, the
 //! rationals and finite fields ([`factor`]), the finite fields `F_{p^n}`
 //! as quotients of `F_p[x]` ([`finite_field`]), and solvers for polynomial
 //! equations ([`solver`]).
@@ -24,7 +24,7 @@ use eqn_core::op::{Associative, BinaryOperator, Commutative};
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
-pub mod domain;
+mod domain;
 pub mod factor;
 /// Finite fields `F_{p^n}` as quotients `F_p[x] / (M)` by an irreducible `M`.
 pub mod finite_field;
@@ -254,7 +254,7 @@ impl<R: CommutativeRing> Set for Polynomial<R> {}
     inverse_symbol = R::SUB_SYMBOL
 )]
 /// Addition of polynomials.
-pub struct PolyAdd<R: CommutativeRing>(PhantomData<R>);
+pub struct PolynomialAdd<R: CommutativeRing>(PhantomData<R>);
 
 #[derive(Associative, BinaryOperator, Commutative)]
 #[operator(
@@ -264,24 +264,24 @@ pub struct PolyAdd<R: CommutativeRing>(PhantomData<R>);
     identity = Polynomial::one()
 )]
 /// Multiplication of polynomials.
-pub struct PolyMul<R: CommutativeRing>(PhantomData<R>);
+pub struct PolynomialMul<R: CommutativeRing>(PhantomData<R>);
 
 /// The commutative ring of polynomials over `R`.
 ///
-/// A newtype rather than the `(Polynomial, PolyAdd, PolyMul)` tuple so this
-/// crate can implement foreign traits like [`DifferentialRing`] on it.
+/// A newtype rather than the `(Polynomial, PolynomialAdd, PolynomialMul)` tuple
+/// so this crate can implement foreign traits like [`DifferentialRing`] on it.
 pub struct PolynomialRing<R: CommutativeRing>(PhantomData<R>);
 
 impl<R: CommutativeRing> SemiRing for PolynomialRing<R> {
     type Domain = Polynomial<R>;
-    type Addition = PolyAdd<R>;
-    type Multiplication = PolyMul<R>;
+    type Addition = PolynomialAdd<R>;
+    type Multiplication = PolynomialMul<R>;
 }
 
 impl<R: CommutativeRing> Module for PolynomialRing<R> {
     type Scalars = R;
     type Domain = Polynomial<R>;
-    type Addition = PolyAdd<R>;
+    type Addition = PolynomialAdd<R>;
 
     fn scale(scalar: ModuleScalar<Self>, value: ModuleElem<Self>) -> ModuleElem<Self> {
         Polynomial::constant(scalar) * value
