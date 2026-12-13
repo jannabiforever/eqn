@@ -8,6 +8,12 @@ use eqn_core::symbol::Symbol;
 mod parse;
 pub mod rewriter;
 
+// NOTE: the workspace README's examples compile as this crate's doctests,
+// because its dependencies reach every crate the README uses.
+#[cfg(doctest)]
+#[doc = include_str!("../../../README.md")]
+pub struct ReadmeDoctests;
+
 /// Source spellings of the wedge product: its character and its LaTeX name.
 pub const WEDGE_SYMBOLS: [&str; 2] = ["\u{2227}", r"\wedge"];
 pub const PARTIAL_DIFFERENTIAL_CHAR: char = '\u{2202}';
