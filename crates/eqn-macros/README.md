@@ -2,12 +2,13 @@
 
 Derive macros for the traits of
 [`eqn-core`](https://github.com/jannabiforever/eqn/tree/main/crates/eqn-core):
-`Set`, `BinaryOperator`, `Associative` and `Commutative`.
+`Set` and `BinaryOperator`, which also declares the `Associative` and
+`Commutative` laws.
 
 Depend on `eqn-core`, not on this crate. The generated code names its
 traits through `::eqn_core`, and `eqn-core` re-exports each derive next to
 the trait it implements: `eqn_core::set::Set` and
-`eqn_core::op::{BinaryOperator, Associative, Commutative}`.
+`eqn_core::op::BinaryOperator`.
 
 ## Status
 
@@ -38,17 +39,18 @@ enum Sign {
 `BinaryOperator` reads the `operator` attribute: the `domain`, the
 `symbol` it is spelled with, and the function to `apply`. `identity` and
 `inverse` are optional and add the `Identity` and `Inverse` impls; an
-`inverse` needs an `inverse_symbol`. `Associative` and `Commutative` are
-markers: deriving one declares the law, and the crate that does so should
-test it.
+`inverse` needs an `inverse_symbol`. The flags `associative` and
+`commutative` declare those laws; a law that holds only under a hypothesis
+takes it as where-predicates, as in `commutative(I::Ring: CommutativeRing)`.
+The crate that declares a law should test it.
 
 ```rust
 use std::ops::Mul;
 
-use eqn_core::op::{Associative, BinaryOperator, Commutative, Identity};
+use eqn_core::op::{BinaryOperator, Identity};
 
-#[derive(Associative, BinaryOperator, Commutative)]
-#[operator(domain = u64, symbol = "*", apply = Mul::mul, identity = 1)]
+#[derive(BinaryOperator)]
+#[operator(domain = u64, symbol = "*", apply = Mul::mul, identity = 1, associative, commutative)]
 struct Product;
 
 assert_eq!(Product::apply(6, 7), 42);
