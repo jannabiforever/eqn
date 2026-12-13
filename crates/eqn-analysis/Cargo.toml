@@ -2,6 +2,12 @@
 name = "eqn-analysis"
 version.workspace = true
 edition.workspace = true
+description = "Experimental: elementary functions (exp, log, sin, cos) and symbolic differentiation for eqn."
+keywords = ["calculus", "derivative", "symbolic", "cas", "math"]
+categories.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 anyhow.workspace = true

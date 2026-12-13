@@ -2,6 +2,12 @@
 name = "eqn-parser"
 version.workspace = true
 edition.workspace = true
+description = "Lexer and Pratt parser for the eqn expression language, producing an AST that eqn types read with FromAst."
+keywords = ["parser", "math", "expression", "cas", "symbolic"]
+categories.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
 
 [dependencies]
 anyhow.workspace = true
