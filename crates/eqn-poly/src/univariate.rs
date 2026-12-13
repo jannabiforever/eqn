@@ -33,10 +33,12 @@ impl<R: CommutativeRing> Univariate<R> {
         polynomial
     }
 
+    /// The zero polynomial.
     pub fn zero() -> Self {
         Self(Vec::new())
     }
 
+    /// The constant polynomial `1`.
     pub fn one() -> Self {
         Self(vec![R::one()])
     }
@@ -51,14 +53,17 @@ impl<R: CommutativeRing> Univariate<R> {
         Self::new(vec![value])
     }
 
+    /// The coefficients, from the constant term to the leading one.
     pub fn coefficients(&self) -> &[RingElem<R>] {
         &self.0
     }
 
+    /// The coefficients by value, from the constant term to the leading one.
     pub fn into_coefficients(self) -> Vec<RingElem<R>> {
         self.0
     }
 
+    /// Whether this is the zero polynomial.
     pub fn is_zero(&self) -> bool {
         self.0.is_empty()
     }
@@ -254,6 +259,7 @@ impl<R: CommutativeRing> Set for Univariate<R> {}
     inverse = Neg::neg,
     inverse_symbol = R::SUB_SYMBOL
 )]
+/// Addition in `R[x]`.
 pub struct UnivariateAdd<R: CommutativeRing>(PhantomData<R>);
 
 #[derive(Associative, BinaryOperator, Commutative)]
@@ -263,6 +269,7 @@ pub struct UnivariateAdd<R: CommutativeRing>(PhantomData<R>);
     apply = Mul::mul,
     identity = Univariate::one()
 )]
+/// Multiplication in `R[x]`.
 pub struct UnivariateMul<R: CommutativeRing>(PhantomData<R>);
 
 /// The commutative ring `R[x]` over a commutative ring `R`.

@@ -18,6 +18,7 @@ use crate::univariate::{Univariate, UnivariateAdd, UnivariateMul, UnivariateRing
 /// A monic degree-`N` polynomial over `F_P`, stored from constant to leading
 /// coefficient.
 pub trait DefiningPolynomial<const P: u64, const N: usize> {
+    /// The coefficients, from the constant term to the leading `1`.
     fn coefficients() -> Vec<Fp<P>>;
 }
 
@@ -166,22 +167,28 @@ impl<const P: u64, const N: usize, M> FiniteField<P, N, M>
 where
     M: IrreduciblePolynomial<P, N>,
 {
+    /// The defining polynomial `M`.
     pub fn modulus() -> Univariate<PrimeField<P>> {
         Modulus::<P, N, M>::polynomial()
     }
 
+    /// Whether `M` is irreducible over `F_P`, as
+    /// [`IrreduciblePolynomial`] declares.
     pub fn modulus_is_irreducible() -> bool {
         Self::modulus().is_irreducible()
     }
 
+    /// The element `\sum_i values_i x^i`, coordinates in the power basis.
     pub fn from_values(values: [u64; N]) -> Fq<P, N, M> {
         Quotient::new(Univariate::new(values.map(Fp::new).to_vec()))
     }
 
+    /// The class of `x`, a root of `M`.
     pub fn generator() -> Fq<P, N, M> {
         Quotient::new(Univariate::x())
     }
 
+    /// `base^{exponent}`.
     pub fn pow(mut base: Fq<P, N, M>, mut exponent: u128) -> Fq<P, N, M> {
         let mut result = Self::one();
         while exponent > 0 {
@@ -196,6 +203,7 @@ where
         result
     }
 
+    /// The value at `value` of a polynomial over `F_P`.
     pub fn evaluate_base_polynomial(
         polynomial: &Univariate<PrimeField<P>>,
         value: Fq<P, N, M>,
@@ -212,6 +220,8 @@ where
             })
     }
 
+    /// The `N` roots of `M`: the generator and its images under the
+    /// Frobenius map, `x, x^P, ..., x^{P^{N-1}}`.
     pub fn roots_of_defining_polynomial() -> Vec<Fq<P, N, M>> {
         let mut root = Self::generator();
         let mut roots = Vec::with_capacity(N);
@@ -265,6 +275,9 @@ pub type PrimitiveFiniteField<const P: u64, const N: usize> = FiniteField<P, N, 
 /// A deterministic pseudo-Conway-style finite field.
 pub type CompatibleFiniteField<const P: u64, const N: usize> = FiniteField<P, N, FirstCompatible>;
 
+/// The embedding of `F_{P^s}` into `F_{P^t}`, for `s` dividing `t`, between
+/// [`CompatibleFiniteField`]s: the generator of the smaller field goes to
+/// `g^{(P^t - 1) / (P^s - 1)}`, where `g` generates the larger one.
 #[derive(Clone, Debug)]
 pub struct CompatibleFiniteFieldEmbedding<
     const P: u64,
@@ -277,6 +290,8 @@ pub struct CompatibleFiniteFieldEmbedding<
 impl<const P: u64, const SOURCE_DEGREE: usize, const TARGET_DEGREE: usize>
     CompatibleFiniteFieldEmbedding<P, SOURCE_DEGREE, TARGET_DEGREE>
 {
+    /// The embedding. Fails to compile unless the source degree divides the
+    /// target degree.
     pub fn new() -> Self {
         const {
             Fp::<P>::assert_valid();
@@ -298,6 +313,7 @@ impl<const P: u64, const SOURCE_DEGREE: usize, const TARGET_DEGREE: usize>
         Self { generator_image }
     }
 
+    /// The image of `value`.
     pub fn embed(
         &self,
         value: Fq<P, SOURCE_DEGREE, FirstCompatible>,
@@ -305,6 +321,7 @@ impl<const P: u64, const SOURCE_DEGREE: usize, const TARGET_DEGREE: usize>
         self.map(value)
     }
 
+    /// The image of the source field's generator.
     pub const fn generator_image(&self) -> &Fq<P, TARGET_DEGREE, FirstCompatible> {
         &self.generator_image
     }
@@ -368,6 +385,7 @@ impl<const P: u64> Univariate<PrimeField<P>> {
         Some(order)
     }
 
+    /// Whether the polynomial is irreducible over `F_P`.
     pub fn is_irreducible(&self) -> bool {
         if !Fp::<P>::is_valid() {
             return false;
@@ -379,6 +397,8 @@ impl<const P: u64> Univariate<PrimeField<P>> {
             .all(|d| Self::monics(d).all(|divisor| !(self.clone() % &divisor).is_zero()))
     }
 
+    /// Whether the polynomial is primitive: monic, irreducible, and `x`
+    /// generates the multiplicative group of `F_P[x]` modulo it.
     pub fn is_primitive(&self) -> bool {
         fn prime_factors(mut value: u128) -> Vec<u128> {
             let mut factors = Vec::new();

@@ -1,3 +1,16 @@
+//! Polynomials over a commutative ring and what the ring's structure makes
+//! of them.
+//!
+//! [`Polynomial<R>`] is `R[x_1, ..., x_n]` on the symbols of `R`'s domain
+//! and [`univariate::Univariate<R>`] is `R[x]`. Each property of `R` that
+//! carries over to the polynomial ring is an impl: gcds and resultants over
+//! a GCD domain ([`domain`]), factorization over the integers, the
+//! rationals and finite fields ([`factor`]), the finite fields `F_{p^n}`
+//! as quotients of `F_p[x]` ([`finite_field`]), and solvers for polynomial
+//! equations ([`solver`]).
+
+#![warn(missing_docs)]
+
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 use std::marker::PhantomData;
@@ -13,6 +26,7 @@ use eqn_core::symbol::Symbol;
 
 pub mod domain;
 pub mod factor;
+/// Finite fields `F_{p^n}` as quotients `F_p[x] / (M)` by an irreducible `M`.
 pub mod finite_field;
 mod parse;
 pub mod solver;
@@ -28,8 +42,10 @@ pub mod univariate;
 pub struct Monomial<D: Set>(BTreeMap<Symbol<D>, NonZeroUsize>);
 
 impl<D: Set> Monomial<D> {
+    /// The empty product.
     pub const ONE: Self = Self(BTreeMap::new());
 
+    /// Whether this is the empty product.
     pub fn is_one(&self) -> bool {
         self.0.is_empty()
     }
@@ -79,6 +95,7 @@ pub struct Polynomial<R: CommutativeRing> {
 }
 
 impl<R: CommutativeRing> Polynomial<R> {
+    /// The zero polynomial.
     pub fn zero() -> Self {
         Self {
             constant: R::zero(),
@@ -86,6 +103,7 @@ impl<R: CommutativeRing> Polynomial<R> {
         }
     }
 
+    /// The constant polynomial `1`.
     pub fn one() -> Self {
         Self {
             constant: R::one(),
@@ -93,6 +111,7 @@ impl<R: CommutativeRing> Polynomial<R> {
         }
     }
 
+    /// The constant polynomial `value`.
     pub fn constant(value: RingElem<R>) -> Self {
         Self {
             constant: value,
@@ -100,6 +119,7 @@ impl<R: CommutativeRing> Polynomial<R> {
         }
     }
 
+    /// `self^{exponent}`.
     // ponytail: repeated multiplication, square-and-multiply if exponents grow
     pub fn pow(self, exponent: NonZeroUsize) -> Self {
         (1..exponent.get()).fold(self.clone(), |acc, _| acc * self.clone())
@@ -226,6 +246,7 @@ impl<R: CommutativeRing> Set for Polynomial<R> {}
     inverse = Neg::neg,
     inverse_symbol = R::SUB_SYMBOL
 )]
+/// Addition of polynomials.
 pub struct PolyAdd<R: CommutativeRing>(PhantomData<R>);
 
 #[derive(Associative, BinaryOperator, Commutative)]
@@ -235,6 +256,7 @@ pub struct PolyAdd<R: CommutativeRing>(PhantomData<R>);
     apply = Mul::mul,
     identity = Polynomial::one()
 )]
+/// Multiplication of polynomials.
 pub struct PolyMul<R: CommutativeRing>(PhantomData<R>);
 
 /// The commutative ring of polynomials over `R`.
