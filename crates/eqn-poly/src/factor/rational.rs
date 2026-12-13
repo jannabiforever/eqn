@@ -387,13 +387,13 @@ impl Univariate<Integers> {
 
 /// The `k`-element subsets of `{0, ..., n - 1}`, as ascending index lists in
 /// lexicographic order.
-struct Combinations {
+pub(super) struct Combinations {
     n: usize,
     next: Option<Vec<usize>>,
 }
 
 impl Combinations {
-    fn new(n: usize, k: usize) -> Self {
+    pub(super) fn new(n: usize, k: usize) -> Self {
         Self {
             n,
             next: (k <= n).then(|| (0..k).collect()),
