@@ -113,6 +113,7 @@ pub struct NonCommutativeMonoidRewriter<M> {
 }
 
 impl<M: Monoid> NonCommutativeMonoidRewriter<M> {
+    /// The rewriter.
     pub fn new() -> Self {
         Self::default()
     }
@@ -143,6 +144,7 @@ where
     M: Monoid,
     M::Operator: Commutative,
 {
+    /// The rewriter.
     pub fn new() -> Self {
         Self::default()
     }

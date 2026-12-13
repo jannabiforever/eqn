@@ -29,10 +29,12 @@ impl<N: NormalSubgroup> Modulo<N> {
         ))
     }
 
+    /// `(aN)^{-1} = a^{-1}N`.
     pub fn inverted(coset: Quotient<Dom<N>, N>) -> Quotient<Dom<N>, N> {
         Quotient::new(N::Group::inverse(coset.into_representative()))
     }
 
+    /// The identity coset `N` itself.
     pub fn identity() -> Quotient<Dom<N>, N> {
         Quotient::new(N::Group::identity())
     }

@@ -398,14 +398,14 @@ impl<SR: SemiRing> SemiRingExpr<SR> {
 // Formatters
 // ================================================================================
 
-/// Canonicalizes [`SemiRingExpr`]s using the semi-ring laws (see
-/// [`SemiRingExpr::normalize`]).
+/// Canonicalizes [`SemiRingExpr`]s using the semi-ring laws.
 #[derive_where::derive_where(Default)]
 pub struct SemiRingRewriter<SR: SemiRing> {
     _semi_ring_marker: std::marker::PhantomData<SR>,
 }
 
 impl<SR: SemiRing> SemiRingRewriter<SR> {
+    /// The rewriter.
     pub fn new() -> Self {
         Self::default()
     }
@@ -430,6 +430,7 @@ pub struct RingRewriter<R: Ring> {
 }
 
 impl<R: Ring> RingRewriter<R> {
+    /// The rewriter.
     pub fn new() -> Self {
         Self::default()
     }
@@ -449,12 +450,18 @@ impl<R: Ring> Rewriter for RingRewriter<R> {
 /// additionally folds all constants of a product into one leading constant,
 /// collects repeated factors into powers (`x * y * x -> x^2 * y`), and sorts
 /// factors and terms into a canonical order.
+///
+/// # Panics
+///
+/// Rewriting panics if collecting repeated factors gives an exponent that
+/// overflows `usize`.
 #[derive_where::derive_where(Default)]
 pub struct CommutativeRingRewriter<R: Ring> {
     _ring_marker: std::marker::PhantomData<R>,
 }
 
 impl<R: Ring> CommutativeRingRewriter<R> {
+    /// The rewriter.
     pub fn new() -> Self {
         Self::default()
     }

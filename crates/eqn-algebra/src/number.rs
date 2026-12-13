@@ -11,10 +11,12 @@ use crate::ring::domain::{
     EuclideanDomain, Factorization, IntegralDomain, UniqueFactorizationDomain,
 };
 
+/// Addition of natural numbers.
 #[derive(BinaryOperator)]
 #[operator(domain = N, symbol = "+", apply = Add::add, identity = N::ZERO, associative, commutative)]
 pub struct NAdd;
 
+/// Multiplication of natural numbers.
 #[derive(BinaryOperator)]
 #[operator(domain = N, symbol = "*", apply = Mul::mul, identity = N::from(1u8), associative, commutative)]
 pub struct NMul;
@@ -22,14 +24,18 @@ pub struct NMul;
 /// The rational numbers, the field of fractions of the integers.
 pub type Q = Frac<(ZAdd, ZMul)>;
 
+/// Addition of rational numbers.
 pub type QAdd = FracAdd<(ZAdd, ZMul)>;
 
+/// Multiplication of rational numbers.
 pub type QMul = FracMul<(ZAdd, ZMul)>;
 
+/// Addition of integers.
 #[derive(BinaryOperator)]
 #[operator(domain = Z, symbol = "+", apply = Add::add, identity = Z::ZERO, inverse = Neg::neg, inverse_symbol = "-", associative, commutative)]
 pub struct ZAdd;
 
+/// Multiplication of integers.
 #[derive(BinaryOperator)]
 #[operator(domain = Z, symbol = "*", apply = Mul::mul, identity = Z::from(1), associative, commutative)]
 pub struct ZMul;

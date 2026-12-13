@@ -73,6 +73,7 @@ pub struct GroupSolver<G: Group> {
 }
 
 impl<G: Group> GroupSolver<G> {
+    /// The solver.
     pub fn new() -> Self {
         Self::default()
     }
@@ -97,6 +98,7 @@ pub struct AbelianGroupSolver<G: AbelianGroup> {
 }
 
 impl<G: AbelianGroup> AbelianGroupSolver<G> {
+    /// The solver.
     pub fn new() -> Self {
         Self::default()
     }

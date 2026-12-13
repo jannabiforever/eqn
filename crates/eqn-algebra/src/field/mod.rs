@@ -8,6 +8,7 @@ use eqn_core::set::Set;
 use crate::algebra::Algebra;
 use crate::ring::{Ring, RingElem};
 
+/// Fields of fractions of an integral domain.
 pub mod fraction;
 
 // ================================================================================
@@ -21,6 +22,11 @@ pub trait Field: Ring<Multiplication: Commutative + Inverse> {
     /// Source spelling of division.
     const DIV_SYMBOL: &'static str = <Self::Multiplication as Inverse>::INVERSE_SYMBOL;
 
+    /// The multiplicative inverse of nonzero `a`.
+    ///
+    /// # Panics
+    ///
+    /// May panic if `a` is zero.
     fn invert(a: RingElem<Self>) -> RingElem<Self> {
         <Self::Multiplication as Inverse>::inverse(a)
     }
@@ -37,11 +43,13 @@ where
 
 /// A field equipped with a chosen base-field algebra structure.
 pub trait FieldExtension: Field + Algebra<Scalars = Self::BaseField> {
+    /// The field this one extends.
     type BaseField: Field;
 }
 
 /// A finite-dimensional field extension.
 pub trait FiniteExtension: FieldExtension {
+    /// The dimension over the base field.
     const DEGREE: usize;
 }
 
@@ -81,16 +89,19 @@ impl<const P: u64> Fp<P> {
         assert!(Self::is_valid(), "prime-field characteristic must be prime");
     }
 
+    /// The residue `0`.
     pub const fn zero() -> Self {
         const { Fp::<P>::assert_valid() };
         Self { value: 0 }
     }
 
+    /// The residue `1`.
     pub const fn one() -> Self {
         const { Fp::<P>::assert_valid() };
         Self { value: 1 }
     }
 
+    /// The residue of `value` modulo `P`.
     pub fn new(value: u64) -> Self {
         const { Fp::<P>::assert_valid() };
         Self { value: value % P }
@@ -109,10 +120,12 @@ impl<const P: u64> Fp<P> {
         self.value
     }
 
+    /// Whether this is the residue `0`.
     pub const fn is_zero(self) -> bool {
         self.value == 0
     }
 
+    /// `self^{exponent}`.
     pub fn pow(self, mut exponent: u64) -> Self {
         let mut acc = Self::one();
         let mut base = self;
@@ -128,6 +141,11 @@ impl<const P: u64> Fp<P> {
         acc
     }
 
+    /// The multiplicative inverse of a nonzero residue.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `self` is zero.
     pub fn inverse(self) -> Self {
         assert!(!self.is_zero(), "zero has no multiplicative inverse");
         self.pow(P - 2)
@@ -212,6 +230,9 @@ impl<const P: u64> Mul for Fp<P> {
     }
 }
 
+/// # Panics
+///
+/// Panics if `rhs` is zero.
 impl<const P: u64> Div for Fp<P> {
     type Output = Self;
 
@@ -220,10 +241,12 @@ impl<const P: u64> Div for Fp<P> {
     }
 }
 
+/// Addition modulo `P`.
 #[derive(BinaryOperator)]
 #[operator(domain = Fp<P>, symbol = "+", apply = Add::add, identity = Fp::zero(), inverse = Neg::neg, inverse_symbol = "-", associative, commutative)]
 pub struct FpAdd<const P: u64>;
 
+/// Multiplication modulo `P`.
 #[derive(BinaryOperator)]
 #[operator(domain = Fp<P>, symbol = "*", apply = Mul::mul, identity = Fp::one(), inverse = |a| a.inverse(), inverse_symbol = "/", associative, commutative)]
 pub struct FpMul<const P: u64>;

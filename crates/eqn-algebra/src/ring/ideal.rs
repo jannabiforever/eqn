@@ -10,6 +10,7 @@ use crate::group::normal::NormalSubgroup;
 /// class of zero is then a two-sided ideal and the classes are its cosets
 /// `a + I`, so membership in `I` is derived from the normal form.
 pub trait Ideal: Congruence<RingAdd<Self::Ring>> + Congruence<RingMul<Self::Ring>> {
+    /// The ring `I` is an ideal of.
     type Ring: Ring;
 
     /// Whether `I` is strictly smaller than its ring.
@@ -30,6 +31,11 @@ impl<I: Ideal + ?Sized> NormalSubgroup for I {
 /// No such `b` exists for `a` in `I`, and asking for one is a contract
 /// violation.
 pub trait MaximalIdeal: Ideal<Ring: CommutativeRing> {
+    /// An inverse of `element` modulo `I`, for `element` outside `I`.
+    ///
+    /// # Panics
+    ///
+    /// May panic if `element` lies in `I`.
     fn inverse(element: RingElem<Self::Ring>) -> RingElem<Self::Ring>;
 }
 

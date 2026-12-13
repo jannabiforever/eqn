@@ -35,6 +35,8 @@
 //! generate, so a crate that uses them depends on `eqn-core` directly as
 //! well.
 
+#![warn(missing_docs)]
+
 // NOTE: re-exporting whole crates is the one exception to rule 007; see
 // `.pattern/007_no_re_exports.md`.
 #[doc(inline)]
