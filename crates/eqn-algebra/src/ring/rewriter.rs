@@ -477,16 +477,16 @@ where
 mod tests {
     use std::ops::{Add, Mul};
 
-    use eqn_core::op::{Associative, BinaryOperator};
+    use eqn_core::op::BinaryOperator;
 
     use super::*;
 
-    #[derive(Associative, BinaryOperator, Commutative)]
-    #[operator(domain = i64, symbol = "+", apply = Add::add, identity = 0, inverse = |a| -a, inverse_symbol = "-")]
+    #[derive(BinaryOperator)]
+    #[operator(domain = i64, symbol = "+", apply = Add::add, identity = 0, inverse = |a| -a, inverse_symbol = "-", associative, commutative)]
     struct TestAdd;
 
-    #[derive(Associative, BinaryOperator, Commutative)]
-    #[operator(domain = i64, symbol = "*", apply = Mul::mul, identity = 1)]
+    #[derive(BinaryOperator)]
+    #[operator(domain = i64, symbol = "*", apply = Mul::mul, identity = 1, associative, commutative)]
     struct TestMul;
 
     struct TestSemiRing;

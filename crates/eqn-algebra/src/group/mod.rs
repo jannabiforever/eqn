@@ -103,14 +103,14 @@ impl<G: Group> Expression for GroupExpr<G> {
 mod tests {
     use std::ops::Add;
 
-    use eqn_core::op::{Associative, BinaryOperator};
+    use eqn_core::op::BinaryOperator;
     use eqn_core::quotient::{Congruence, NormalForm};
 
     use super::*;
     use crate::group::normal::NormalSubgroup;
 
-    #[derive(Associative, BinaryOperator, Commutative)]
-    #[operator(domain = i64, symbol = "+", apply = Add::add, identity = 0, inverse = |a| -a, inverse_symbol = "-")]
+    #[derive(BinaryOperator)]
+    #[operator(domain = i64, symbol = "+", apply = Add::add, identity = 0, inverse = |a| -a, inverse_symbol = "-", associative, commutative)]
     pub(super) struct Addition;
 
     pub(super) type IntegerAdditionGroup = (Addition,);
@@ -155,8 +155,8 @@ mod tests {
         }
     }
 
-    #[derive(Associative, BinaryOperator)]
-    #[operator(domain = Symmetry, symbol = "*", apply = Symmetry::applied, identity = Symmetry::identity(), inverse = Symmetry::inversed, inverse_symbol = "/")]
+    #[derive(BinaryOperator)]
+    #[operator(domain = Symmetry, symbol = "*", apply = Symmetry::applied, identity = Symmetry::identity(), inverse = Symmetry::inversed, inverse_symbol = "/", associative)]
     pub(super) struct Compose;
 
     pub(super) type D3 = (Compose,);

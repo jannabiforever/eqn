@@ -7,7 +7,7 @@ use std::ops::{Add, Mul, Neg};
 use eqn_algebra::module::{Module, ModuleElem, ModuleScalar};
 use eqn_algebra::ring::differential::DifferentialRing;
 use eqn_algebra::ring::{CommutativeRing, RingElem, RingExpr, SemiRing};
-use eqn_core::op::{Associative, BinaryOperator, Commutative};
+use eqn_core::op::BinaryOperator;
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
@@ -217,23 +217,27 @@ impl<R: CommutativeRing> Mul for Polynomial<R> {
 
 impl<R: CommutativeRing> Set for Polynomial<R> {}
 
-#[derive(Associative, BinaryOperator, Commutative)]
+#[derive(BinaryOperator)]
 #[operator(
     domain = Polynomial<R>,
     symbol = R::ADD_SYMBOL,
     apply = Add::add,
     identity = Polynomial::zero(),
     inverse = Neg::neg,
-    inverse_symbol = R::SUB_SYMBOL
+    inverse_symbol = R::SUB_SYMBOL,
+    associative,
+    commutative,
 )]
 pub struct PolyAdd<R: CommutativeRing>(PhantomData<R>);
 
-#[derive(Associative, BinaryOperator, Commutative)]
+#[derive(BinaryOperator)]
 #[operator(
     domain = Polynomial<R>,
     symbol = R::MUL_SYMBOL,
     apply = Mul::mul,
-    identity = Polynomial::one()
+    identity = Polynomial::one(),
+    associative,
+    commutative,
 )]
 pub struct PolyMul<R: CommutativeRing>(PhantomData<R>);
 

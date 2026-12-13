@@ -4,7 +4,12 @@
 
 use proc_macro::TokenStream;
 use quote::quote;
-use syn::{DeriveInput, Expr, Path, Type, parse_macro_input, parse_quote};
+use syn::parse::Parse;
+use syn::punctuated::Punctuated;
+use syn::{
+    DeriveInput, Expr, Path, Token, Type, WhereClause, WherePredicate, parse_macro_input,
+    parse_quote,
+};
 
 /// Emits `impl <trait> for <ty> {}` for a marker trait, preserving generics.
 fn marker_impl(input: TokenStream, trait_path: Path) -> TokenStream {
@@ -42,6 +47,16 @@ pub fn derive_set(input: TokenStream) -> TokenStream {
 /// ```
 /// `identity` and `inverse` are optional and add `Identity` / `Inverse` impls;
 /// `inverse` needs `inverse_symbol`.
+///
+/// The bare flags `associative` and `commutative` add the `Associative` and
+/// `Commutative` markers. A law that holds only under a hypothesis lists the
+/// hypothesis as where-predicates, which join the type's own where clause:
+///
+/// ```ignore
+/// #[derive(BinaryOperator)]
+/// #[operator(domain = ..., symbol = "*", apply = ..., associative, commutative(I::Ring: CommutativeRing))]
+/// struct QuotientMul<I: Ideal>(PhantomData<I>);
+/// ```
 #[proc_macro_derive(BinaryOperator, attributes(operator))]
 pub fn derive_binary_operator(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
@@ -57,8 +72,25 @@ pub fn derive_binary_operator(input: TokenStream) -> TokenStream {
         apply,
         identity,
         inverse,
+        associative,
+        commutative,
     } = op;
     let elem = quote!(#domain);
+
+    let law = |predicates: Option<Punctuated<WherePredicate, Token![,]>>, trait_path: Path| {
+        predicates.map(|predicates| {
+            let mut where_clause = where_clause.cloned().unwrap_or_else(|| WhereClause {
+                where_token: Default::default(),
+                predicates: Punctuated::new(),
+            });
+            where_clause.predicates.extend(predicates);
+            quote! {
+                impl #impl_generics #trait_path for #name #ty_generics #where_clause {}
+            }
+        })
+    };
+    let associative = law(associative, parse_quote!(::eqn_core::op::Associative));
+    let commutative = law(commutative, parse_quote!(::eqn_core::op::Commutative));
 
     let identity = identity.map(|id| {
         quote! {
@@ -91,6 +123,8 @@ pub fn derive_binary_operator(input: TokenStream) -> TokenStream {
         }
         #identity
         #inverse
+        #associative
+        #commutative
     }
     .into()
 }
@@ -101,6 +135,9 @@ struct Operator {
     apply: Expr,
     identity: Option<Expr>,
     inverse: Option<(Expr, Expr)>,
+    /// `Some` when the law is declared, holding its hypotheses (often none).
+    associative: Option<Punctuated<WherePredicate, Token![,]>>,
+    commutative: Option<Punctuated<WherePredicate, Token![,]>>,
 }
 
 impl Operator {
@@ -117,8 +154,20 @@ impl Operator {
             })?;
         let mut domain: Option<Type> = None;
         let mut fields: [Option<Expr>; 5] = Default::default();
+        let mut laws: [Option<Punctuated<WherePredicate, Token![,]>>; 2] = Default::default();
         const KEYS: [&str; 5] = ["symbol", "apply", "identity", "inverse", "inverse_symbol"];
+        const LAWS: [&str; 2] = ["associative", "commutative"];
         attr.parse_nested_meta(|meta| {
+            if let Some(i) = LAWS.iter().position(|key| meta.path.is_ident(key)) {
+                laws[i] = Some(if meta.input.peek(syn::token::Paren) {
+                    let content;
+                    syn::parenthesized!(content in meta.input);
+                    content.parse_terminated(WherePredicate::parse, Token![,])?
+                } else {
+                    Punctuated::new()
+                });
+                return Ok(());
+            }
             let value = meta.value()?;
             if meta.path.is_ident("domain") {
                 domain = Some(value.parse()?);
@@ -126,11 +175,16 @@ impl Operator {
             }
             match KEYS.iter().position(|key| meta.path.is_ident(key)) {
                 Some(i) => fields[i] = Some(value.parse()?),
-                None => return Err(meta.error(format!("expected `domain` or one of {KEYS:?}"))),
+                None => {
+                    return Err(meta.error(format!(
+                        "expected `domain`, one of {KEYS:?}, or one of {LAWS:?}"
+                    )));
+                }
             }
             Ok(())
         })?;
         let [symbol, apply, identity, inverse, inverse_symbol] = fields;
+        let [associative, commutative] = laws;
         let missing = |what: &str| syn::Error::new_spanned(attr, format!("missing `{what}`"));
         let domain = domain.ok_or_else(|| missing("domain = D"))?;
         let inverse = match (inverse, inverse_symbol) {
@@ -145,6 +199,8 @@ impl Operator {
             apply: apply.ok_or_else(|| missing("apply = |a, b| ..."))?,
             identity,
             inverse,
+            associative,
+            commutative,
         })
     }
 }
