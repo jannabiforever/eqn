@@ -30,7 +30,7 @@ impl<N: NormalSubgroup> Modulo<N> {
     }
 
     /// `(aN)^{-1} = a^{-1}N`.
-    pub fn inversed(coset: Quotient<Dom<N>, N>) -> Quotient<Dom<N>, N> {
+    pub fn inverted(coset: Quotient<Dom<N>, N>) -> Quotient<Dom<N>, N> {
         Quotient::new(N::Group::inverse(coset.into_representative()))
     }
 
@@ -42,7 +42,7 @@ impl<N: NormalSubgroup> Modulo<N> {
 
 /// Multiplication of cosets of a normal subgroup.
 #[derive(Associative, BinaryOperator)]
-#[operator(domain = Quotient<Dom<N>, N>, symbol = <N::Group as Monoid>::SYMBOL, apply = Modulo::<N>::applied, identity = Modulo::<N>::identity(), inverse = Modulo::<N>::inversed, inverse_symbol = <N::Group as Group>::INVERSE_SYMBOL)]
+#[operator(domain = Quotient<Dom<N>, N>, symbol = <N::Group as Monoid>::SYMBOL, apply = Modulo::<N>::applied, identity = Modulo::<N>::identity(), inverse = Modulo::<N>::inverted, inverse_symbol = <N::Group as Group>::INVERSE_SYMBOL)]
 pub struct QuotientOp<N: NormalSubgroup>(PhantomData<N>);
 
 impl<N: NormalSubgroup> Commutative for QuotientOp<N> where N::Group: AbelianGroup {}

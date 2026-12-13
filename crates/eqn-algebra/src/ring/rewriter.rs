@@ -516,15 +516,15 @@ mod tests {
     }
 
     fn semi_ring_rewrite(src: &str) -> Expr {
-        SemiRingRewriter::new().rewrited_expr(expr(src))
+        SemiRingRewriter::new().rewritten_expr(expr(src))
     }
 
     fn ring_rewrite(src: &str) -> RExpr {
-        RingRewriter::new().rewrited_expr(ring(src))
+        RingRewriter::new().rewritten_expr(ring(src))
     }
 
     fn commutative_ring_rewrite(src: &str) -> RExpr {
-        CommutativeRingRewriter::new().rewrited_expr(ring(src))
+        CommutativeRingRewriter::new().rewritten_expr(ring(src))
     }
 
     #[test]
@@ -576,8 +576,8 @@ mod tests {
     where
         R::Expr: PartialEq + std::fmt::Debug + Clone,
     {
-        let once = rewriter.rewrited_expr(expr);
-        assert_eq!(rewriter.rewrited_expr(once.clone()), once);
+        let once = rewriter.rewritten_expr(expr);
+        assert_eq!(rewriter.rewritten_expr(once.clone()), once);
     }
 
     #[test]
