@@ -10,6 +10,7 @@ pub struct ParseError {
 }
 
 impl ParseError {
+    /// A failure with no known position in the source.
     pub fn new(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
@@ -17,6 +18,7 @@ impl ParseError {
         }
     }
 
+    /// A failure at byte `offset` of the source.
     pub fn at(offset: usize, message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
@@ -24,10 +26,12 @@ impl ParseError {
         }
     }
 
+    /// What went wrong, without the position.
     pub fn message(&self) -> &str {
         &self.message
     }
 
+    /// The byte offset into the source, when known.
     pub fn offset(&self) -> Option<usize> {
         self.offset
     }
