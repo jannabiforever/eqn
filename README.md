@@ -36,8 +36,9 @@ declare is a law the rewriter cannot use.
 EQN is pre-1.0 and is not published on crates.io. Any release may change
 the public API.
 
-- `eqn-analysis` and `eqn-diffgeom` are experimental; expect them to change
-  more than the rest.
+- `eqn-analysis` and `eqn-diffgeom` are experimental: they ship so they can
+  be tried, their API may break in 0.2, and they will change more than the
+  rest.
 - The solvers handle one equation in one unknown: equations in a group,
   linear equations over a Euclidean domain, and polynomial equations whose
   roots lie in the coefficient ring. Systems of equations, matrices,
@@ -155,8 +156,8 @@ assert_eq!(
 | `eqn-macros`   | Derives for sets, operators and law markers.                                                                              |
 | `eqn-algebra`  | Monoids through fields, modules and algebras, quotients, integral and Euclidean domains, prime fields; group solvers.     |
 | `eqn-poly`     | Polynomial rings, `R[x]`, finite fields `F_{p^n}`, gcd and factoring, linear and polynomial solvers.                      |
-| `eqn-analysis` | Elementary functions over a field and symbolic differentiation. Experimental.                                             |
-| `eqn-diffgeom` | Manifolds, differential forms, charts and the exterior derivative. Experimental.                                          |
+| `eqn-analysis` | Elementary functions over a field and symbolic differentiation. Experimental: may break in 0.2.                           |
+| `eqn-diffgeom` | Manifolds, differential forms, charts and the exterior derivative. Experimental: may break in 0.2.                        |
 | `eqn`          | All of the above, one module per crate.                                                                                   |
 
 ## Building and contributing
