@@ -36,7 +36,7 @@ commutative: 1-forms anticommute, so `dy \wedge dx = -dx \wedge dy` and
 `dx \wedge dx = 0`.
 
 ```rust
-use eqn_algebra::operator_impl::{QAdd, QMul};
+use eqn_algebra::number::{QAdd, QMul};
 use eqn_analysis::ElementaryFunctionRing;
 use eqn_analysis::rewriter::ElementaryRewriter;
 use eqn_core::rewriter::Expression;
