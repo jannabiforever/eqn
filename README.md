@@ -7,71 +7,173 @@
 
 # EQN
 
-A Rust library that declares algebraic structures as types and rewrites
-expressions using only the laws those types declare. Solvers built on the
-same premises solve equations in a group. The rest of the solver is the
-work ahead.
+[![CI](https://github.com/jannabiforever/eqn/actions/workflows/ci.yml/badge.svg)](https://github.com/jannabiforever/eqn/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-[SymPy](https://www.sympy.org) manipulates expressions and hopes the algebra
-behind them holds. Here the algebra is stated first, the way a textbook
-states it, and the type system holds the author to it. A law the type does
-not declare is a law the rewriter cannot use. EQN is not a proof assistant:
-a declared law is tested on elements, never proven.
+EQN is a Rust computer algebra library in which every algebraic structure
+is a type, and a rewriter or solver may use only the laws its type declares.
 
-## Crates
+## Why
 
-| Crate          | Contents                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `eqn-core`     | `Set`, `BinaryOperator`, the law markers (`Associative`, `Commutative`, `Identity`, `Inverse`), `Map`, `Symbol`, the `Expression` / `Rewriter` traits every tree implements, and `Quotient`, the quotient by a `NormalForm` that is a `Congruence`. `Equation`, the `SolutionSet` of its unknown, and the `Solver` trait that finds it. Concrete sets `N`, `Z` and `Q`, exact at any size, and the inclusions between them. |
-| `eqn-macros`   | Derives for the above: `#[derive(Set)]`, `#[derive(BinaryOperator)]` with `#[operator(domain, apply, identity, inverse)]`, and the marker derives.                                                                                                                                                                                                                                                                          |
-| `eqn-algebra`  | Monoid, group, ring, field, module, algebra, and quotients by normal subgroups and ideals, each a congruence. One rewriter per structure, one more for each law that unlocks a stronger canonical form. `GroupSolver` and `AbelianGroupSolver`, which solve an equation in a group by the laws of the matching rewriter. Prime fields `F_p` and field extensions with a named base field.                                   |
-| `eqn-poly`     | `PolynomialRing<R>`, the free commutative `R`-algebra on its symbols with `\partial / \partial s`. `Univariate<F>`, dense `F[x]` over a field. Finite fields `F_{p^n}` as `F_p[x]/(M)`, with irreducible, primitive, and pseudo-Conway defining polynomials found by search.                                                                                                                                                |
-| `eqn-analysis` | `ElementaryExpr<F>`: exp, log, sin, cos over a field, with symbolic differentiation. Its rewriter eliminates every unevaluated derivative and yields a sorted sum of products.                                                                                                                                                                                                                                              |
-| `eqn-diffgeom` | A `Manifold` is its `DifferentialRing` of functions. `DifferentialForm<M>`, `Chart<M>` with the contract `\partial_i x^j = \delta_{ij}`, and the exterior derivative, where `d^2 = 0` falls out of the coefficient ring's own `derive`.                                                                                                                                                                                     |
+[SymPy](https://www.sympy.org) manipulates expressions and trusts that the
+algebra behind them holds. EQN states the algebra first, the way a textbook
+does, and the type system holds the author to it. A law the type does not
+declare is a law the rewriter cannot use.
 
-## A small example
+- **Structures are types**: a structure is the one below it plus the laws
+  that distinguish it, each law a marker trait.
+- **Only declared laws**: a rewriter or solver uses the laws of its type and
+  no others, so its result is valid in every structure of that type.
+- **Relations are inferred**: when mathematics relates two notions, a trait
+  bound or blanket impl states it, so a field is a Euclidean domain without
+  anyone saying so.
+- **Tested, not proven**: a law the compiler cannot check is exercised on
+  real elements of every instance. EQN is not a proof assistant.
+- **Exact**: integers and rationals have arbitrary size.
+
+## Status
+
+EQN is pre-1.0 and is not published on crates.io. Any release may change
+the public API.
+
+- `eqn-analysis` and `eqn-diffgeom` are experimental; expect them to change
+  more than the rest.
+- The solvers handle one equation in one unknown: equations in a group,
+  linear equations over a Euclidean domain, and polynomial equations whose
+  roots lie in the coefficient ring. Systems of equations, matrices,
+  Groebner bases, algebraic numbers, series and integration are outside the
+  library.
+- Expressions print through `Debug` only.
+
+The library compiles on stable Rust.
+
+## Install
+
+```toml
+[dependencies]
+eqn-core = { git = "https://github.com/jannabiforever/eqn" }
+eqn-algebra = { git = "https://github.com/jannabiforever/eqn" }
+eqn-poly = { git = "https://github.com/jannabiforever/eqn" }
+```
+
+## A quick look
+
+The same expression, rewritten under two structures: the abelian rewriter
+may reorder terms, so `x` cancels `-x`; the group rewriter lacks
+commutativity and leaves the conjugate alone.
 
 ```rust
 use eqn_algebra::group::GroupExpr;
 use eqn_algebra::group::rewriter::{AbelianGroupRewriter, GroupRewriter};
-use eqn_algebra::group::solver::AbelianGroupSolver;
 use eqn_algebra::operator_impl::ZAdd;
 use eqn_core::rewriter::Expression;
-use eqn_core::set::Z;
-use eqn_core::solver::{Equation, SolutionSet};
 use eqn_core::symbol::Symbol;
 
-// x + y - x, written in the group's operation.
 let expr = "x + y - x".parse::<GroupExpr<(ZAdd,)>>().unwrap();
 
-// The abelian rewriter may reorder terms, so x cancels -x.
 assert_eq!(expr.rewritten(&AbelianGroupRewriter::new()), Symbol::new("y").into());
-
-// GroupRewriter, which lacks the commutative law, leaves the conjugate alone.
 assert_ne!(expr.rewritten(&GroupRewriter::new()), Symbol::new("y").into());
+```
 
-// The abelian solver sees the conjugate cancel: x + y - x = 3 holds for y = 3 alone.
-let equation = "x + y - x = 3".parse::<Equation<GroupExpr<(ZAdd,)>>>().unwrap();
+A solver answers in the ring it is given: `4 x^2 = 1` has the two roots
+`1/2` and `-1/2` over the rationals and none over the integers.
+
+```rust
+use eqn_algebra::operator_impl::{QAdd, QMul, ZAdd, ZMul};
+use eqn_algebra::ring::RingExpr;
+use eqn_core::solver::{Equation, SolutionSet};
+use eqn_core::symbol::Symbol;
+use eqn_poly::solver::PolynomialSolver;
+
+let over_q = "4 x^2 = 1".parse::<Equation<RingExpr<(QAdd, QMul)>>>().unwrap();
+let SolutionSet::Finite(roots) = over_q.solve_for(&Symbol::new("x"), &PolynomialSolver::new()) else {
+    unreachable!()
+};
+assert_eq!(roots.len(), 2);
+
+let over_z = "4 x^2 = 1".parse::<Equation<RingExpr<(ZAdd, ZMul)>>>().unwrap();
 assert_eq!(
-    equation.solve_for(&Symbol::new("y"), &AbelianGroupSolver::new()),
-    SolutionSet::Finite(vec![GroupExpr::Const(Z::from(3))])
+    over_z.solve_for(&Symbol::new("x"), &PolynomialSolver::new()),
+    SolutionSet::Finite(vec![])
 );
 ```
 
-## Building
+A polynomial ring over a unique factorization domain is one itself, so
+`factor` exists exactly where unique factorization holds. `x^4 + 1` is
+irreducible over the rationals and splits into two quadratics over `F_3`.
 
-The library compiles on stable Rust. The workspace still tracks a pinned
-nightly (see `rust-toolchain.toml`) because `.rustfmt.toml` uses nightly-only
-formatting options; nothing in the crates themselves needs it. A `flake.nix`
-and `.devcontainer` provide the same toolchain.
+```rust
+use eqn_algebra::field::PrimeField;
+use eqn_algebra::operator_impl::{QAdd, QMul};
+use eqn_algebra::ring::domain::UniqueFactorizationDomain;
+use eqn_poly::Polynomial;
+use eqn_poly::univariate::{Univariate, UnivariateRing};
+
+let over_q = Univariate::try_from("x^4 + 1".parse::<Polynomial<(QAdd, QMul)>>().unwrap()).unwrap();
+assert_eq!(UnivariateRing::factor(over_q).factors.len(), 1);
+
+let over_f3 = Univariate::try_from("x^4 + 1".parse::<Polynomial<PrimeField<3>>>().unwrap()).unwrap();
+assert_eq!(UnivariateRing::factor(over_f3).factors.len(), 2);
+```
+
+Differentiation is a rewrite: the rewriter of elementary functions over a
+field eliminates every unevaluated derivative `D(f, x)`.
+
+```rust
+use eqn_algebra::operator_impl::{QAdd, QMul};
+use eqn_analysis::ElementaryExpr;
+use eqn_analysis::rewriter::ElementaryRewriter;
+use eqn_core::rewriter::Expression;
+
+type Expr = ElementaryExpr<(QAdd, QMul)>;
+
+let derivative = "D(sin(x)^2, x)".parse::<Expr>().unwrap();
+assert_eq!(
+    derivative.rewritten(&ElementaryRewriter::new()),
+    "2 cos(x) sin(x)".parse::<Expr>().unwrap().rewritten(&ElementaryRewriter::new())
+);
+```
+
+## Where to go next
+
+- **API docs**: `cargo doc --workspace --no-deps --open` builds the crate
+  docs, which state each structure's hypotheses and laws.
+- **[AGENT.md](AGENT.md)**: the design rules every contribution follows.
+- **[.pattern/](.pattern)**: the binding code patterns, one file each.
+- **[Discussions](https://github.com/jannabiforever/eqn/discussions)**:
+  questions, ideas and design proposals.
+
+## Crates
+
+| Crate          | Contents                                                                                                                  |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `eqn-parser`   | The lexer and grammar shared by every expression type.                                                                    |
+| `eqn-core`     | `Set`, `BinaryOperator`, the law markers, `Expression` and `Rewriter`, quotients, `Equation` and `Solver`; `N`, `Z`, `Q`. |
+| `eqn-macros`   | Derives for sets, operators and law markers.                                                                              |
+| `eqn-algebra`  | Monoids through fields, modules and algebras, quotients, integral and Euclidean domains, prime fields; group solvers.     |
+| `eqn-poly`     | Polynomial rings, `R[x]`, finite fields `F_{p^n}`, gcd and factoring, linear and polynomial solvers.                      |
+| `eqn-analysis` | Elementary functions over a field and symbolic differentiation. Experimental.                                             |
+| `eqn-diffgeom` | Manifolds, differential forms, charts and the exterior derivative. Experimental.                                          |
+
+## Building and contributing
 
 ```bash
 cargo test --workspace
 ```
 
-CI runs `cargo fmt --check`, `cargo clippy --workspace --all-targets -D
-warnings`, and the tests on both the pinned nightly and stable. All four must
-pass. There are no warnings in this repository, allowed or otherwise.
+CI runs `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D
+warnings`, and the tests on both the pinned nightly and stable; all must
+pass, with no warnings allowed. The nightly in `rust-toolchain.toml` is
+there only for the formatting options in `.rustfmt.toml`: if the `fmt` job
+fails, run `cargo fmt` with that toolchain. The examples in this README run
+as doctests, so an API change that breaks one fails `cargo test`. A
+`flake.nix` and `.devcontainer` provide the toolchain.
 
-Contributions: see `CONTRIBUTING.md`. A PR that changes a crate adds a change
-file (`knope document-change`) that becomes its `CHANGELOG.md` entry.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR: it points to
+the binding rules in [AGENT.md](AGENT.md) and [.pattern/](.pattern), and a
+PR that changes a crate adds a change file (`knope document-change`) that
+becomes its `CHANGELOG.md` entry.
+
+## License
+
+[MIT](LICENSE). A contribution is licensed under the same terms.
