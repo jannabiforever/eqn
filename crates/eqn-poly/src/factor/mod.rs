@@ -12,6 +12,7 @@ use eqn_algebra::ring::{RingElem, SemiRing};
 use crate::univariate::{Univariate, UnivariateRing};
 
 pub mod finite;
+pub mod multivariate;
 pub mod rational;
 
 /// A perfect field: of characteristic zero, or of prime characteristic `p`

@@ -167,21 +167,6 @@ impl Univariate<Integers> {
         .primitive_part()
     }
 
-    /// The polynomial divided by the gcd of its coefficients, with positive
-    /// leading coefficient.
-    fn primitive_part(self) -> Self {
-        let content = self
-            .coefficients()
-            .iter()
-            .fold(Z::ZERO, |gcd, c| Integers::gcd(gcd, c.clone()));
-        let content = if self.leading().is_some_and(|c| *c < Z::ZERO) {
-            -content
-        } else {
-            content
-        };
-        self.map_coefficients(|c| c / &content)
-    }
-
     /// The coefficients reduced into `[0, m)`.
     fn reduced(self, m: &Z) -> Self {
         self.map_coefficients(|c| c.mod_floor(m))
@@ -402,13 +387,13 @@ impl Univariate<Integers> {
 
 /// The `k`-element subsets of `{0, ..., n - 1}`, as ascending index lists in
 /// lexicographic order.
-struct Combinations {
+pub(super) struct Combinations {
     n: usize,
     next: Option<Vec<usize>>,
 }
 
 impl Combinations {
-    fn new(n: usize, k: usize) -> Self {
+    pub(super) fn new(n: usize, k: usize) -> Self {
         Self {
             n,
             next: (k <= n).then(|| (0..k).collect()),
