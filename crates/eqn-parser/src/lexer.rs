@@ -63,7 +63,7 @@ impl Grammar {
     /// identifier is a letter or `_` followed by letters, digits or `_`; and
     /// anything else must be one of the grammar's operator symbols, matched
     /// longest first.
-    pub fn tokenize(&self, src: &str) -> Result<Vec<(Token, usize)>, ParseError> {
+    pub(crate) fn tokenize(&self, src: &str) -> Result<Vec<(Token, usize)>, ParseError> {
         let symbols = self.symbols();
         let mut tokens = Vec::new();
         let mut at = 0;
