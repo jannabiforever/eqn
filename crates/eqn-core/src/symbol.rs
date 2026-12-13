@@ -12,6 +12,7 @@ pub struct Symbol<D: Set> {
 }
 
 impl<D: Set> Symbol<D> {
+    /// The symbol written `name`.
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             _domain_marker: std::marker::PhantomData,

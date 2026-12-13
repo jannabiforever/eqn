@@ -8,6 +8,7 @@ pub enum Ast {
     /// A numeric literal, kept as written so the lowering decides how to
     /// read it.
     Number(String),
+    /// An identifier, such as `x` or `\theta`.
     Ident(String),
     /// `f(a, b, ...)`
     Call(String, Vec<Ast>),

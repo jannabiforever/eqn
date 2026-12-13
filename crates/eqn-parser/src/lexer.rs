@@ -2,14 +2,20 @@ use std::fmt;
 
 use crate::{Grammar, ParseError};
 
+/// A lexical unit of source text.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Token {
+    /// A numeric literal, as written.
     Number(String),
+    /// An identifier, as written.
     Ident(String),
     /// An operator symbol declared by the grammar.
     Op(String),
+    /// `(`
     LParen,
+    /// `)`
     RParen,
+    /// `,`
     Comma,
 }
 

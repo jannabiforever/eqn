@@ -8,11 +8,13 @@ use crate::set::Set;
 
 /// Represents a binary operation over a given domain.
 pub trait BinaryOperator {
+    /// The set the operation acts on.
     type Domain: Set;
 
     /// How the operator is spelled in source text: `a SYMBOL b`.
     const SYMBOL: &'static str;
 
+    /// `Op(a, b)`.
     fn apply(a: Self::Domain, b: Self::Domain) -> Self::Domain;
 }
 
@@ -37,6 +39,7 @@ pub trait Commutative: BinaryOperator {}
 /// NOTE: a function rather than a constant, because the identity of a
 /// quotient is the reduced form of the parent's and reduction is not `const`.
 pub trait Identity: BinaryOperator {
+    /// The identity element.
     fn identity() -> BinaryOperatorDomain<Self>;
 }
 
@@ -50,5 +53,6 @@ pub trait Inverse: Identity {
     /// `Op(a, inverse(b))`, and `INVERSE_SYMBOL a` is `inverse(a)`.
     const INVERSE_SYMBOL: &'static str;
 
+    /// The inverse of `a`.
     fn inverse(a: BinaryOperatorDomain<Self>) -> BinaryOperatorDomain<Self>;
 }

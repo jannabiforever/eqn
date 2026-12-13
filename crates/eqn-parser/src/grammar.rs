@@ -2,9 +2,12 @@ use std::collections::HashMap;
 
 use crate::Token;
 
+/// The side a chain of one infix operator groups toward.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Assoc {
+    /// `a op b op c` reads as `(a op b) op c`.
     Left,
+    /// `a op b op c` reads as `a op (b op c)`.
     Right,
 }
 
@@ -66,6 +69,7 @@ pub struct Grammar {
 }
 
 impl Grammar {
+    /// A grammar with no operators.
     pub fn new() -> Self {
         Self::default()
     }

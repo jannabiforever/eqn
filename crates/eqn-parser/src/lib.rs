@@ -35,6 +35,8 @@
 //! one n-ary sum but never looks through parentheses. The text form is thus
 //! a faithful notation for one specific tree, which is what tests need.
 
+#![warn(missing_docs)]
+
 use std::fmt::Display;
 use std::str::FromStr;
 
@@ -58,6 +60,8 @@ pub trait FromAst: Sized {
     /// The operators this type's syntax has.
     fn grammar() -> anyhow::Result<Grammar>;
 
+    /// Lowers a syntax tree into this type, rejecting syntax it has no node
+    /// for.
     fn from_ast(ast: Ast) -> Result<Self, ParseError>;
 
     /// Reads `src` with [`grammar`](Self::grammar) and lowers the result.
@@ -72,6 +76,7 @@ pub trait FromAst: Sized {
 /// Every [`FromStr`] type whose error can be displayed is a literal for
 /// free; anything else may implement this directly.
 pub trait FromLiteral: Sized {
+    /// Reads the element written as `text`.
     fn from_literal(text: &str) -> Result<Self, ParseError>;
 }
 
@@ -85,3 +90,8 @@ where
             .map_err(|e| ParseError::new(format!("invalid constant `{text}`: {e}")))
     }
 }
+
+// NOTE: the crate README's examples compile as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;
