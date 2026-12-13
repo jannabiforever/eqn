@@ -11,7 +11,7 @@ use std::num::NonZeroUsize;
 
 use eqn_algebra::field::Field;
 use eqn_algebra::field::fraction::{Fraction, FractionField};
-use eqn_algebra::operator_impl::{ZAdd, ZMul};
+use eqn_algebra::number::{ZAdd, ZMul};
 use eqn_algebra::ring::differential::DifferentialRing;
 use eqn_algebra::ring::domain::{
     Factorization, GcdDomain, IntegralDomain, UniqueFactorizationDomain,
@@ -75,7 +75,7 @@ impl<D: Set> Monomial<D> {
         Monomial(
             self.0
                 .into_iter()
-                .map(|(s, e)| (Symbol::new(s.name), e))
+                .map(|(s, e)| (Symbol::new(s.name()), e))
                 .collect(),
         )
     }

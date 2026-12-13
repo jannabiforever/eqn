@@ -33,7 +33,7 @@ Polynomials over the integers form a GCD domain in any number of
 variables.
 
 ```rust
-use eqn_algebra::operator_impl::{ZAdd, ZMul};
+use eqn_algebra::number::{ZAdd, ZMul};
 use eqn_algebra::ring::domain::GcdDomain;
 use eqn_poly::{Polynomial, PolynomialRing};
 
@@ -51,7 +51,7 @@ irreducible over the rationals and is `(x - 3)(x + 3)` over `F_7`, where
 
 ```rust
 use eqn_algebra::field::PrimeField;
-use eqn_algebra::operator_impl::{QAdd, QMul};
+use eqn_algebra::number::{QAdd, QMul};
 use eqn_algebra::ring::domain::UniqueFactorizationDomain;
 use eqn_poly::Polynomial;
 use eqn_poly::univariate::{Univariate, UnivariateRing};
@@ -68,7 +68,7 @@ coefficient of the unknown divides the constant: `2 x + 1 = 7` has the
 integer root `3`, and `2 x = 1` has none.
 
 ```rust
-use eqn_algebra::operator_impl::{ZAdd, ZMul};
+use eqn_algebra::number::{ZAdd, ZMul};
 use eqn_algebra::ring::RingExpr;
 use eqn_core::solver::{Equation, SolutionSet};
 use eqn_core::symbol::Symbol;

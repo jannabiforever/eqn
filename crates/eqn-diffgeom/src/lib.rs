@@ -180,8 +180,8 @@ impl<M: Manifold> Chart<M> {
 
 #[cfg(test)]
 mod tests {
-    use eqn_algebra::field::fraction::{Fraction, Q};
-    use eqn_algebra::operator_impl::{QAdd, QMul, ZAdd, ZMul};
+    use eqn_algebra::field::fraction::Fraction;
+    use eqn_algebra::number::{Q, QAdd, QMul, ZAdd, ZMul};
     use eqn_analysis::rewriter::ElementaryRewriter;
     use eqn_analysis::{ElementaryExpr, ElementaryFunctionRing};
     use eqn_core::rewriter::Rewriter;

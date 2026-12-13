@@ -55,7 +55,7 @@ mod tests {
 
     use super::*;
     use crate::group::tests::{Compose, D3, Symmetry, symmetries};
-    use crate::operator_impl::ZAdd;
+    use crate::number::ZAdd;
 
     type Integers = (ZAdd,);
 

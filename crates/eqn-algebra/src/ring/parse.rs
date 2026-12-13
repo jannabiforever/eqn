@@ -169,7 +169,7 @@ mod tests {
     use eqn_core::set::Z;
 
     use super::*;
-    use crate::operator_impl::{ZAdd, ZMul};
+    use crate::number::{ZAdd, ZMul};
 
     type Integers = (ZAdd, ZMul);
     type Expr = SemiRingExpr<Integers>;

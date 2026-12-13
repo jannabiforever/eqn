@@ -110,7 +110,7 @@ mod tests {
 
     use super::*;
     use crate::field::fraction::Fraction;
-    use crate::operator_impl::ZAdd;
+    use crate::number::ZAdd;
 
     type Expr = GroupExpr<(ZAdd,)>;
 
@@ -136,7 +136,7 @@ mod tests {
 
     #[test]
     fn spellings_come_from_the_operator() {
-        type Mul = GroupExpr<(crate::operator_impl::QMul,)>;
+        type Mul = GroupExpr<(crate::number::QMul,)>;
         let (x, y) = (Mul::Symbol(Symbol::new("x")), Mul::Symbol(Symbol::new("y")));
         let expected = Mul::Op(vec![x.clone(), Mul::Inv(Box::new(y))]);
         assert_eq!("x / y".parse::<Mul>().unwrap(), expected);

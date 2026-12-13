@@ -32,7 +32,7 @@ Differentiation is a rewrite: the rewriter eliminates `D(f, x)` by the
 chain rule, and treats every symbol other than `x` as a constant.
 
 ```rust
-use eqn_algebra::operator_impl::{QAdd, QMul};
+use eqn_algebra::number::{QAdd, QMul};
 use eqn_analysis::ElementaryExpr;
 use eqn_analysis::rewriter::ElementaryRewriter;
 use eqn_core::rewriter::Expression;
@@ -50,7 +50,7 @@ expressions are equal as functions when it can show it by expansion and
 the identities of the elementary functions.
 
 ```rust
-use eqn_algebra::operator_impl::{QAdd, QMul};
+use eqn_algebra::number::{QAdd, QMul};
 use eqn_analysis::ElementaryExpr;
 use eqn_analysis::rewriter::ElementaryRewriter;
 use eqn_core::rewriter::Expression;
@@ -67,7 +67,7 @@ The derivation of the differential ring is the same differentiation,
 applied at once instead of through a `D` node.
 
 ```rust
-use eqn_algebra::operator_impl::{QAdd, QMul};
+use eqn_algebra::number::{QAdd, QMul};
 use eqn_algebra::ring::differential::DifferentialRing;
 use eqn_analysis::rewriter::ElementaryRewriter;
 use eqn_analysis::{ElementaryExpr, ElementaryFunctionRing};

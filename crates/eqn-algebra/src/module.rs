@@ -31,7 +31,7 @@ mod tests {
     use eqn_core::set::Z;
 
     use super::*;
-    use crate::operator_impl::{ZAdd, ZMul};
+    use crate::number::{ZAdd, ZMul};
     use crate::ring::SemiRing;
 
     type Integers = (ZAdd, ZMul);

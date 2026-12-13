@@ -3,7 +3,7 @@ pub mod field;
 pub mod group;
 pub mod module;
 pub mod monoid;
-pub mod operator_impl;
+pub mod number;
 pub mod ring;
 
 /// Splices one level of nesting: items for which `split` yields `Ok(inner)`

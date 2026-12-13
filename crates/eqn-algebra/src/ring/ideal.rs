@@ -40,7 +40,7 @@ mod tests {
     use num_integer::Integer;
 
     use super::*;
-    use crate::operator_impl::{ZAdd, ZMul};
+    use crate::number::{ZAdd, ZMul};
 
     type Integers = (ZAdd, ZMul);
 
