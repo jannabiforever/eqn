@@ -2,6 +2,8 @@
 //! `::eqn_core::...`, so `eqn_core` re-exports these instead of the other
 //! way around.
 
+#![warn(missing_docs)]
+
 use proc_macro::TokenStream;
 use quote::quote;
 use syn::{DeriveInput, Expr, Path, Type, parse_macro_input, parse_quote};
