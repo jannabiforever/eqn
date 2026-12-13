@@ -9,6 +9,7 @@ derive-where.workspace = true
 eqn-algebra.workspace = true
 eqn-core.workspace = true
 eqn-parser.workspace = true
+num-integer.workspace = true
 
 [dev-dependencies]
 eqn-analysis.workspace = true

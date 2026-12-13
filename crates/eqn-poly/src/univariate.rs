@@ -1,7 +1,8 @@
-//! Polynomials in one indeterminate over a field, `F[x]`.
+//! Polynomials in one indeterminate, `R[x]`.
 //!
 //! Unlike the free algebra [`Polynomial<R>`] on any number of symbols, `F[x]`
-//! is a Euclidean domain: it has division with remainder and a gcd.
+//! over a field is a Euclidean domain: it has division with remainder and a
+//! gcd.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
@@ -10,23 +11,23 @@ use std::ops::{Add, Mul, Neg, Rem, Sub};
 
 use eqn_algebra::field::Field;
 use eqn_algebra::ring::domain::{EuclideanDomain, IntegralDomain};
-use eqn_algebra::ring::{RingElem, SemiRing};
+use eqn_algebra::ring::{CommutativeRing, RingElem, SemiRing};
 use eqn_core::op::{Associative, BinaryOperator, Commutative};
 use eqn_core::set::{N, Set};
 use eqn_core::symbol::Symbol;
 
 use crate::{Monomial, Polynomial};
 
-/// An element of `F[x]` over a field `F`: its coefficients from the constant
-/// term to the leading one, which is never zero, so equality is equality of
-/// polynomials.
-#[derive_where::derive_where(Clone, Debug, Eq, PartialEq; RingElem<F>)]
+/// An element of `R[x]` over a commutative ring `R`: its coefficients from
+/// the constant term to the leading one, which is never zero, so equality is
+/// equality of polynomials.
+#[derive_where::derive_where(Clone, Debug, Eq, PartialEq; RingElem<R>)]
 #[derive_where(Default)]
-pub struct Univariate<F: Field>(Vec<RingElem<F>>);
+pub struct Univariate<R: CommutativeRing>(Vec<RingElem<R>>);
 
-impl<F: Field> Univariate<F> {
+impl<R: CommutativeRing> Univariate<R> {
     /// The polynomial with these coefficients, from the constant term up.
-    pub fn new(coefficients: Vec<RingElem<F>>) -> Self {
+    pub fn new(coefficients: Vec<RingElem<R>>) -> Self {
         let mut polynomial = Self(coefficients);
         polynomial.trim();
         polynomial
@@ -37,19 +38,24 @@ impl<F: Field> Univariate<F> {
     }
 
     pub fn one() -> Self {
-        Self(vec![F::one()])
+        Self(vec![R::one()])
     }
 
     /// The indeterminate `x`.
     pub fn x() -> Self {
-        Self(vec![F::zero(), F::one()])
+        Self(vec![R::zero(), R::one()])
     }
 
-    pub fn coefficients(&self) -> &[RingElem<F>] {
+    /// The constant polynomial `value`.
+    pub fn constant(value: RingElem<R>) -> Self {
+        Self::new(vec![value])
+    }
+
+    pub fn coefficients(&self) -> &[RingElem<R>] {
         &self.0
     }
 
-    pub fn into_coefficients(self) -> Vec<RingElem<F>> {
+    pub fn into_coefficients(self) -> Vec<RingElem<R>> {
         self.0
     }
 
@@ -63,14 +69,14 @@ impl<F: Field> Univariate<F> {
     }
 
     /// The leading coefficient, or `None` for the zero polynomial.
-    pub fn leading(&self) -> Option<&RingElem<F>> {
+    pub fn leading(&self) -> Option<&RingElem<R>> {
         self.0.last()
     }
 
-    /// The image under the ring map `F[x] \to F` that sends `x` to `point`.
-    pub fn eval(&self, point: RingElem<F>) -> RingElem<F> {
-        self.0.iter().rev().fold(F::zero(), |value, coefficient| {
-            F::add(F::multiply(value, point.clone()), coefficient.clone())
+    /// The image under the ring map `R[x] \to R` that sends `x` to `point`.
+    pub fn eval(&self, point: RingElem<R>) -> RingElem<R> {
+        self.0.iter().rev().fold(R::zero(), |value, coefficient| {
+            R::add(R::multiply(value, point.clone()), coefficient.clone())
         })
     }
 
@@ -81,24 +87,53 @@ impl<F: Field> Univariate<F> {
                 .into_iter()
                 .enumerate()
                 .skip(1)
-                .map(|(i, coefficient)| F::multiply(F::from_usize(i), coefficient))
+                .map(|(i, coefficient)| R::multiply(R::from_usize(i), coefficient))
                 .collect(),
         )
     }
 
-    /// `self^exponent` reduced modulo `modulus`.
-    pub fn pow_mod(mut self, mut exponent: u128, modulus: &Self) -> Self {
-        let mut result = Self::one() % modulus;
-        while exponent > 0 {
-            if exponent & 1 == 1 {
-                result = &result * &self % modulus;
-            }
-            exponent >>= 1;
-            if exponent > 0 {
-                self = &self * &self % modulus;
-            }
+    /// The image under the coefficientwise map `f: R \to S`, a ring map
+    /// `R[x] \to S[x]` when `f` is a ring map.
+    pub fn map_coefficients<S: CommutativeRing>(
+        self,
+        f: impl FnMut(RingElem<R>) -> RingElem<S>,
+    ) -> Univariate<S> {
+        Univariate::new(self.0.into_iter().map(f).collect())
+    }
+
+    fn trim(&mut self) {
+        let zero = R::zero();
+        while self.0.last() == Some(&zero) {
+            self.0.pop();
         }
-        result
+    }
+}
+
+impl<F: Field> Univariate<F> {
+    /// The monic associate, or zero for the zero polynomial.
+    pub fn monic(self) -> Self {
+        match self.leading() {
+            Some(leading) => {
+                let inverse = F::invert(leading.clone());
+                self.map_coefficients(|coefficient| F::multiply(inverse.clone(), coefficient))
+            }
+            None => self,
+        }
+    }
+
+    /// `self^exponent` reduced modulo `modulus`.
+    pub fn pow_mod(self, exponent: &N, modulus: &Self) -> Self {
+        let base = self % modulus;
+        (0..exponent.bits())
+            .rev()
+            .fold(Self::one() % modulus, |result, bit| {
+                let squared = &result * &result % modulus;
+                if exponent.bit(bit) {
+                    &squared * &base % modulus
+                } else {
+                    squared
+                }
+            })
     }
 
     /// Division with remainder: `(q, r)` with `self = q * divisor + r` and
@@ -125,27 +160,41 @@ impl<F: Field> Univariate<F> {
         (Self::new(quotient), self)
     }
 
-    fn trim(&mut self) {
-        let zero = F::zero();
-        while self.0.last() == Some(&zero) {
-            self.0.pop();
+    /// The extended Euclidean algorithm: `(g, s, t)` with `g` the monic gcd
+    /// of `self` and `other` (zero when both are) and `s self + t other = g`.
+    pub fn extended_gcd(self, other: Self) -> (Self, Self, Self) {
+        let (mut old_r, mut r) = (self, other);
+        let (mut old_s, mut s) = (Self::one(), Self::zero());
+        let (mut old_t, mut t) = (Self::zero(), Self::one());
+        while !r.is_zero() {
+            let (quotient, remainder) = old_r.div_rem(&r);
+            let next_s = old_s - &quotient * &s;
+            let next_t = old_t - &quotient * &t;
+            (old_r, r) = (r, remainder);
+            (old_s, s) = (s, next_s);
+            (old_t, t) = (t, next_t);
         }
+        let Some(leading) = old_r.leading().cloned() else {
+            return (old_r, old_s, old_t);
+        };
+        let unit = Self::constant(F::invert(leading));
+        (&unit * &old_r, &unit * &old_s, &unit * &old_t)
     }
 }
 
-impl<F: Field> Add for Univariate<F> {
+impl<R: CommutativeRing> Add for Univariate<R> {
     type Output = Self;
 
     fn add(mut self, rhs: Self) -> Self {
-        self.0.resize(self.0.len().max(rhs.0.len()), F::zero());
+        self.0.resize(self.0.len().max(rhs.0.len()), R::zero());
         for (target, coefficient) in self.0.iter_mut().zip(rhs.0) {
-            *target = F::add(target.clone(), coefficient);
+            *target = R::add(target.clone(), coefficient);
         }
         Self::new(self.0)
     }
 }
 
-impl<F: Field> Sub for Univariate<F> {
+impl<R: CommutativeRing> Sub for Univariate<R> {
     type Output = Self;
 
     fn sub(self, rhs: Self) -> Self {
@@ -153,32 +202,32 @@ impl<F: Field> Sub for Univariate<F> {
     }
 }
 
-impl<F: Field> Neg for Univariate<F> {
+impl<R: CommutativeRing> Neg for Univariate<R> {
     type Output = Self;
 
     fn neg(self) -> Self {
-        Self(self.0.into_iter().map(F::negate).collect())
+        Self(self.0.into_iter().map(R::negate).collect())
     }
 }
 
-impl<F: Field> Mul for &Univariate<F> {
-    type Output = Univariate<F>;
+impl<R: CommutativeRing> Mul for &Univariate<R> {
+    type Output = Univariate<R>;
 
-    fn mul(self, rhs: Self) -> Univariate<F> {
+    fn mul(self, rhs: Self) -> Univariate<R> {
         if self.is_zero() || rhs.is_zero() {
             return Univariate::zero();
         }
-        let mut product = vec![F::zero(); self.0.len() + rhs.0.len() - 1];
+        let mut product = vec![R::zero(); self.0.len() + rhs.0.len() - 1];
         for (i, a) in self.0.iter().enumerate() {
             for (j, b) in rhs.0.iter().enumerate() {
-                product[i + j] = F::add(product[i + j].clone(), F::multiply(a.clone(), b.clone()));
+                product[i + j] = R::add(product[i + j].clone(), R::multiply(a.clone(), b.clone()));
             }
         }
         Univariate::new(product)
     }
 }
 
-impl<F: Field> Mul for Univariate<F> {
+impl<R: CommutativeRing> Mul for Univariate<R> {
     type Output = Self;
 
     fn mul(self, rhs: Self) -> Self {
@@ -194,46 +243,48 @@ impl<F: Field> Rem<&Univariate<F>> for Univariate<F> {
     }
 }
 
-impl<F: Field> Set for Univariate<F> {}
+impl<R: CommutativeRing> Set for Univariate<R> {}
 
 #[derive(Associative, BinaryOperator, Commutative)]
 #[operator(
-    domain = Univariate<F>,
-    symbol = F::ADD_SYMBOL,
+    domain = Univariate<R>,
+    symbol = R::ADD_SYMBOL,
     apply = Add::add,
     identity = Univariate::zero(),
     inverse = Neg::neg,
-    inverse_symbol = F::SUB_SYMBOL
+    inverse_symbol = R::SUB_SYMBOL
 )]
-pub struct UnivariateAdd<F: Field>(PhantomData<F>);
+pub struct UnivariateAdd<R: CommutativeRing>(PhantomData<R>);
 
 #[derive(Associative, BinaryOperator, Commutative)]
 #[operator(
-    domain = Univariate<F>,
-    symbol = F::MUL_SYMBOL,
+    domain = Univariate<R>,
+    symbol = R::MUL_SYMBOL,
     apply = Mul::mul,
     identity = Univariate::one()
 )]
-pub struct UnivariateMul<F: Field>(PhantomData<F>);
+pub struct UnivariateMul<R: CommutativeRing>(PhantomData<R>);
 
-/// The commutative ring `F[x]` over a field `F`.
+/// The commutative ring `R[x]` over a commutative ring `R`.
 ///
 /// A newtype rather than the `(UnivariateAdd, UnivariateMul)` tuple so this
 /// crate can implement foreign traits on it.
-pub struct UnivariateRing<F: Field>(PhantomData<F>);
+pub struct UnivariateRing<R: CommutativeRing>(PhantomData<R>);
 
-impl<F: Field> SemiRing for UnivariateRing<F> {
-    type Domain = Univariate<F>;
-    type Addition = UnivariateAdd<F>;
-    type Multiplication = UnivariateMul<F>;
+impl<R: CommutativeRing> SemiRing for UnivariateRing<R> {
+    type Domain = Univariate<R>;
+    type Addition = UnivariateAdd<R>;
+    type Multiplication = UnivariateMul<R>;
 }
 
-/// `F[x]` is normalized to monic polynomials: the normal unit of a nonzero
-/// polynomial is the inverse of its leading coefficient.
-impl<F: Field> IntegralDomain for UnivariateRing<F> {
-    fn normal_unit(a: &Univariate<F>) -> Univariate<F> {
+/// `R[x]` over an integral domain is an integral domain, normalized by the
+/// leading coefficient: the normal unit of a nonzero polynomial is the
+/// normal unit of its leading coefficient. Over a field the chosen
+/// associates are the monic polynomials.
+impl<R: IntegralDomain> IntegralDomain for UnivariateRing<R> {
+    fn normal_unit(a: &Univariate<R>) -> Univariate<R> {
         match a.leading() {
-            Some(leading) => Univariate::new(vec![F::invert(leading.clone())]),
+            Some(leading) => Univariate::constant(R::normal_unit(leading)),
             None => Univariate::one(),
         }
     }
@@ -251,8 +302,8 @@ impl<F: Field> EuclideanDomain for UnivariateRing<F> {
 }
 
 /// The same polynomial, in the symbol `x`.
-impl<F: Field> From<Univariate<F>> for Polynomial<F> {
-    fn from(univariate: Univariate<F>) -> Self {
+impl<R: CommutativeRing> From<Univariate<R>> for Polynomial<R> {
+    fn from(univariate: Univariate<R>) -> Self {
         let x = Symbol::new("x");
         univariate
             .0
@@ -271,10 +322,10 @@ impl<F: Field> From<Univariate<F>> for Polynomial<F> {
 /// A polynomial in at most one symbol, read as a polynomial in that symbol.
 /// One in two or more symbols is refused with the second of them in the order
 /// symbols sort.
-impl<F: Field> TryFrom<Polynomial<F>> for Univariate<F> {
-    type Error = Symbol<F::Domain>;
+impl<R: CommutativeRing> TryFrom<Polynomial<R>> for Univariate<R> {
+    type Error = Symbol<R::Domain>;
 
-    fn try_from(polynomial: Polynomial<F>) -> Result<Self, Self::Error> {
+    fn try_from(polynomial: Polynomial<R>) -> Result<Self, Self::Error> {
         let symbols: BTreeSet<_> = polynomial
             .terms
             .keys()
@@ -288,7 +339,7 @@ impl<F: Field> TryFrom<Polynomial<F>> for Univariate<F> {
         for (monomial, coefficient) in polynomial.into_terms() {
             let exponent = monomial.0.into_values().next().map_or(0, NonZeroUsize::get);
             if coefficients.len() <= exponent {
-                coefficients.resize(exponent + 1, F::zero());
+                coefficients.resize(exponent + 1, R::zero());
             }
             coefficients[exponent] = coefficient;
         }

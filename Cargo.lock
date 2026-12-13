@@ -99,6 +99,7 @@ dependencies = [
  "eqn-analysis",
  "eqn-core",
  "eqn-parser",
+ "num-integer",
 ]
 
 [[package]]
