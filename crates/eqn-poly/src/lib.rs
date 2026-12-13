@@ -18,6 +18,11 @@ mod parse;
 pub mod solver;
 pub mod univariate;
 
+// NOTE: the crate README's examples compile as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;
+
 // ================================================================================
 // Monomial
 // ================================================================================
