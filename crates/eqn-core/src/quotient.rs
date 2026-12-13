@@ -12,6 +12,7 @@ use crate::set::Set;
 /// Implementations must be reflexive, symmetric and transitive. Rust cannot
 /// verify these laws, so implementations should cover them with tests.
 pub trait Equivalence<X: Set> {
+    /// Whether `a` and `b` lie in the same class.
     fn equivalent(a: &X, b: &X) -> bool;
 }
 
@@ -21,6 +22,7 @@ pub trait Equivalence<X: Set> {
 /// `a` and `b` are equivalent. Rust cannot verify this, so a normal form
 /// should be tested against the [`Equivalence`] it represents.
 pub trait NormalForm<X: Set> {
+    /// The representative of the class of `element`.
     fn reduce(element: X) -> X;
 }
 
@@ -50,6 +52,7 @@ pub struct Quotient<X: Set, N: NormalForm<X>> {
 }
 
 impl<X: Set, N: NormalForm<X>> Quotient<X, N> {
+    /// The class of `element`.
     pub fn new(element: X) -> Self {
         Self {
             representative: N::reduce(element),
@@ -57,10 +60,12 @@ impl<X: Set, N: NormalForm<X>> Quotient<X, N> {
         }
     }
 
+    /// The chosen representative of this class.
     pub const fn representative(&self) -> &X {
         &self.representative
     }
 
+    /// The chosen representative of this class, by value.
     pub fn into_representative(self) -> X {
         self.representative
     }

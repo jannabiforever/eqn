@@ -8,10 +8,12 @@ use crate::set::Set;
 #[derive_where::derive_where(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct Symbol<D: Set> {
     _domain_marker: std::marker::PhantomData<D>,
+    /// How the symbol is written.
     pub name: String,
 }
 
 impl<D: Set> Symbol<D> {
+    /// The symbol written `name`.
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             _domain_marker: std::marker::PhantomData,
