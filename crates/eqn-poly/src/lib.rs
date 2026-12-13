@@ -15,6 +15,7 @@ pub mod domain;
 pub mod factor;
 pub mod finite_field;
 mod parse;
+pub mod solver;
 pub mod univariate;
 
 // ================================================================================
@@ -152,6 +153,29 @@ impl<R: CommutativeRing> From<RingExpr<R>> for Polynomial<R> {
             RingExpr::Mul(v) => v.into_iter().map(Self::from).fold(Self::one(), Mul::mul),
             RingExpr::Pow { base, exponent } => Self::from(*base).pow(exponent),
         }
+    }
+}
+
+/// The polynomial as a ring expression: the sum of its terms, each a
+/// coefficient times a product of powers of symbols.
+impl<R: CommutativeRing> From<Polynomial<R>> for RingExpr<R> {
+    fn from(polynomial: Polynomial<R>) -> Self {
+        Self::Add(
+            polynomial
+                .into_terms()
+                .map(|(monomial, coefficient)| {
+                    let powers = monomial.0.into_iter().map(|(s, exponent)| Self::Pow {
+                        base: Box::new(Self::Symbol(s)),
+                        exponent,
+                    });
+                    Self::Mul(
+                        std::iter::once(Self::Const(coefficient))
+                            .chain(powers)
+                            .collect(),
+                    )
+                })
+                .collect(),
+        )
     }
 }
 
@@ -341,6 +365,13 @@ mod tests {
     #[test]
     fn ring_expressions_evaluate_to_polynomials() {
         assert_eq!(poly("(x + 1)^2"), poly("x^2 + 2 x + 1"));
+    }
+
+    #[test]
+    fn a_polynomial_read_as_an_expression_evaluates_back_to_itself() {
+        for src in ["0", "-3", "x", "2 x^2 y - y + 7", "(x - y)^3"] {
+            assert_eq!(P::from(RingExpr::from(poly(src))), poly(src), "{src}");
+        }
     }
 
     #[test]
