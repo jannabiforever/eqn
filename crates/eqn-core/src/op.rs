@@ -1,4 +1,4 @@
-pub use eqn_macros::{Associative, BinaryOperator, Commutative};
+pub use eqn_macros::BinaryOperator;
 
 use crate::set::Set;
 

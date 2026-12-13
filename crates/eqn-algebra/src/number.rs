@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 use std::ops::{Add, Mul, Neg};
 
-use eqn_core::op::{Associative, BinaryOperator, Commutative};
+use eqn_core::op::BinaryOperator;
 use eqn_core::set::{N, Z};
 use num_integer::Integer;
 
@@ -11,12 +11,12 @@ use crate::ring::domain::{
     EuclideanDomain, Factorization, IntegralDomain, UniqueFactorizationDomain,
 };
 
-#[derive(Associative, BinaryOperator, Commutative)]
-#[operator(domain = N, symbol = "+", apply = Add::add, identity = N::ZERO)]
+#[derive(BinaryOperator)]
+#[operator(domain = N, symbol = "+", apply = Add::add, identity = N::ZERO, associative, commutative)]
 pub struct NAdd;
 
-#[derive(Associative, BinaryOperator, Commutative)]
-#[operator(domain = N, symbol = "*", apply = Mul::mul, identity = N::from(1u8))]
+#[derive(BinaryOperator)]
+#[operator(domain = N, symbol = "*", apply = Mul::mul, identity = N::from(1u8), associative, commutative)]
 pub struct NMul;
 
 /// The rational numbers, the field of fractions of the integers.
@@ -26,12 +26,12 @@ pub type QAdd = FracAdd<(ZAdd, ZMul)>;
 
 pub type QMul = FracMul<(ZAdd, ZMul)>;
 
-#[derive(Associative, BinaryOperator, Commutative)]
-#[operator(domain = Z, symbol = "+", apply = Add::add, identity = Z::ZERO, inverse = Neg::neg, inverse_symbol = "-")]
+#[derive(BinaryOperator)]
+#[operator(domain = Z, symbol = "+", apply = Add::add, identity = Z::ZERO, inverse = Neg::neg, inverse_symbol = "-", associative, commutative)]
 pub struct ZAdd;
 
-#[derive(Associative, BinaryOperator, Commutative)]
-#[operator(domain = Z, symbol = "*", apply = Mul::mul, identity = Z::from(1))]
+#[derive(BinaryOperator)]
+#[operator(domain = Z, symbol = "*", apply = Mul::mul, identity = Z::from(1), associative, commutative)]
 pub struct ZMul;
 
 /// The integers are normalized to be nonnegative.
@@ -183,7 +183,7 @@ impl PrimeSplitting {
 
 #[cfg(test)]
 mod tests {
-    use eqn_core::op::{Identity, Inverse};
+    use eqn_core::op::{Associative, Commutative, Identity, Inverse};
 
     use super::*;
     use crate::field::fraction::Fraction;
