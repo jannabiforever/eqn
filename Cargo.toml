@@ -16,6 +16,7 @@ thiserror = "2.0.20"
 eqn-algebra = { path = "crates/eqn-algebra", version = "0.1.0" }
 eqn-analysis = { path = "crates/eqn-analysis", version = "0.1.0" }
 eqn-core = { path = "crates/eqn-core", version = "0.1.0" }
+eqn-diffgeom = { path = "crates/eqn-diffgeom", version = "0.1.0" }
 eqn-macros = { path = "crates/eqn-macros", version = "0.1.0" }
 eqn-parser = { path = "crates/eqn-parser", version = "0.1.0" }
 eqn-poly = { path = "crates/eqn-poly", version = "0.1.0" }

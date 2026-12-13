@@ -1,0 +1,13 @@
+[package]
+name = "eqn"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+eqn-algebra.workspace = true
+eqn-analysis.workspace = true
+eqn-core.workspace = true
+eqn-diffgeom.workspace = true
+eqn-macros.workspace = true
+eqn-parser.workspace = true
+eqn-poly.workspace = true
