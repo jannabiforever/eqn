@@ -1,12 +1,11 @@
 //! Factorization in `F[x_1, ..., x_n]`. Repeated factors are separated by
 //! gcds with partial derivatives. A square-free polynomial in two symbols is
 //! factored at a point `y = a`, the factors are Hensel lifted in powers of
-//! `y - a`, and the lifted factors are recombined by trial division. More
-//! symbols are first compressed into one by a Kronecker substitution, and
-//! so are two when no point of `F` is good.
-//!
-//! TODO: multivariate Hensel lifting (Wang's EEZ), which avoids the
-//! Kronecker substitution and its exponential recombination.
+//! `y - a`, and the lifted factors are recombined by trial division. One in
+//! more symbols is factored by Wang's EEZ algorithm. Where neither applies,
+//! because no point of `F` is good or the factorization at the point splits
+//! further than the polynomial, the other symbols are compressed into one by
+//! a Kronecker substitution and the factors of the image are recombined.
 
 use std::num::NonZeroUsize;
 
@@ -27,6 +26,8 @@ use super::FactorableField;
 use super::rational::Combinations;
 use crate::univariate::{Univariate, UnivariateRing};
 use crate::{Monomial, Polynomial, PolynomialRing};
+
+mod eez;
 
 type Integers = (ZAdd, ZMul);
 type Rationals = FractionField<Integers>;
@@ -363,7 +364,9 @@ impl<F: FactorableField> Polynomial<F> {
                 .clone()
                 .hensel_split(s, y)
                 .unwrap_or_else(|| self.compressed_split(&[s.clone(), y.clone()])),
-            _ => self.compressed_split(&others),
+            _ => self
+                .eez_split(s, &others)
+                .unwrap_or_else(|| self.compressed_split(&others)),
         }
     }
 
