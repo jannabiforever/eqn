@@ -411,6 +411,7 @@ pub struct ElementaryRewriter<F: Field> {
 }
 
 impl<F: Field> ElementaryRewriter<F> {
+    /// The rewriter for expressions over `F`.
     pub fn new() -> Self {
         Self::default()
     }

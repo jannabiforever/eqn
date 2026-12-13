@@ -1,3 +1,13 @@
+//! Elementary functions over a field and their symbolic derivatives.
+//!
+//! An [`ElementaryExpr`] is built from constants of a field and symbols by
+//! sums, products, integer powers, the [`Elementary`] functions and
+//! differentiation. [`ElementaryFunctionRing`] is the differential ring
+//! they form, with one derivation per symbol, and
+//! [`rewriter::ElementaryRewriter`] brings them to a canonical form.
+
+#![warn(missing_docs)]
+
 // NOTE: `eqn_core::rewriter` is not re-exported here (unlike `set`/`symbol`)
 // because it would collide with this crate's own private `rewriter` module
 // below.
@@ -11,6 +21,7 @@ use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
 mod parse;
+/// The rewriter that canonicalizes elementary expressions.
 pub mod rewriter;
 
 // NOTE: the crate README's examples compile as doctests.
@@ -21,9 +32,13 @@ pub struct ReadmeDoctests;
 /// Elementary transcendental functions.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Elementary {
+    /// The exponential, `e^x`.
     Exp,
+    /// The natural logarithm.
     Log,
+    /// The sine.
     Sin,
+    /// The cosine.
     Cos,
 }
 
@@ -33,27 +48,41 @@ pub enum Elementary {
 /// rewriter eliminates it.
 #[derive_where::derive_where(Clone, Debug, Eq, PartialEq)]
 pub enum ElementaryExpr<F: Field> {
+    /// An element of the field.
     Const(F::Domain),
+    /// A variable.
     Symbol(Symbol<F::Domain>),
+    /// `-a`
     Neg(Box<Self>),
+    /// `a_1 + ... + a_n`
     Add(Vec<Self>),
+    /// `a_1 \cdot ... \cdot a_n`
     Mul(Vec<Self>),
+    /// `base^{exponent}`
     Pow {
+        /// The base.
         base: Box<Self>,
+        /// The integer exponent, possibly negative.
         exponent: isize,
     },
+    /// An elementary function applied to an argument.
     Fn(Elementary, Box<Self>),
+    /// The derivative `d(inner)/d(wrt)`, not yet evaluated.
     D {
+        /// The variable of differentiation.
         wrt: Symbol<F::Domain>,
+        /// The expression being differentiated.
         inner: Box<Self>,
     },
 }
 
 impl<F: Field> ElementaryExpr<F> {
+    /// `kind(arg)`
     pub fn elementary(kind: Elementary, arg: Self) -> Self {
         Self::Fn(kind, Box::new(arg))
     }
 
+    /// The unevaluated derivative `d(inner)/d(wrt)`.
     pub fn d(wrt: Symbol<F::Domain>, inner: Self) -> Self {
         Self::D {
             wrt,
@@ -157,9 +186,8 @@ impl<F: Field> Module for ElementaryFunctionRing<F> {
 impl<F: Field> DifferentialRing for ElementaryFunctionRing<F> {
     type Index = Symbol<F::Domain>;
 
-    /// The eager form of [`ElementaryExpr::D`]: both funnel through
-    /// [`ElementaryExpr::derivative`], the same symbolic differentiation the
-    /// rewriter uses to eliminate `D` nodes.
+    /// The eager form of [`ElementaryExpr::D`]: the same symbolic
+    /// differentiation the rewriter uses to eliminate `D` nodes.
     fn derive(a: RingElem<Self>, i: &Self::Index) -> RingElem<Self> {
         a.derivative(i)
     }
