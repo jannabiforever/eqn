@@ -73,7 +73,11 @@ impl<const P: u64, const N: usize> IrreduciblePolynomial<P, N> for FirstCompatib
 pub struct Modulus<const P: u64, const N: usize, M = FirstIrreducible>(PhantomData<M>);
 
 impl<const P: u64, const N: usize, M: DefiningPolynomial<P, N>> Modulus<P, N, M> {
-    /// The defining polynomial `M`. Panics unless it is monic of degree `N`.
+    /// The defining polynomial `M`.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `M` is monic of degree `N`.
     pub fn polynomial() -> Univariate<PrimeField<P>> {
         const { Fp::<P>::assert_valid() };
         let coefficients = M::coefficients();
@@ -118,6 +122,10 @@ impl<const P: u64, const N: usize, M: DefiningPolynomial<P, N>> Ideal for Modulu
 }
 
 /// `(M)` is maximal because `M` is irreducible.
+///
+/// # Panics
+///
+/// `inverse` panics if `element` lies in `(M)`.
 impl<const P: u64, const N: usize, M: IrreduciblePolynomial<P, N>> MaximalIdeal
     for Modulus<P, N, M>
 {
@@ -292,6 +300,10 @@ impl<const P: u64, const SOURCE_DEGREE: usize, const TARGET_DEGREE: usize>
 {
     /// The embedding. Fails to compile unless the source degree divides the
     /// target degree.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `P^{TARGET_DEGREE}` overflows `u128`.
     pub fn new() -> Self {
         const {
             Fp::<P>::assert_valid();

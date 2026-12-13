@@ -127,6 +127,10 @@ impl<F: Field> Univariate<F> {
     }
 
     /// `self^exponent` reduced modulo `modulus`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `modulus` is zero.
     pub fn pow_mod(self, exponent: &N, modulus: &Self) -> Self {
         let base = self % modulus;
         (0..exponent.bits())
@@ -142,7 +146,11 @@ impl<F: Field> Univariate<F> {
     }
 
     /// Division with remainder: `(q, r)` with `self = q * divisor + r` and
-    /// `deg r < deg divisor`. Panics when `divisor` is zero.
+    /// `deg r < deg divisor`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `divisor` is zero.
     pub fn div_rem(mut self, divisor: &Self) -> (Self, Self) {
         let leading = divisor.leading().expect("division by the zero polynomial");
         if self.0.len() < divisor.0.len() {
@@ -240,6 +248,11 @@ impl<R: CommutativeRing> Mul for Univariate<R> {
     }
 }
 
+/// The remainder of division with remainder.
+///
+/// # Panics
+///
+/// Panics if `modulus` is zero.
 impl<F: Field> Rem<&Univariate<F>> for Univariate<F> {
     type Output = Self;
 

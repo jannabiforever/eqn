@@ -67,6 +67,9 @@ impl<D: Set> From<Symbol<D>> for Monomial<D> {
     }
 }
 
+/// # Panics
+///
+/// Panics if an exponent of the product overflows `usize`.
 impl<D: Set> Mul for Monomial<D> {
     type Output = Self;
 
@@ -120,6 +123,10 @@ impl<R: CommutativeRing> Polynomial<R> {
     }
 
     /// `self^{exponent}`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if an exponent of the result overflows `usize`.
     // ponytail: repeated multiplication, square-and-multiply if exponents grow
     pub fn pow(self, exponent: NonZeroUsize) -> Self {
         (1..exponent.get()).fold(self.clone(), |acc, _| acc * self.clone())
