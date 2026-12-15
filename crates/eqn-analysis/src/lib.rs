@@ -24,6 +24,7 @@ use eqn_core::rewriter::Expression;
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
+mod ops;
 mod parse;
 /// The rewriter that canonicalizes elementary expressions.
 pub mod rewriter;

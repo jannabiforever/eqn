@@ -12,6 +12,7 @@ pub mod differential;
 pub mod domain;
 /// Ideals and maximal ideals of a ring.
 pub mod ideal;
+mod ops;
 mod parse;
 /// Quotient rings by an ideal.
 pub mod quotient;
