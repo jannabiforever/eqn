@@ -105,6 +105,21 @@ where
     }
 }
 
+/// Renders the chosen representative.
+impl<X, N> crate::print::Latex for Quotient<X, N>
+where
+    X: Set + crate::print::Latex,
+    N: NormalForm<X>,
+{
+    fn fmt_latex(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.representative.fmt_latex(f)
+    }
+
+    fn latex_precedence(&self) -> crate::print::Precedence {
+        self.representative.latex_precedence()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::hash::{DefaultHasher, Hash, Hasher};

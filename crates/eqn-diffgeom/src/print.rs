@@ -1,7 +1,7 @@
 use std::fmt;
 
 use eqn_algebra::ring::{Ring, SemiRing};
-use eqn_core::print::{Infix, Precedence};
+use eqn_core::print::{Infix, Latex, Operand, Precedence, Terms};
 
 use crate::{DifferentialForm, Manifold, WEDGE_SYMBOLS, ZeroForm};
 
@@ -78,8 +78,56 @@ where
     }
 }
 
+/// The 0-forms as their ring renders them, sums with `+` and `-`,
+/// `\wedge` between the factors of a wedge product, and `d` before the
+/// form it differentiates.
+impl<M: Manifold> Latex for DifferentialForm<M>
+where
+    ZeroForm<M>: Latex,
+{
+    fn fmt_latex(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Scalar(function) => function.fmt_latex(f),
+            Self::Neg(inner) => write!(f, "-{}", Operand(inner.as_ref(), Precedence::Product)),
+            Self::Add(terms) => write!(
+                f,
+                "{}",
+                Terms(
+                    terms
+                        .iter()
+                        .map(|term| Operand(term, Precedence::Product).to_string())
+                        .collect()
+                )
+            ),
+            Self::Wedged(factors) => {
+                let factors: Vec<String> = factors
+                    .iter()
+                    .map(|factor| Operand(factor, Precedence::Product).to_string())
+                    .collect();
+                f.write_str(&factors.join(" \\wedge "))
+            }
+            Self::Differential(inner) => {
+                write!(f, "d{}", Operand(inner.as_ref(), Precedence::Atom))
+            }
+        }
+    }
+
+    fn latex_precedence(&self) -> Precedence {
+        match self {
+            Self::Scalar(function) => function.latex_precedence(),
+            Self::Neg(_) => Precedence::Prefix,
+            Self::Add(v) | Self::Wedged(v) if v.len() == 1 => v[0].latex_precedence(),
+            Self::Add(_) => Precedence::Sum,
+            Self::Wedged(_) => Precedence::Product,
+            Self::Differential(_) => Precedence::Atom,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use eqn_core::print::Latex;
+
     use super::*;
     use crate::tests::Plane;
 
@@ -100,5 +148,20 @@ mod tests {
             assert_eq!(form.to_string(), text);
             assert_eq!(form.to_string().parse::<Form>().unwrap(), form);
         }
+    }
+
+    #[test]
+    fn forms_render_with_wedges_and_differentials() {
+        let latex = |text: &str| text.parse::<Form>().unwrap().latex().to_string();
+        assert_eq!(latex("x*y \u{2227} dx"), "x y \\wedge dx");
+        assert_eq!(
+            latex("dx \u{2227} dy - dy \u{2227} dx"),
+            "dx \\wedge dy - dy \\wedge dx"
+        );
+        assert_eq!(latex("d(x^2 + y)"), "d\\left(x^{2} + y\\right)");
+        assert_eq!(
+            latex("(x + 1) \u{2227} d theta"),
+            "\\left(x + 1\\right) \\wedge d\\theta"
+        );
     }
 }

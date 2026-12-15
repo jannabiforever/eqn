@@ -4,6 +4,7 @@ use std::str::FromStr;
 
 use eqn_core::map::Map;
 use eqn_core::op::BinaryOperator;
+use eqn_core::print::{Latex, Precedence};
 use eqn_core::quotient::{Congruence, Equivalence, NormalForm, Quotient};
 use eqn_core::set::Set;
 
@@ -129,6 +130,40 @@ where
             self.numerator.fmt(f)
         } else {
             write!(f, "{}/{}", self.numerator, self.denominator)
+        }
+    }
+}
+
+/// `\frac{n}{d}`, with a sign of the numerator in front of it, or `n` when
+/// the denominator is one.
+impl<R> Latex for Fraction<R>
+where
+    R: IntegralDomain,
+    RingElem<R>: Latex,
+{
+    fn fmt_latex(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.denominator == R::one() {
+            return self.numerator.fmt_latex(f);
+        }
+        let numerator = self.numerator.latex().to_string();
+        let (sign, magnitude) = match numerator.strip_prefix('-') {
+            Some(magnitude) => ("-", magnitude),
+            None => ("", numerator.as_str()),
+        };
+        write!(
+            f,
+            "{sign}\\frac{{{magnitude}}}{{{}}}",
+            self.denominator.latex()
+        )
+    }
+
+    fn latex_precedence(&self) -> Precedence {
+        if self.denominator == R::one() {
+            self.numerator.latex_precedence()
+        } else if self.numerator.latex().to_string().starts_with('-') {
+            Precedence::Prefix
+        } else {
+            Precedence::Product
         }
     }
 }
@@ -314,6 +349,13 @@ mod tests {
         (-4..=4)
             .flat_map(|n| [-6, -2, 1, 3, 4].map(|d| fraction(n, d)))
             .collect()
+    }
+
+    #[test]
+    fn a_rational_renders_as_a_signed_fraction() {
+        assert_eq!(rational(6, -4).latex().to_string(), "-\\frac{3}{2}");
+        assert_eq!(rational(1, 3).latex().to_string(), "\\frac{1}{3}");
+        assert_eq!(rational(-4, 2).latex().to_string(), "-2");
     }
 
     #[test]

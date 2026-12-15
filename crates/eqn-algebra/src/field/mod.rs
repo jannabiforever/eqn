@@ -172,6 +172,13 @@ impl<const P: u64> fmt::Display for Fp<P> {
     }
 }
 
+/// The least nonnegative residue.
+impl<const P: u64> eqn_core::print::Latex for Fp<P> {
+    fn fmt_latex(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.value, f)
+    }
+}
+
 impl<const P: u64> From<u64> for Fp<P> {
     fn from(value: u64) -> Self {
         Self::new(value)

@@ -69,6 +69,20 @@ where
     }
 }
 
+/// `lhs = rhs`.
+impl<E> crate::print::Latex for Equation<E>
+where
+    E: Expression + crate::print::Latex,
+{
+    fn fmt_latex(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} = {}", self.lhs.latex(), self.rhs.latex())
+    }
+
+    fn latex_precedence(&self) -> crate::print::Precedence {
+        crate::print::Precedence::Sum
+    }
+}
+
 /// A subset of the domain, as a solver describes it. For an equation with
 /// unknown `x`, a solver returns the set `{x : lhs = rhs}` exactly, as a
 /// function of the other symbols. It may describe that set coarsely, never

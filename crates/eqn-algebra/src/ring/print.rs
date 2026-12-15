@@ -1,6 +1,7 @@
 use std::fmt;
 
-use eqn_core::print::{Infix, Precedence};
+use eqn_core::print::{Infix, Juxtaposition, Latex, Operand, Precedence, Terms};
+use eqn_core::symbol::Symbol;
 
 use super::{Ring, RingElem, RingExpr, SemiRing, SemiRingExpr};
 
@@ -198,8 +199,135 @@ where
     }
 }
 
+/// Sums with `+`, products side by side, powers as superscripts.
+impl<SR: SemiRing> Latex for SemiRingExpr<SR>
+where
+    RingElem<SR>: Latex,
+{
+    fn fmt_latex(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        RingLatex::<SR, Self>::of_semiring(self).fmt_latex(f)
+    }
+
+    fn latex_precedence(&self) -> Precedence {
+        RingLatex::<SR, Self>::of_semiring(self).latex_precedence()
+    }
+}
+
+/// Sums with `+` and `-`, products side by side, powers as superscripts.
+impl<R: Ring> Latex for RingExpr<R>
+where
+    RingElem<R>: Latex,
+{
+    fn fmt_latex(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        RingLatex::<R, Self>::of_ring(self).fmt_latex(f)
+    }
+
+    fn latex_precedence(&self) -> Precedence {
+        RingLatex::<R, Self>::of_ring(self).latex_precedence()
+    }
+}
+
+/// One node of a semi-ring or ring expression, as LaTeX sees it.
+enum RingLatex<'a, SR: SemiRing, E> {
+    Const(&'a RingElem<SR>),
+    Symbol(&'a Symbol<SR::Domain>),
+    Neg(&'a E),
+    Add(&'a [E]),
+    Mul(&'a [E]),
+    Pow(&'a E, usize),
+}
+
+impl<'a, SR: SemiRing> RingLatex<'a, SR, SemiRingExpr<SR>> {
+    fn of_semiring(expr: &'a SemiRingExpr<SR>) -> Self {
+        match expr {
+            SemiRingExpr::Const(c) => Self::Const(c),
+            SemiRingExpr::Symbol(s) => Self::Symbol(s),
+            SemiRingExpr::Add(v) => Self::Add(v),
+            SemiRingExpr::Mul(v) => Self::Mul(v),
+            SemiRingExpr::Pow { base, exponent } => Self::Pow(base, exponent.get()),
+        }
+    }
+}
+
+impl<'a, R: Ring> RingLatex<'a, R, RingExpr<R>> {
+    fn of_ring(expr: &'a RingExpr<R>) -> Self {
+        match expr {
+            RingExpr::Const(c) => Self::Const(c),
+            RingExpr::Symbol(s) => Self::Symbol(s),
+            RingExpr::Neg(inner) => Self::Neg(inner),
+            RingExpr::Add(v) => Self::Add(v),
+            RingExpr::Mul(v) => Self::Mul(v),
+            RingExpr::Pow { base, exponent } => Self::Pow(base, exponent.get()),
+        }
+    }
+}
+
+impl<SR: SemiRing, E: Latex> Latex for RingLatex<'_, SR, E>
+where
+    RingElem<SR>: Latex,
+{
+    fn fmt_latex(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Const(c) => c.fmt_latex(f),
+            Self::Symbol(s) => s.fmt_latex(f),
+            Self::Neg(inner) => write!(f, "-{}", Operand(*inner, Precedence::Product)),
+            Self::Add([]) => SR::zero().fmt_latex(f),
+            Self::Mul([]) => SR::one().fmt_latex(f),
+            Self::Add(terms) => write!(
+                f,
+                "{}",
+                Terms(
+                    terms
+                        .iter()
+                        .map(|term| Operand(term, Precedence::Product).to_string())
+                        .collect(),
+                )
+            ),
+            Self::Mul(factors) => {
+                let factors: Vec<String> = factors
+                    .iter()
+                    .enumerate()
+                    .map(|(i, factor)| {
+                        let needed = if i == 0 {
+                            Precedence::Prefix
+                        } else {
+                            Precedence::Power
+                        };
+                        Operand(factor, needed).to_string()
+                    })
+                    .collect();
+                // NOTE: a leading `-1` is only a sign.
+                match factors.split_first() {
+                    Some((sign, rest)) if !rest.is_empty() && *sign == "-1" => {
+                        write!(f, "-{}", Juxtaposition(rest.to_vec()))
+                    }
+                    _ => write!(f, "{}", Juxtaposition(factors)),
+                }
+            }
+            Self::Pow(base, exponent) => {
+                write!(f, "{}^{{{exponent}}}", Operand(*base, Precedence::Atom))
+            }
+        }
+    }
+
+    fn latex_precedence(&self) -> Precedence {
+        match self {
+            Self::Const(c) => c.latex_precedence(),
+            Self::Symbol(_) => Precedence::Atom,
+            Self::Neg(_) => Precedence::Prefix,
+            Self::Add([]) => SR::zero().latex_precedence(),
+            Self::Mul([]) => SR::one().latex_precedence(),
+            Self::Add([only]) | Self::Mul([only]) => only.latex_precedence(),
+            Self::Add(_) => Precedence::Sum,
+            Self::Mul(_) => Precedence::Product,
+            Self::Pow(..) => Precedence::Power,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use eqn_core::print::Latex;
     use eqn_core::rewriter::Expression;
 
     use super::*;
@@ -249,6 +377,27 @@ mod tests {
         assert_eq!(normal("(x - y)*(x + y)*3"), "3*x^2 - 3*y^2");
         assert_eq!(normal("-(x*y)"), "-x*y");
         assert_eq!(normal("2 - x - y"), "2 - x - y");
+    }
+
+    #[test]
+    fn ring_expressions_render_with_juxtaposed_products_and_superscripts() {
+        let rewriter = CommutativeRingRewriter::new();
+        let latex = |text: &str| text.parse::<Expr>().unwrap().latex().to_string();
+        assert_eq!(latex("x + 2*y"), "x + 2 y");
+        assert_eq!(latex("x*(y + z)*3"), "x \\left(y + z\\right) \\cdot 3");
+        assert_eq!(
+            latex("-(x + 1)^2 + x^10"),
+            "-\\left(x + 1\\right)^{2} + x^{10}"
+        );
+        assert_eq!(latex("x - y*z"), "x - y z");
+        assert_eq!(latex("(-x)^2"), "\\left(-x\\right)^{2}");
+        let normal = "(x - y)*(x + y)*3"
+            .parse::<Expr>()
+            .unwrap()
+            .rewrite(&rewriter);
+        assert_eq!(normal.latex().to_string(), "3 x^{2} - 3 y^{2}");
+        let normal = "-(x*y) - 1".parse::<Expr>().unwrap().rewrite(&rewriter);
+        assert_eq!(normal.latex().to_string(), "-1 - x y");
     }
 
     #[test]
