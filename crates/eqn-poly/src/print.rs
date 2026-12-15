@@ -80,6 +80,7 @@ where
 
 #[cfg(test)]
 mod tests {
+    use eqn_algebra::field::PrimeField;
     use eqn_algebra::number::{ZAdd, ZMul};
     use eqn_core::set::Z;
 
@@ -112,6 +113,13 @@ mod tests {
             let p = polynomial(text);
             assert_eq!(polynomial(&p.to_string()), p, "{p}");
         }
+    }
+
+    #[test]
+    fn a_coefficient_equal_to_minus_one_prints_as_a_sign_only_when_it_reads_so() {
+        let over_f3: Polynomial<PrimeField<3>> = "x^2 + 2*x + 2".parse().unwrap();
+        assert_eq!(over_f3.to_string(), "x^2 + 2*x + 2");
+        assert_eq!(polynomial("x^2 - x*y").to_string(), "x^2 - x*y");
     }
 
     #[test]

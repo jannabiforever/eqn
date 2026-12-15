@@ -109,11 +109,12 @@ where
                 Ok(())
             }
             Self::Mul(factors) => {
-                // NOTE: `-1*x*y` prints as `-x*y`, which reads back as
-                // `(-x)*y`, the same element.
+                // NOTE: a leading constant printed `-1` is only a sign:
+                // `-1*x*y` prints as `-x*y`, which reads back
+                // as `(-x)*y`, the same element.
                 let (first, factors) = match factors.split_first() {
                     Some((Self::Const(c), rest))
-                        if !rest.is_empty() && *c == F::negate(F::one()) =>
+                        if !rest.is_empty() && c.to_string() == format!("-{}", F::one()) =>
                     {
                         f.write_str(F::SUB_SYMBOL)?;
                         (Precedence::Power, rest)
