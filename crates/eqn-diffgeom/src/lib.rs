@@ -13,7 +13,7 @@
 
 #![warn(missing_docs)]
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 use eqn_algebra::ring::RingElem;
 use eqn_algebra::ring::differential::DifferentialRing;
@@ -113,17 +113,15 @@ where
 
     /// Overridden for the same reason as [`substitute`](Self::substitute):
     /// free symbols live inside each `Scalar` leaf's own expression tree.
-    fn degrees_of_freedom(&self) -> usize {
+    fn free_symbols(&self) -> BTreeSet<&Symbol<Self::Domain>> {
         std::iter::once(self)
             .chain(self.descendants())
             .filter_map(|node| match node {
                 Self::Scalar(e) => Some(e),
                 _ => None,
             })
-            .flat_map(|e| std::iter::once(e).chain(e.descendants()))
-            .filter_map(Expression::as_symbol)
-            .collect::<HashSet<_>>()
-            .len()
+            .flat_map(|e| e.free_symbols())
+            .collect()
     }
 }
 

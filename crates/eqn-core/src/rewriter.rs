@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 use crate::set::Set;
 use crate::symbol::Symbol;
@@ -97,11 +97,33 @@ pub trait Expression: Clone + From<Symbol<Self::Domain>> {
     ///
     /// [`Rewriter`]: if you need to rewrite the expression first.
     fn degrees_of_freedom(&self) -> usize {
+        self.free_symbols().len()
+    }
+
+    /// The symbols that occur in the expression, each once, in their order.
+    /// SymPy's `free_symbols`.
+    fn free_symbols(&self) -> BTreeSet<&Symbol<Self::Domain>> {
         std::iter::once(self)
             .chain(self.descendants())
             .filter_map(Self::as_symbol)
-            .collect::<HashSet<_>>()
-            .len()
+            .collect()
+    }
+
+    /// Whether `sym` occurs in the expression. SymPy's `has`.
+    fn contains_symbol(&self, sym: &Symbol<Self::Domain>) -> bool {
+        self.free_symbols().contains(sym)
+    }
+
+    /// The number of nodes of the expression tree, leaves included: a
+    /// measure of its size, as SymPy's `count_ops` is.
+    fn size(&self) -> usize {
+        1 + self.descendants().count()
+    }
+
+    /// The expressions that are the symbols named `names`, in order:
+    /// `let [x, y] = Expr::symbols(["x", "y"]);`. SymPy's `symbols`.
+    fn symbols<const N: usize>(names: [&str; N]) -> [Self; N] {
+        names.map(|name| Symbol::new(name).into())
     }
 
     /// Substitute a symbol with an expression in-place.
