@@ -128,7 +128,7 @@ prints in the syntax it is parsed from, and renders as LaTeX.
 use eqn::algebra::number::{QAdd, QMul};
 use eqn::analysis::ElementaryExpr;
 use eqn::analysis::rewriter::ElementaryRewriter;
-use eqn::core::print::Latex;
+use eqn::core::print::ToMath;
 use eqn::core::rewriter::Expression;
 
 type Expr = ElementaryExpr<(QAdd, QMul)>;

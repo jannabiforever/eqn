@@ -1,7 +1,8 @@
 use std::fmt;
 
 use eqn_algebra::ring::{CommutativeRing, RingElem, RingExpr};
-use eqn_core::print::{Latex, Precedence};
+use eqn_core::print::plain::Plain;
+use eqn_core::print::{Math, ToMath};
 
 use crate::univariate::Univariate;
 use crate::{Monomial, Polynomial};
@@ -58,53 +59,44 @@ impl<R: CommutativeRing> Polynomial<R> {
     }
 }
 
+/// The terms by descending total degree, as a [`RingExpr`] writes them.
+impl<R: CommutativeRing> ToMath for Polynomial<R>
+where
+    RingElem<R>: ToMath,
+{
+    fn to_math(&self) -> Math {
+        self.printed().to_math()
+    }
+}
+
+/// The polynomial in the symbol `x`, highest degree first.
+impl<R: CommutativeRing> ToMath for Univariate<R>
+where
+    RingElem<R>: ToMath,
+{
+    fn to_math(&self) -> Math {
+        Polynomial::from(self.clone()).to_math()
+    }
+}
+
 /// The sum of its terms in the syntax of [`RingExpr`], highest total degree
 /// first: `3*x^2*y - x + 1`.
 impl<R: CommutativeRing> fmt::Display for Polynomial<R>
 where
-    RingElem<R>: fmt::Display,
+    RingElem<R>: ToMath,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.printed().fmt(f)
+        self.to_math().write(&Plain, f)
     }
 }
 
 /// The polynomial in the symbol `x`, highest degree first.
 impl<R: CommutativeRing> fmt::Display for Univariate<R>
 where
-    RingElem<R>: fmt::Display,
+    RingElem<R>: ToMath,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        Polynomial::from(self.clone()).fmt(f)
-    }
-}
-
-/// The terms in the order [`Display`](fmt::Display) prints them, rendered
-/// as a [`RingExpr`].
-impl<R: CommutativeRing> Latex for Polynomial<R>
-where
-    RingElem<R>: Latex,
-{
-    fn fmt_latex(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.printed().fmt_latex(f)
-    }
-
-    fn latex_precedence(&self) -> Precedence {
-        self.printed().latex_precedence()
-    }
-}
-
-/// The polynomial in the symbol `x`, highest degree first.
-impl<R: CommutativeRing> Latex for Univariate<R>
-where
-    RingElem<R>: Latex,
-{
-    fn fmt_latex(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        Polynomial::from(self.clone()).fmt_latex(f)
-    }
-
-    fn latex_precedence(&self) -> Precedence {
-        Polynomial::from(self.clone()).latex_precedence()
+        self.to_math().write(&Plain, f)
     }
 }
 

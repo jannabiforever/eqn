@@ -2,12 +2,18 @@
 default: minor
 ---
 
-# Render expressions as LaTeX
+# Render expressions as LaTeX, or with a printer of your own
 
-`eqn_core::print::Latex`, the counterpart of SymPy's `latex(expr)`:
-`expr.latex().to_string()` gives math-mode source. It is implemented for
-the integers, `Symbol` (`theta_1` is `\theta_{1}`), `Fraction` and `Q`
-(`-\frac{3}{2}`), `Fp<P>`, `Quotient`, `Equation`, every expression type,
-`Polynomial` and `Univariate`. Products are juxtaposed (`2 x y`), powers are
-superscripts, negative powers of an `ElementaryExpr` go under a fraction bar,
-and differential forms use `\wedge`.
+Every expression type, `Equation`, the number sets and the polynomials
+implement `eqn_core::print::ToMath`: they lower to `Math`, a neutral
+expression tree, and a `Printer` writes that tree. `expr.latex()` is
+SymPy's `latex(expr)`; `expr.printed_with(&printer)` uses any other printer.
+
+- `LatexPrinter` has settings for products (side by side, `\cdot` or
+  `\times`), folding reciprocals into `\frac`, and `e^{x}` for `exp`. Greek
+  names become commands and `x_1` a subscript.
+- `Plain` is the text the parsers read, which `Display` writes.
+- A printer of your own overrides only the `Printer` methods it changes and
+  hands the rest to `fallback()`, for instance a wrapped `LatexPrinter`;
+  children are written through the outermost printer, so an override applies
+  at every depth.

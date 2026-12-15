@@ -1,139 +1,61 @@
 use std::fmt;
 
-use eqn_core::print::{Infix, Latex, Operand, Precedence};
+use eqn_core::print::plain::Plain;
+use eqn_core::print::{Math, ToMath};
 
 use super::{Group, GroupExpr};
-use crate::monoid::{MonoidElem, MonoidExpr};
+use crate::monoid::MonoidElem;
 
-impl<G: Group> GroupExpr<G>
+/// In additive notation (the operation spelled `+`) a sum, with inverses as
+/// negations and powers as multiples; otherwise a product, with inverses as
+/// inverses and powers as powers.
+impl<G: Group> ToMath for GroupExpr<G>
 where
-    MonoidElem<G>: fmt::Display,
+    MonoidElem<G>: ToMath,
 {
-    /// How tightly the printed expression binds.
-    fn precedence(&self) -> Precedence {
+    fn to_math(&self) -> Math {
+        let additive = G::SYMBOL == "+";
         match self {
-            Self::Const(c) => Precedence::of_leaf(&c.to_string()),
-            Self::Symbol(_) => Precedence::Atom,
-            Self::Inv(_) if G::INVERSE_SYMBOL == "-" => Precedence::Prefix,
-            Self::Inv(_) => Precedence::Atom,
-            Self::Op(v) if v.is_empty() => Precedence::of_leaf(&G::identity().to_string()),
-            Self::Op(v) if v.len() == 1 => v[0].precedence(),
-            Self::Op(_) => Precedence::Sum,
-            Self::Pow { .. } => Precedence::Power,
+            Self::Const(c) => c.to_math(),
+            Self::Symbol(s) => s.to_math(),
+            Self::Inv(inner) if additive => Math::Neg(Box::new(inner.to_math())),
+            Self::Inv(inner) => Math::Inverse(Box::new(inner.to_math())),
+            Self::Op(v) if v.is_empty() => G::identity().to_math(),
+            Self::Op(v) => {
+                let operands = v.iter().map(ToMath::to_math).collect();
+                match G::SYMBOL {
+                    "+" => Math::Sum(operands),
+                    "*" => Math::Product {
+                        factors: operands,
+                        commutative: false,
+                    },
+                    symbol => Math::Operation(symbol.to_owned(), operands),
+                }
+            }
+            Self::Pow { base, exponent } if additive => {
+                Math::Multiple(Box::new(base.to_math()), Box::new(exponent.to_math()))
+            }
+            Self::Pow { base, exponent } => {
+                Math::Power(Box::new(base.to_math()), Box::new(exponent.to_math()))
+            }
         }
     }
 }
 
-/// [`Monoid::SYMBOL`](crate::monoid::Monoid::SYMBOL) between the operands,
-/// [`Group::INVERSE_SYMBOL`] before an inverted one, and `x^n` for powers,
-/// in the syntax [`FromStr`](std::str::FromStr) reads. A lone inverse is
-/// `-x` in additive notation and `inv(x)` otherwise.
+/// The [`Plain`] text of the expression, which
+/// [`FromStr`](std::str::FromStr) reads back.
 impl<G: Group> fmt::Display for GroupExpr<G>
 where
-    MonoidElem<G>: fmt::Display,
+    MonoidElem<G>: ToMath,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Const(c) => c.fmt(f),
-            Self::Symbol(s) => s.fmt(f),
-            Self::Inv(inner) if G::INVERSE_SYMBOL == "-" => {
-                f.write_str("-")?;
-                inner
-                    .precedence()
-                    .write(f, Precedence::Power, inner.as_ref())
-            }
-            Self::Inv(inner) => write!(f, "inv({inner})"),
-            Self::Op(v) if v.is_empty() => G::identity().fmt(f),
-            Self::Op(v) => {
-                for (i, operand) in v.iter().enumerate() {
-                    match operand {
-                        Self::Inv(inner) if i > 0 => {
-                            Infix(G::INVERSE_SYMBOL).fmt(f)?;
-                            inner
-                                .precedence()
-                                .write(f, Precedence::Prefix, inner.as_ref())?;
-                        }
-                        _ => {
-                            if i > 0 {
-                                Infix(G::SYMBOL).fmt(f)?;
-                            }
-                            operand.precedence().write(f, Precedence::Prefix, operand)?;
-                        }
-                    }
-                }
-                Ok(())
-            }
-            Self::Pow { base, exponent } => {
-                base.precedence()
-                    .write(f, Precedence::Atom, base.as_ref())?;
-                write!(f, "^{exponent}")
-            }
-        }
-    }
-}
-
-/// The operands joined by the operation as for a
-/// [`MonoidExpr`]; an inverse is `-x` in additive
-/// notation and `x^{-1}` otherwise, and powers are superscripts.
-impl<G: Group> Latex for GroupExpr<G>
-where
-    MonoidElem<G>: Latex,
-{
-    fn fmt_latex(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Const(c) => c.fmt_latex(f),
-            Self::Symbol(s) => s.fmt_latex(f),
-            Self::Inv(inner) if G::SYMBOL == "+" => {
-                write!(f, "-{}", Operand(inner.as_ref(), Precedence::Product))
-            }
-            Self::Inv(inner) => write!(f, "{}^{{-1}}", Operand(inner.as_ref(), Precedence::Atom)),
-            Self::Op(v) if v.is_empty() => G::identity().fmt_latex(f),
-            Self::Op(v) => {
-                let operands = v
-                    .iter()
-                    .map(|operand| {
-                        Operand(operand, MonoidExpr::<G>::latex_operand(G::SYMBOL)).to_string()
-                    })
-                    .collect();
-                f.write_str(&MonoidExpr::<G>::latex_operation(G::SYMBOL, operands))
-            }
-            Self::Pow { base, exponent } if G::SYMBOL == "+" => {
-                write!(
-                    f,
-                    "{exponent} {}",
-                    Operand(base.as_ref(), Precedence::Power)
-                )
-            }
-            Self::Pow { base, exponent } => {
-                write!(
-                    f,
-                    "{}^{{{exponent}}}",
-                    Operand(base.as_ref(), Precedence::Atom)
-                )
-            }
-        }
-    }
-
-    fn latex_precedence(&self) -> Precedence {
-        match self {
-            Self::Const(c) => c.latex_precedence(),
-            Self::Symbol(_) => Precedence::Atom,
-            Self::Inv(_) if G::SYMBOL == "+" => Precedence::Prefix,
-            Self::Inv(_) => Precedence::Power,
-            Self::Op(v) if v.is_empty() => G::identity().latex_precedence(),
-            Self::Op(v) if v.len() == 1 => v[0].latex_precedence(),
-            Self::Op(_) if G::SYMBOL == "*" => Precedence::Product,
-            Self::Op(_) => Precedence::Sum,
-            Self::Pow { exponent, .. } if G::SYMBOL == "+" && *exponent < 0 => Precedence::Prefix,
-            Self::Pow { .. } if G::SYMBOL == "+" => Precedence::Product,
-            Self::Pow { .. } => Precedence::Power,
-        }
+        self.to_math().write(&Plain, f)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use eqn_core::print::Latex;
+    use eqn_core::print::ToMath;
     use eqn_core::rewriter::Expression;
 
     use super::*;
