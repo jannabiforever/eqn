@@ -2,6 +2,8 @@ use std::str::FromStr;
 
 use eqn_parser::{Assoc, Ast, FromAst, Grammar, ParseError};
 
+use crate::print::plain::Plain;
+use crate::print::{Math, ToMath};
 use crate::rewriter::{ExprDom, Expression};
 use crate::symbol::Symbol;
 
@@ -59,27 +61,23 @@ impl<E: Expression> Equation<E> {
     }
 }
 
-/// `lhs = rhs`, in the syntax [`FromStr`] reads.
-impl<E> std::fmt::Display for Equation<E>
+/// `lhs = rhs`.
+impl<E> ToMath for Equation<E>
 where
-    E: Expression + std::fmt::Display,
+    E: Expression + ToMath,
 {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} = {}", self.lhs, self.rhs)
+    fn to_math(&self) -> Math {
+        Math::Equation(Box::new(self.lhs.to_math()), Box::new(self.rhs.to_math()))
     }
 }
 
-/// `lhs = rhs`.
-impl<E> crate::print::Latex for Equation<E>
+/// `lhs = rhs`, in the syntax [`FromStr`] reads.
+impl<E> std::fmt::Display for Equation<E>
 where
-    E: Expression + crate::print::Latex,
+    E: Expression + ToMath,
 {
-    fn fmt_latex(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} = {}", self.lhs.latex(), self.rhs.latex())
-    }
-
-    fn latex_precedence(&self) -> crate::print::Precedence {
-        crate::print::Precedence::Sum
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.to_math().write(&Plain, f)
     }
 }
 

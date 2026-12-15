@@ -1,111 +1,43 @@
 use std::fmt;
 
-use eqn_core::print::{Infix, Juxtaposition, Latex, Operand, Precedence, Terms};
+use eqn_core::print::plain::Plain;
+use eqn_core::print::{Math, ToMath};
 
 use super::{Monoid, MonoidElem, MonoidExpr};
 
-impl<M: Monoid> MonoidExpr<M>
+/// The operands joined by [`Monoid::SYMBOL`]; the empty product is the
+/// identity.
+impl<M: Monoid> ToMath for MonoidExpr<M>
 where
-    MonoidElem<M>: fmt::Display,
+    MonoidElem<M>: ToMath,
 {
-    /// How tightly the printed expression binds.
-    fn precedence(&self) -> Precedence {
+    fn to_math(&self) -> Math {
         match self {
-            Self::Const(c) => Precedence::of_leaf(&c.to_string()),
-            Self::Symbol(_) => Precedence::Atom,
-            Self::Op(v) if v.is_empty() => Precedence::of_leaf(&M::identity().to_string()),
-            Self::Op(v) if v.len() == 1 => v[0].precedence(),
-            Self::Op(_) => Precedence::Sum,
+            Self::Const(c) => c.to_math(),
+            Self::Symbol(s) => s.to_math(),
+            Self::Op(v) if v.is_empty() => M::identity().to_math(),
+            Self::Op(v) => Math::Operation(
+                M::SYMBOL.to_owned(),
+                v.iter().map(ToMath::to_math).collect(),
+            ),
         }
     }
 }
 
-/// [`Monoid::SYMBOL`] between the operands, in the syntax
-/// [`FromStr`](std::str::FromStr) reads; the empty product is the identity.
+/// The [`Plain`] text of the expression, which
+/// [`FromStr`](std::str::FromStr) reads back.
 impl<M: Monoid> fmt::Display for MonoidExpr<M>
 where
-    MonoidElem<M>: fmt::Display,
+    MonoidElem<M>: ToMath,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Const(c) => c.fmt(f),
-            Self::Symbol(s) => s.fmt(f),
-            Self::Op(v) if v.is_empty() => M::identity().fmt(f),
-            Self::Op(v) => {
-                for (i, operand) in v.iter().enumerate() {
-                    if i > 0 {
-                        Infix(M::SYMBOL).fmt(f)?;
-                    }
-                    operand.precedence().write(f, Precedence::Prefix, operand)?;
-                }
-                Ok(())
-            }
-        }
-    }
-}
-
-impl<M: Monoid> MonoidExpr<M> {
-    /// The precedence an operand of the operation needs: a term of a sum
-    /// may be a product, while operands set side by side or around another
-    /// symbol must be powers or tighter.
-    pub(crate) fn latex_operand(symbol: &str) -> Precedence {
-        if symbol == "+" {
-            Precedence::Product
-        } else {
-            Precedence::Power
-        }
-    }
-
-    /// The rendered operands joined by the operation: `+` in additive
-    /// notation, side by side in multiplicative notation, and the symbol
-    /// itself otherwise.
-    pub(crate) fn latex_operation(symbol: &str, operands: Vec<String>) -> String {
-        match symbol {
-            "+" => Terms(operands).to_string(),
-            "*" => Juxtaposition(operands).to_string(),
-            symbol => operands.join(&format!(" {symbol} ")),
-        }
-    }
-}
-
-/// The operands joined by the operation: `+` in additive notation, side by
-/// side in multiplicative notation, and the symbol itself otherwise.
-impl<M: Monoid> Latex for MonoidExpr<M>
-where
-    MonoidElem<M>: Latex,
-{
-    fn fmt_latex(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Const(c) => c.fmt_latex(f),
-            Self::Symbol(s) => s.fmt_latex(f),
-            Self::Op(v) if v.is_empty() => M::identity().fmt_latex(f),
-            Self::Op(v) => {
-                let operands = v
-                    .iter()
-                    .map(|operand| {
-                        Operand(operand, MonoidExpr::<M>::latex_operand(M::SYMBOL)).to_string()
-                    })
-                    .collect();
-                f.write_str(&Self::latex_operation(M::SYMBOL, operands))
-            }
-        }
-    }
-
-    fn latex_precedence(&self) -> Precedence {
-        match self {
-            Self::Const(c) => c.latex_precedence(),
-            Self::Symbol(_) => Precedence::Atom,
-            Self::Op(v) if v.is_empty() => M::identity().latex_precedence(),
-            Self::Op(v) if v.len() == 1 => v[0].latex_precedence(),
-            Self::Op(_) if M::SYMBOL == "*" => Precedence::Product,
-            Self::Op(_) => Precedence::Sum,
-        }
+        self.to_math().write(&Plain, f)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use eqn_core::print::Latex;
+    use eqn_core::print::ToMath;
 
     use super::*;
     use crate::number::ZAdd;

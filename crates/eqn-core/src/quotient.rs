@@ -93,8 +93,19 @@ where
     }
 }
 
-/// Prints the chosen representative, the counterpart of
-/// [`FromStr`](std::str::FromStr), which reads one.
+/// A class is written as its chosen representative.
+impl<X, N> crate::print::ToMath for Quotient<X, N>
+where
+    X: Set + crate::print::ToMath,
+    N: NormalForm<X>,
+{
+    fn to_math(&self) -> crate::print::Math {
+        self.representative.to_math()
+    }
+}
+
+/// Prints the chosen representative, which
+/// [`FromStr`](std::str::FromStr) reads back.
 impl<X, N> std::fmt::Display for Quotient<X, N>
 where
     X: Set + std::fmt::Display,
@@ -102,21 +113,6 @@ where
 {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(&self.representative, f)
-    }
-}
-
-/// Renders the chosen representative.
-impl<X, N> crate::print::Latex for Quotient<X, N>
-where
-    X: Set + crate::print::Latex,
-    N: NormalForm<X>,
-{
-    fn fmt_latex(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.representative.fmt_latex(f)
-    }
-
-    fn latex_precedence(&self) -> crate::print::Precedence {
-        self.representative.latex_precedence()
     }
 }
 
