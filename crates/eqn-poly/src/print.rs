@@ -1,6 +1,7 @@
 use std::fmt;
 
 use eqn_algebra::ring::{CommutativeRing, RingElem, RingExpr};
+use eqn_core::print::{Latex, Precedence};
 
 use crate::univariate::Univariate;
 use crate::{Monomial, Polynomial};
@@ -78,6 +79,35 @@ where
     }
 }
 
+/// The terms in the order [`Display`](fmt::Display) prints them, rendered
+/// as a [`RingExpr`].
+impl<R: CommutativeRing> Latex for Polynomial<R>
+where
+    RingElem<R>: Latex,
+{
+    fn fmt_latex(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.printed().fmt_latex(f)
+    }
+
+    fn latex_precedence(&self) -> Precedence {
+        self.printed().latex_precedence()
+    }
+}
+
+/// The polynomial in the symbol `x`, highest degree first.
+impl<R: CommutativeRing> Latex for Univariate<R>
+where
+    RingElem<R>: Latex,
+{
+    fn fmt_latex(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        Polynomial::from(self.clone()).fmt_latex(f)
+    }
+
+    fn latex_precedence(&self) -> Precedence {
+        Polynomial::from(self.clone()).latex_precedence()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use eqn_algebra::field::PrimeField;
@@ -120,6 +150,19 @@ mod tests {
         let over_f3: Polynomial<PrimeField<3>> = "x^2 + 2*x + 2".parse().unwrap();
         assert_eq!(over_f3.to_string(), "x^2 + 2*x + 2");
         assert_eq!(polynomial("x^2 - x*y").to_string(), "x^2 - x*y");
+    }
+
+    #[test]
+    fn a_polynomial_renders_its_printed_terms() {
+        assert_eq!(
+            polynomial("1 - x + 3*y*x^2").latex().to_string(),
+            "3 x^{2} y - x + 1"
+        );
+        let generator = FiniteField::<2, 3>::generator();
+        assert_eq!(
+            FiniteField::<2, 3>::pow(generator, 4).latex().to_string(),
+            "x^{2} + x"
+        );
     }
 
     #[test]

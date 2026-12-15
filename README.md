@@ -121,20 +121,25 @@ assert_eq!(UnivariateRing::factor(over_f3).factors.len(), 2);
 ```
 
 Differentiation is a rewrite: the rewriter of elementary functions over a
-field eliminates every unevaluated derivative `D(f, x)`.
+field eliminates every unevaluated derivative `D(f, x)`. Every expression
+prints in the syntax it is parsed from, and renders as LaTeX.
 
 ```rust
 use eqn::algebra::number::{QAdd, QMul};
 use eqn::analysis::ElementaryExpr;
 use eqn::analysis::rewriter::ElementaryRewriter;
+use eqn::core::print::Latex;
 use eqn::core::rewriter::Expression;
 
 type Expr = ElementaryExpr<(QAdd, QMul)>;
 
-let derivative = "D(sin(x)^2, x)".parse::<Expr>().unwrap();
+let derivative = "D(x^3/(x + 1), x)".parse::<Expr>().unwrap();
+let derivative = derivative.rewritten(&ElementaryRewriter::new());
+
+assert_eq!(derivative.to_string(), "3*x^2/(1 + x) - x^3*(1 + x)^-2");
 assert_eq!(
-    derivative.rewritten(&ElementaryRewriter::new()),
-    "2 cos(x) sin(x)".parse::<Expr>().unwrap().rewritten(&ElementaryRewriter::new())
+    derivative.latex().to_string(),
+    r"\frac{3 x^{2}}{1 + x} - \frac{x^{3}}{\left(1 + x\right)^{2}}"
 );
 ```
 

@@ -1,9 +1,9 @@
 use std::fmt;
 
-use eqn_core::print::{Infix, Precedence};
+use eqn_core::print::{Infix, Latex, Operand, Precedence};
 
 use super::{Group, GroupExpr};
-use crate::monoid::MonoidElem;
+use crate::monoid::{MonoidElem, MonoidExpr};
 
 impl<G: Group> GroupExpr<G>
 where
@@ -72,8 +72,68 @@ where
     }
 }
 
+/// The operands joined by the operation as for a
+/// [`MonoidExpr`]; an inverse is `-x` in additive
+/// notation and `x^{-1}` otherwise, and powers are superscripts.
+impl<G: Group> Latex for GroupExpr<G>
+where
+    MonoidElem<G>: Latex,
+{
+    fn fmt_latex(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Const(c) => c.fmt_latex(f),
+            Self::Symbol(s) => s.fmt_latex(f),
+            Self::Inv(inner) if G::SYMBOL == "+" => {
+                write!(f, "-{}", Operand(inner.as_ref(), Precedence::Product))
+            }
+            Self::Inv(inner) => write!(f, "{}^{{-1}}", Operand(inner.as_ref(), Precedence::Atom)),
+            Self::Op(v) if v.is_empty() => G::identity().fmt_latex(f),
+            Self::Op(v) => {
+                let operands = v
+                    .iter()
+                    .map(|operand| {
+                        Operand(operand, MonoidExpr::<G>::latex_operand(G::SYMBOL)).to_string()
+                    })
+                    .collect();
+                f.write_str(&MonoidExpr::<G>::latex_operation(G::SYMBOL, operands))
+            }
+            Self::Pow { base, exponent } if G::SYMBOL == "+" => {
+                write!(
+                    f,
+                    "{exponent} {}",
+                    Operand(base.as_ref(), Precedence::Power)
+                )
+            }
+            Self::Pow { base, exponent } => {
+                write!(
+                    f,
+                    "{}^{{{exponent}}}",
+                    Operand(base.as_ref(), Precedence::Atom)
+                )
+            }
+        }
+    }
+
+    fn latex_precedence(&self) -> Precedence {
+        match self {
+            Self::Const(c) => c.latex_precedence(),
+            Self::Symbol(_) => Precedence::Atom,
+            Self::Inv(_) if G::SYMBOL == "+" => Precedence::Prefix,
+            Self::Inv(_) => Precedence::Power,
+            Self::Op(v) if v.is_empty() => G::identity().latex_precedence(),
+            Self::Op(v) if v.len() == 1 => v[0].latex_precedence(),
+            Self::Op(_) if G::SYMBOL == "*" => Precedence::Product,
+            Self::Op(_) => Precedence::Sum,
+            Self::Pow { exponent, .. } if G::SYMBOL == "+" && *exponent < 0 => Precedence::Prefix,
+            Self::Pow { .. } if G::SYMBOL == "+" => Precedence::Product,
+            Self::Pow { .. } => Precedence::Power,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use eqn_core::print::Latex;
     use eqn_core::rewriter::Expression;
 
     use super::*;
@@ -109,6 +169,20 @@ mod tests {
             assert_eq!(expr.to_string(), text);
             assert_eq!(expr.to_string().parse::<Multiplicative>().unwrap(), expr);
         }
+    }
+
+    #[test]
+    fn inverses_render_as_negation_or_as_the_power_minus_one() {
+        let additive: Additive = "x - (y + z) + y^3".parse().unwrap();
+        assert_eq!(
+            additive.latex().to_string(),
+            "x - \\left(y + z\\right) + 3 y"
+        );
+        let multiplicative: Multiplicative = "inv(x*y)*z^2/w".parse().unwrap();
+        assert_eq!(
+            multiplicative.latex().to_string(),
+            "\\left(x y\\right)^{-1} z^{2} w^{-1}"
+        );
     }
 
     #[test]
