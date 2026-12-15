@@ -165,6 +165,13 @@ impl<const P: u64> fmt::Debug for Fp<P> {
     }
 }
 
+/// The least nonnegative residue, which [`FromStr`] reads back.
+impl<const P: u64> fmt::Display for Fp<P> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.value.fmt(f)
+    }
+}
+
 impl<const P: u64> From<u64> for Fp<P> {
     fn from(value: u64) -> Self {
         Self::new(value)
@@ -260,6 +267,15 @@ pub type PrimeField<const P: u64> = (FpAdd<P>, FpMul<P>);
 mod tests {
     use super::*;
     use crate::ring::SemiRing;
+
+    #[test]
+    fn a_residue_prints_as_the_least_nonnegative_representative() {
+        assert_eq!(Fp::<7>::from(-1i64).to_string(), "6");
+        for value in 0..7u64 {
+            let residue = Fp::<7>::new(value);
+            assert_eq!(residue.to_string().parse::<Fp<7>>().unwrap(), residue);
+        }
+    }
 
     #[test]
     fn prime_field_elements_normalize_residues() {

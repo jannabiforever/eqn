@@ -93,6 +93,18 @@ where
     }
 }
 
+/// Prints the chosen representative, the counterpart of
+/// [`FromStr`](std::str::FromStr), which reads one.
+impl<X, N> std::fmt::Display for Quotient<X, N>
+where
+    X: Set + std::fmt::Display,
+    N: NormalForm<X>,
+{
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(&self.representative, f)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::hash::{DefaultHasher, Hash, Hasher};

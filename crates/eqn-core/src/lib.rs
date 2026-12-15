@@ -23,6 +23,8 @@ extern crate self as eqn_core;
 pub mod map;
 /// Binary operations and the laws they may declare.
 pub mod op;
+/// Plain-text printing shared by the expression types.
+pub mod print;
 /// Equivalence relations, normal forms and quotient sets.
 pub mod quotient;
 /// Expression trees and the rewriters that transform them.

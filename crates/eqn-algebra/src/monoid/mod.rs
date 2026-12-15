@@ -4,6 +4,7 @@ use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
 mod parse;
+mod print;
 /// Rewriters that canonicalize monoid expressions.
 pub mod rewriter;
 
