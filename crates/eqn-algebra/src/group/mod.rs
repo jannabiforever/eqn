@@ -8,6 +8,7 @@ use crate::monoid::{Monoid, MonoidElem};
 /// Normal subgroups.
 pub mod normal;
 mod parse;
+mod print;
 /// Quotient groups by a normal subgroup.
 pub mod quotient;
 /// Rewriters that canonicalize group expressions.

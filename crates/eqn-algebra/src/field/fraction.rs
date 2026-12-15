@@ -118,6 +118,21 @@ impl<E: fmt::Display> fmt::Display for ParseFractionError<E> {
 
 impl<E: fmt::Debug + fmt::Display> std::error::Error for ParseFractionError<E> {}
 
+/// `n/d`, or `n` when the denominator is one: the syntax [`FromStr`] reads.
+impl<R> fmt::Display for Fraction<R>
+where
+    R: IntegralDomain,
+    RingElem<R>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.denominator == R::one() {
+            self.numerator.fmt(f)
+        } else {
+            write!(f, "{}/{}", self.numerator, self.denominator)
+        }
+    }
+}
+
 /// Reads an element (`-3`) or a quotient of two (`3/4`).
 impl<R> FromStr for Fraction<R>
 where
@@ -299,6 +314,16 @@ mod tests {
         (-4..=4)
             .flat_map(|n| [-6, -2, 1, 3, 4].map(|d| fraction(n, d)))
             .collect()
+    }
+
+    #[test]
+    fn a_rational_prints_in_lowest_terms_and_reads_back() {
+        assert_eq!(rational(6, -4).to_string(), "-3/2");
+        assert_eq!(rational(4, 2).to_string(), "2");
+        for fraction in fractions() {
+            let class = Quotient::<_, LowestTerms<Integers>>::new(fraction);
+            assert_eq!(class.to_string().parse::<Q>().unwrap(), class);
+        }
     }
 
     #[test]

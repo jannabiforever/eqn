@@ -13,6 +13,7 @@ pub mod domain;
 /// Ideals and maximal ideals of a ring.
 pub mod ideal;
 mod parse;
+mod print;
 /// Quotient rings by an ideal.
 pub mod quotient;
 /// Rewriters that canonicalize semiring and ring expressions.

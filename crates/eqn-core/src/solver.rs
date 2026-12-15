@@ -59,6 +59,16 @@ impl<E: Expression> Equation<E> {
     }
 }
 
+/// `lhs = rhs`, in the syntax [`FromStr`] reads.
+impl<E> std::fmt::Display for Equation<E>
+where
+    E: Expression + std::fmt::Display,
+{
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} = {}", self.lhs, self.rhs)
+    }
+}
+
 /// A subset of the domain, as a solver describes it. For an equation with
 /// unknown `x`, a solver returns the set `{x : lhs = rhs}` exactly, as a
 /// function of the other symbols. It may describe that set coarsely, never

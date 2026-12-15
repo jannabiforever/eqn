@@ -21,6 +21,7 @@ use eqn_core::rewriter::Expression;
 use eqn_core::symbol::Symbol;
 
 mod parse;
+mod print;
 /// Rewriters that normalize differential forms in a chart.
 pub mod rewriter;
 
