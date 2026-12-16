@@ -9,6 +9,7 @@ use std::marker::PhantomData;
 use std::num::NonZeroUsize;
 use std::ops::{Add, Mul, Neg, Rem, Sub};
 
+use eqn_algebra::differential::{Additive, Commuting, Derivation, DifferentialRing, Leibniz};
 use eqn_algebra::field::Field;
 use eqn_algebra::ring::domain::{EuclideanDomain, IntegralDomain};
 use eqn_algebra::ring::{CommutativeRing, RingElem, SemiRing};
@@ -299,6 +300,27 @@ impl<R: CommutativeRing> SemiRing for UnivariateRing<R> {
     type Domain = Univariate<R>;
     type Addition = UnivariateAdd<R>;
     type Multiplication = UnivariateMul<R>;
+}
+
+/// The derivation `d/dx` of `R[x]`, a family of one member.
+pub struct UnivariateDerivative<R: CommutativeRing>(PhantomData<R>);
+
+impl<R: CommutativeRing> Derivation for UnivariateDerivative<R> {
+    type Domain = Univariate<R>;
+    type Index = ();
+
+    fn apply(a: Univariate<R>, _: &()) -> Univariate<R> {
+        a.derive()
+    }
+}
+
+impl<R: CommutativeRing> Additive<UnivariateAdd<R>> for UnivariateDerivative<R> {}
+impl<R: CommutativeRing> Leibniz<UnivariateAdd<R>, UnivariateMul<R>> for UnivariateDerivative<R> {}
+impl<R: CommutativeRing> Commuting for UnivariateDerivative<R> {}
+
+/// `R[x]` with `d/dx`.
+impl<R: CommutativeRing> DifferentialRing for UnivariateRing<R> {
+    type Derivation = UnivariateDerivative<R>;
 }
 
 /// `R[x]` over an integral domain is an integral domain, normalized by the

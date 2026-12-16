@@ -17,6 +17,8 @@
 
 /// Associative unital algebras over a commutative ring.
 pub mod algebra;
+/// Derivations, differential rings and differential fields.
+pub mod differential;
 /// Fields, prime fields and fields of fractions.
 pub mod field;
 /// Groups, abelian groups, and their quotients, rewriters and solvers.

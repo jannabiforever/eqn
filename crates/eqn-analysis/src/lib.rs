@@ -15,10 +15,10 @@
 // NOTE: `eqn_core::rewriter` is not re-exported here (unlike `set`/`symbol`)
 // because it would collide with this crate's own private `rewriter` module
 // below.
+use eqn_algebra::differential::{Additive, Commuting, Derivation, DifferentialRing, Leibniz};
 use eqn_algebra::field::Field;
 use eqn_algebra::module::{Module, ModuleElem, ModuleScalar};
-use eqn_algebra::ring::differential::DifferentialRing;
-use eqn_algebra::ring::{RingElem, SemiRing};
+use eqn_algebra::ring::SemiRing;
 use eqn_core::op::BinaryOperator;
 use eqn_core::rewriter::Expression;
 use eqn_core::set::Set;
@@ -189,14 +189,26 @@ impl<F: Field> Module for ElementaryFunctionRing<F> {
     }
 }
 
-impl<F: Field> DifferentialRing for ElementaryFunctionRing<F> {
+/// The partial derivatives `\partial/\partial s` of elementary functions,
+/// one per symbol `s`: the eager form of [`ElementaryExpr::D`], the same
+/// symbolic differentiation the rewriter uses to eliminate `D` nodes.
+pub struct ElementaryDerivative<F: Field>(std::marker::PhantomData<F>);
+
+impl<F: Field> Derivation for ElementaryDerivative<F> {
+    type Domain = ElementaryExpr<F>;
     type Index = Symbol<F::Domain>;
 
-    /// The eager form of [`ElementaryExpr::D`]: the same symbolic
-    /// differentiation the rewriter uses to eliminate `D` nodes.
-    fn derive(a: RingElem<Self>, i: &Self::Index) -> RingElem<Self> {
+    fn apply(a: ElementaryExpr<F>, i: &Self::Index) -> ElementaryExpr<F> {
         a.derivative(i)
     }
+}
+
+impl<F: Field> Additive<ElementaryAdd<F>> for ElementaryDerivative<F> {}
+impl<F: Field> Leibniz<ElementaryAdd<F>, ElementaryMul<F>> for ElementaryDerivative<F> {}
+impl<F: Field> Commuting for ElementaryDerivative<F> {}
+
+impl<F: Field> DifferentialRing for ElementaryFunctionRing<F> {
+    type Derivation = ElementaryDerivative<F>;
 }
 
 #[cfg(test)]

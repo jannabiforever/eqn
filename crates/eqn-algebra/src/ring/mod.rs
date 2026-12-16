@@ -5,8 +5,6 @@ use eqn_core::rewriter::Expression;
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
-/// Differential rings: commutative rings with commuting derivations.
-pub mod differential;
 /// Integral domains, and the GCD, unique factorization and Euclidean
 /// domains between them and fields.
 pub mod domain;

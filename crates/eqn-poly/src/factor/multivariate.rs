@@ -9,10 +9,10 @@
 
 use std::num::NonZeroUsize;
 
+use eqn_algebra::differential::DifferentialRing;
 use eqn_algebra::field::Field;
 use eqn_algebra::field::fraction::{Fraction, FractionField};
 use eqn_algebra::number::{ZAdd, ZMul};
-use eqn_algebra::ring::differential::DifferentialRing;
 use eqn_algebra::ring::domain::{
     Factorization, GcdDomain, IntegralDomain, UniqueFactorizationDomain,
 };
