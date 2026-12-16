@@ -1,11 +1,14 @@
 //! First-order ordinary differential equations `y' = f(x, y)` over the
 //! rationals, solved by reduction to integrals: linear equations by an
-//! integrating factor and separable equations by separating the
-//! variables. Integrals that do not close stay unevaluated.
+//! integrating factor, separable equations by separating the variables,
+//! Bernoulli equations through `v = y^{1 - n}` and homogeneous equations
+//! through `u = y / x`. Integrals that do not close stay unevaluated.
 
-use eqn_algebra::number::{QAdd, QMul};
+use eqn_algebra::field::fraction::Fraction;
+use eqn_algebra::number::{Q, QAdd, QMul};
 use eqn_algebra::ring::SemiRing;
 use eqn_core::rewriter::{Expression, Rewriter};
+use eqn_core::set::Z;
 use eqn_core::symbol::Symbol;
 
 use crate::rewriter::ElementaryRewriter;
@@ -111,12 +114,96 @@ impl FirstOrderEquation {
         }
     }
 
+    /// The degree in `y` of a product of powers of `y` and factors free
+    /// of `y`; `None` for any other expression.
+    fn degree(&self, term: &Expr) -> Option<isize> {
+        if !term.contains_symbol(&self.dependent) {
+            return Some(0);
+        }
+        match term {
+            Expr::Symbol(_) => Some(1),
+            Expr::Neg(inner) => self.degree(inner),
+            Expr::Mul(factors) => factors
+                .iter()
+                .try_fold(0, |sum, factor| Some(sum + self.degree(factor)?)),
+            Expr::Pow { base, exponent } => Some(self.degree(base)? * exponent),
+            _ => None,
+        }
+    }
+
+    /// The coefficients `(a, b)`, free of `y`, and the exponent `n`
+    /// other than `0` and `1` with `f = b y + a y^n`, when the equation
+    /// is a Bernoulli equation.
+    pub fn bernoulli_coefficients(&self) -> Option<(Expr, Expr, isize)> {
+        let rewriter = ElementaryRewriter::new();
+        let terms = match rewriter.rewritten_expr(self.slope.clone()) {
+            Expr::Add(terms) => terms,
+            term => vec![term],
+        };
+        let one = Expr::Const(Rationals::one());
+        let (mut a, mut b, mut n) = (Vec::new(), Vec::new(), None);
+        for term in terms {
+            let degree = self.degree(&term)?;
+            let coefficient = term.substituted(self.dependent.clone(), &one);
+            match degree {
+                0 => return None,
+                1 => b.push(coefficient),
+                _ if n.is_none_or(|n| n == degree) => {
+                    n = Some(degree);
+                    a.push(coefficient);
+                }
+                _ => return None,
+            }
+        }
+        Some((
+            rewriter.rewritten_expr(Expr::Add(a)),
+            rewriter.rewritten_expr(Expr::Add(b)),
+            n?,
+        ))
+    }
+
+    /// The function `\varphi`, written in the symbol `y`, with
+    /// `f(x, y) = \varphi(y / x)`, when the slope is homogeneous of
+    /// degree zero.
+    ///
+    /// NOTE: the slope is tested by rewriting `f(x, x y)`, so a
+    /// denominator that is a sum, as in `(x + y) / (x - y)`, hides the
+    /// homogeneity.
+    pub fn homogeneous_profile(&self) -> Option<Expr> {
+        let scaled = Expr::Mul(vec![
+            Expr::Symbol(self.independent.clone()),
+            Expr::Symbol(self.dependent.clone()),
+        ]);
+        let profile = ElementaryRewriter::new().rewritten_expr(
+            self.slope
+                .clone()
+                .substituted(self.dependent.clone(), &scaled),
+        );
+        (!profile.contains_symbol(&self.independent)).then_some(profile)
+    }
+
+    /// The integrating factor `E = \exp \int b` of `y' = a + b y` and
+    /// the integral `\int a / E`.
+    fn integrating_factor(&self, a: Expr, b: Expr) -> (Expr, Expr) {
+        let rewriter = ElementaryRewriter::new();
+        let x = &self.independent;
+        let factor = rewriter.rewritten_expr(Expr::elementary(Elementary::Exp, b.integrated(x)));
+        let particular = rewriter
+            .rewritten_expr(Expr::Mul(vec![a, factor.clone().pow(-1)]))
+            .integrated(x);
+        (factor, particular)
+    }
+
     /// The general solution with the arbitrary constant `parameter`:
     ///
     /// - linear, `y' = a + b y`: `y = E (C + \int a / E)` with `E = \exp \int
     ///   b`;
     /// - separable, `y' = g(x) h(y)`: `\int 1 / h \, dy - \int g \, dx - C =
     ///   0`.
+    /// - Bernoulli, `y' = b y + a y^n`: `y^{1 - n} / E - \int (1 - n) a / E - C
+    ///   = 0` with `E = \exp \int (1 - n) b`;
+    /// - homogeneous, `y' = \varphi(y / x)`: `G(y / x) - \log x - C = 0` with
+    ///   `G = \int 1 / (\varphi(u) - u) \, du`, when `G` closes.
     ///
     /// Integrals of rational functions are evaluated as far as
     /// [`ElementaryExpr::integrated`] goes.
@@ -136,17 +223,15 @@ impl FirstOrderEquation {
         let x = &self.independent;
         let constant = Expr::Symbol(parameter.clone());
 
+        let zero = Expr::Const(Rationals::zero());
+
         if let Some((a, b)) = self.linear_coefficients() {
-            let factor =
-                rewriter.rewritten_expr(Expr::elementary(Elementary::Exp, b.integrated(x)));
-            let particular = rewriter
-                .rewritten_expr(Expr::Mul(vec![a, factor.clone().pow(-1)]))
-                .integrated(x);
+            let (factor, particular) = self.integrating_factor(a, b);
             let y = Expr::Mul(vec![factor, Expr::Add(vec![constant, particular])]);
             return FirstOrderSolution::Explicit(rewriter.rewritten_expr(y));
         }
         if let Some((g, h)) = self.separated()
-            && rewriter.rewritten_expr(h.clone()) != Expr::Add(Vec::new())
+            && rewriter.rewritten_expr(h.clone()) != zero
         {
             let relation = Expr::Add(vec![
                 h.pow(-1).integrated(&self.dependent),
@@ -154,6 +239,44 @@ impl FirstOrderEquation {
                 Expr::Neg(Box::new(constant)),
             ]);
             return FirstOrderSolution::Implicit(rewriter.rewritten_expr(relation));
+        }
+        if let Some((a, b, n)) = self.bernoulli_coefficients() {
+            let scale = Expr::Const(Q::new(Fraction::integral(Z::from(1 - n))));
+            let (factor, particular) = self
+                .integrating_factor(Expr::Mul(vec![scale.clone(), a]), Expr::Mul(vec![scale, b]));
+            let relation = Expr::Add(vec![
+                Expr::Mul(vec![
+                    Expr::Symbol(self.dependent.clone()).pow(1 - n),
+                    factor.pow(-1),
+                ]),
+                Expr::Neg(Box::new(particular)),
+                Expr::Neg(Box::new(constant)),
+            ]);
+            return FirstOrderSolution::Implicit(rewriter.rewritten_expr(relation));
+        }
+        if let Some(profile) = self.homogeneous_profile() {
+            let y = Expr::Symbol(self.dependent.clone());
+            let gap =
+                rewriter.rewritten_expr(Expr::Add(vec![profile, Expr::Neg(Box::new(y.clone()))]));
+            let ratio = Expr::Mul(vec![y, Expr::Symbol(x.clone()).pow(-1)]);
+            let integral = match gap == zero {
+                true => return FirstOrderSolution::Unknown,
+                false => gap.pow(-1).integrated(&self.dependent),
+            };
+            let closes = std::iter::once(&integral)
+                .chain(integral.descendants())
+                .all(|node| !matches!(node, Expr::Integral { .. }));
+            if closes {
+                let relation = Expr::Add(vec![
+                    integral.substituted(self.dependent.clone(), &ratio),
+                    Expr::Neg(Box::new(Expr::elementary(
+                        Elementary::Log,
+                        Expr::Symbol(x.clone()),
+                    ))),
+                    Expr::Neg(Box::new(constant)),
+                ]);
+                return FirstOrderSolution::Implicit(rewriter.rewritten_expr(relation));
+            }
         }
         FirstOrderSolution::Unknown
     }
@@ -238,6 +361,83 @@ mod tests {
     }
 
     #[test]
+    fn a_bernoulli_relation_is_constant_along_the_flow() {
+        for slope in [
+            "y + x y^3",
+            "y / x - y^2",
+            "sin(x) y + exp(x) / y",
+            "x y + y^-2",
+        ] {
+            assert!(
+                equation(slope).bernoulli_coefficients().is_some(),
+                "{slope}"
+            );
+            let FirstOrderSolution::Implicit(relation) = solution(slope) else {
+                panic!("{slope} is a Bernoulli equation");
+            };
+            assert!(relation.contains_symbol(&Symbol::new("C")), "{slope}");
+            let along = Expr::Add(vec![
+                Expr::d(Symbol::new("x"), relation.clone()),
+                Expr::Mul(vec![Expr::d(Symbol::new("y"), relation), expr(slope)]),
+            ]);
+            assert_eq!(rewrite(along), expr("0"), "{slope}");
+        }
+    }
+
+    #[test]
+    fn the_bernoulli_coefficients_rebuild_the_slope() {
+        let (a, b, n) = equation("2 y / x - x^2 y^3")
+            .bernoulli_coefficients()
+            .unwrap();
+
+        assert_eq!(
+            (a, b, n),
+            (rewrite(expr("0 - x^2")), rewrite(expr("2 / x")), 3)
+        );
+        assert_eq!(equation("x + y^2").bernoulli_coefficients(), None);
+        assert_eq!(equation("y + y^2 + y^3").bernoulli_coefficients(), None);
+        assert_eq!(equation("y + sin(y)").bernoulli_coefficients(), None);
+    }
+
+    #[test]
+    fn a_homogeneous_relation_is_constant_along_the_flow_on_a_curve() {
+        // NOTE: the rewriter does not cancel sums in a denominator, so
+        // `F_x + F_y f` is compared with zero as a rational function of
+        // `x` along the curve `y = x^2 + 1`.
+        let slope = "y^2 / x^2 + 3 y / x + 1";
+        assert_eq!(
+            equation(slope).homogeneous_profile(),
+            Some(rewrite(expr("y^2 + 3 y + 1")))
+        );
+        let FirstOrderSolution::Implicit(relation) = solution(slope) else {
+            panic!("{slope} is homogeneous");
+        };
+        let along = Expr::Add(vec![
+            rewrite(Expr::d(Symbol::new("x"), relation.clone())),
+            Expr::Mul(vec![
+                rewrite(Expr::d(Symbol::new("y"), relation)),
+                expr(slope),
+            ]),
+        ])
+        .substituted(Symbol::new("y"), &expr("x^2 + 1"));
+
+        assert_eq!(
+            along.as_rational_function(&Symbol::new("x")),
+            expr("0").as_rational_function(&Symbol::new("x"))
+        );
+    }
+
+    #[test]
+    fn a_homogeneous_equation_whose_integral_does_not_close_is_unknown() {
+        assert!(
+            equation("exp(y / x) + y / x")
+                .homogeneous_profile()
+                .is_some()
+        );
+        assert_eq!(solution("exp(y / x) + y / x"), FirstOrderSolution::Unknown);
+    }
+
+    #[test]
     fn a_product_separates_as_written_and_not_once_expanded() {
         assert!(equation("x * (y^2 + 1)").separated().is_some());
         assert!(equation("x y^2 + x").separated().is_none());
@@ -247,6 +447,7 @@ mod tests {
     fn a_slope_that_mixes_the_variables_inside_a_function_is_unknown() {
         assert_eq!(solution("sin(x y)"), FirstOrderSolution::Unknown);
         assert_eq!(solution("x + y^2"), FirstOrderSolution::Unknown);
+        assert_eq!(equation("x + y").homogeneous_profile(), None);
     }
 
     #[test]
