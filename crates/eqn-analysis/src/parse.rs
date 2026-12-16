@@ -10,7 +10,8 @@ use crate::{Elementary, ElementaryExpr};
 /// The field's own arithmetic spellings
 /// ([`eqn_algebra::ring::SemiRing::ADD_SYMBOL`] and friends, `+ - * /` for the
 /// rationals) with `^n` for any integer literal `n`; `a / b` is `a * b^-1`. The
-/// functions are `exp`, `log`, `sin`, `cos`, and `D(f, x)` is the unevaluated
+/// functions are `exp`, `log`, `sin`, `cos`, `Int(f, x)` is an unevaluated
+/// antiderivative, and `D(f, x)` is the unevaluated
 /// derivative of `f` with respect to `x`.
 impl<F> FromAst for ElementaryExpr<F>
 where
@@ -26,9 +27,13 @@ where
             return RingElem::<F>::from_literal(&text).map(Self::Const);
         }
         match ast {
-            Ast::Ident(name) if name.parse::<Elementary>().is_ok() || name == "D" => Err(
-                ParseError::new(format!("`{name}` is a function; write `{name}(...)`")),
-            ),
+            Ast::Ident(name)
+                if name.parse::<Elementary>().is_ok() || name == "D" || name == "Int" =>
+            {
+                Err(ParseError::new(format!(
+                    "`{name}` is a function; write `{name}(...)`"
+                )))
+            }
             Ast::Ident(name) => Ok(Self::Symbol(Symbol::new(name))),
             Ast::Group(inner) => Self::from_ast(*inner),
             Ast::Prefix(op, inner) if op == F::SUB_SYMBOL => {
@@ -127,12 +132,16 @@ where
         }
     }
 
-    /// `D(f, x)`, or an elementary function of one argument.
+    /// `D(f, x)`, `Int(f, x)`, or an elementary function of one argument.
     fn call(name: String, mut args: Vec<Ast>) -> Result<Self, ParseError> {
-        if name == "D" {
+        if name == "D" || name == "Int" {
+            let verb = match name.as_str() {
+                "D" => "differentiates",
+                _ => "integrates",
+            };
             if args.len() != 2 {
                 return Err(ParseError::new(format!(
-                    "`D(f, x)` takes two arguments, found {}",
+                    "`{name}(f, x)` takes two arguments, found {}",
                     args.len()
                 )));
             }
@@ -140,12 +149,15 @@ where
                 Ast::Ident(wrt) => Symbol::new(wrt),
                 other => {
                     return Err(ParseError::new(format!(
-                        "`D` differentiates with respect to a symbol, found `{other}`"
+                        "`{name}` {verb} with respect to a symbol, found `{other}`"
                     )));
                 }
             };
             let inner = Self::from_ast(args.pop().unwrap())?;
-            return Ok(Self::d(wrt, inner));
+            return Ok(match name.as_str() {
+                "D" => Self::d(wrt, inner),
+                _ => Self::integral(wrt, inner),
+            });
         }
         let kind = name.parse::<Elementary>()?;
         if args.len() != 1 {
@@ -178,7 +190,8 @@ impl<F: Field> ElementaryExpr<F> {
             .role(F::MUL_SYMBOL, Role::Product { commutative: true })?
             .role(F::DIV_SYMBOL, Role::Quotient)?
             .role("^", Role::Power)?
-            .role("D", Role::Derivative)
+            .role("D", Role::Derivative)?
+            .role("Int", Role::Integral)
     }
 }
 

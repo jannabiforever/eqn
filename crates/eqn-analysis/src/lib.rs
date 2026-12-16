@@ -24,6 +24,7 @@ use eqn_core::rewriter::Expression;
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
+mod integral;
 /// Solutions of linear differential equations as elementary functions.
 pub mod ode;
 mod ops;
@@ -52,7 +53,8 @@ pub enum Elementary {
 
 /// An expression tree over a field, closed under the elementary functions
 /// and differentiation. `Pow` takes any integer exponent, so `x^-1` is
-/// division. `D` is the unevaluated derivative `d(inner)/d(wrt)`; the
+/// division. `Integral` is an unevaluated antiderivative, which stays in
+/// normal forms. `D` is the unevaluated derivative `d(inner)/d(wrt)`; the
 /// rewriter eliminates it.
 #[derive_where::derive_where(Clone, Debug, Eq, PartialEq)]
 pub enum ElementaryExpr<F: Field> {
@@ -82,6 +84,15 @@ pub enum ElementaryExpr<F: Field> {
         /// The expression being differentiated.
         inner: Box<Self>,
     },
+    /// An antiderivative of `inner` with respect to `wrt`, not evaluated:
+    /// any one function whose derivative in `wrt` is `inner`. The rewriter
+    /// keeps it, and differentiating in `wrt` gives `inner` back.
+    Integral {
+        /// The variable of integration.
+        wrt: Symbol<F::Domain>,
+        /// The integrand.
+        inner: Box<Self>,
+    },
 }
 
 impl<F: Field> ElementaryExpr<F> {
@@ -97,6 +108,14 @@ impl<F: Field> ElementaryExpr<F> {
             inner: Box::new(inner),
         }
     }
+
+    /// The unevaluated antiderivative of `inner` with respect to `wrt`.
+    pub fn integral(wrt: Symbol<F::Domain>, inner: Self) -> Self {
+        Self::Integral {
+            wrt,
+            inner: Box::new(inner),
+        }
+    }
 }
 
 impl<F: Field> Expression for ElementaryExpr<F> {
@@ -108,7 +127,7 @@ impl<F: Field> Expression for ElementaryExpr<F> {
             Self::Neg(inner) | Self::Pow { base: inner, .. } | Self::Fn(_, inner) => {
                 std::slice::from_ref(inner)
             }
-            Self::D { inner, .. } => std::slice::from_ref(inner),
+            Self::D { inner, .. } | Self::Integral { inner, .. } => std::slice::from_ref(inner),
             Self::Add(v) | Self::Mul(v) => v,
         }
     }
@@ -119,7 +138,7 @@ impl<F: Field> Expression for ElementaryExpr<F> {
             Self::Neg(inner) | Self::Pow { base: inner, .. } | Self::Fn(_, inner) => {
                 std::slice::from_mut(inner)
             }
-            Self::D { inner, .. } => std::slice::from_mut(inner),
+            Self::D { inner, .. } | Self::Integral { inner, .. } => std::slice::from_mut(inner),
             Self::Add(v) | Self::Mul(v) => v,
         }
     }

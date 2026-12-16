@@ -210,6 +210,7 @@ impl Printer for LatexPrinter {
             | Math::Ratio(..)
             | Math::Multiple(..)
             | Math::Derivative(..)
+            | Math::Integral(..)
             | Math::Wedge(_) => Precedence::Product,
             Math::Power(..) | Math::Inverse(_) => Precedence::Power,
         }
@@ -399,6 +400,18 @@ impl Printer for LatexPrinter {
     ) -> fmt::Result {
         write!(out, "\\frac{{d}}{{d {}}} ", with_respect_to.printed(p))?;
         p.operand(p, of, Precedence::Power, out)
+    }
+
+    fn integral(
+        &self,
+        p: &dyn Printer,
+        of: &Math,
+        with_respect_to: &Math,
+        out: &mut dyn fmt::Write,
+    ) -> fmt::Result {
+        out.write_str("\\int ")?;
+        p.operand(p, of, Precedence::Product, out)?;
+        write!(out, " \\, d {}", with_respect_to.printed(p))
     }
 
     fn differential(&self, p: &dyn Printer, inner: &Math, out: &mut dyn fmt::Write) -> fmt::Result {

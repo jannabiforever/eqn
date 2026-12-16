@@ -17,6 +17,7 @@ enum Atom<F: Field> {
     Symbol(Symbol<F::Domain>),
     Fn(Elementary, ElementaryExpr<F>),
     Sum(ElementaryExpr<F>),
+    Integral(Symbol<F::Domain>, ElementaryExpr<F>),
 }
 
 impl<F: Field> Atom<F> {
@@ -25,6 +26,7 @@ impl<F: Field> Atom<F> {
             Atom::Symbol(s) => ElementaryExpr::Symbol(s),
             Atom::Fn(k, a) => ElementaryExpr::Fn(k, Box::new(a)),
             Atom::Sum(e) => e,
+            Atom::Integral(wrt, inner) => ElementaryExpr::integral(wrt, inner),
         }
     }
 }
@@ -99,6 +101,7 @@ impl<F: Field> ElementaryExpr<F> {
                 Add(_) => 5,
                 Neg(_) => 6,
                 D { .. } => 7,
+                Integral { .. } => 8,
             }
         }
 
@@ -123,7 +126,8 @@ impl<F: Field> ElementaryExpr<F> {
                 .find(|c| *c != Ordering::Equal)
                 .unwrap_or(s.len().cmp(&o.len())),
             (Neg(s), Neg(o)) => s.cmp_structural(o),
-            (D { wrt: sw, inner: si }, D { wrt: ow, inner: oi }) => {
+            (D { wrt: sw, inner: si }, D { wrt: ow, inner: oi })
+            | (Integral { wrt: sw, inner: si }, Integral { wrt: ow, inner: oi }) => {
                 sw.cmp(ow).then_with(|| si.cmp_structural(oi))
             }
             (a, b) => rank(a).cmp(&rank(b)),
@@ -155,6 +159,7 @@ impl<F: Field> ElementaryExpr<F> {
             ElementaryExpr::Pow { base, exponent } => base.pow_terms(exponent),
             ElementaryExpr::Fn(kind, arg) => arg.fn_terms(kind),
             ElementaryExpr::D { wrt, inner } => inner.derivative(&wrt).terms(),
+            ElementaryExpr::Integral { wrt, inner } => inner.integral_terms(wrt),
         }
     }
 
@@ -240,6 +245,19 @@ impl<F: Field> ElementaryExpr<F> {
         }
     }
 
+    /// An antiderivative of `self` in `wrt` as a term list: zero for the
+    /// integrand zero, and otherwise one opaque [`Atom::Integral`] factor
+    /// on the normalized integrand.
+    fn integral_terms(self, wrt: Symbol<F::Domain>) -> Vec<Term<F>> {
+        match Term::canonical(self.terms()) {
+            terms if terms.is_empty() => Vec::new(),
+            terms => vec![Term {
+                coeff: F::one(),
+                factors: vec![(Atom::Integral(wrt, Self::from_terms(terms)), 1)],
+            }],
+        }
+    }
+
     /// Symbolic differentiation on the raw tree (no normalization -- `terms`
     /// normalizes the result afterwards). Symbols are independent variables:
     /// `d(other symbol)/dx = 0`.
@@ -300,6 +318,13 @@ impl<F: Field> ElementaryExpr<F> {
                 Mul(vec![Neg(Box::new(Fn(Elementary::Sin, u))), du])
             }
             D { wrt: wrt2, inner } => inner.derivative(&wrt2).derivative(wrt),
+            // The fundamental theorem in the variable of integration, and
+            // differentiation under the integral sign in any other.
+            Integral { wrt: wrt2, inner } if wrt2 == *wrt => *inner,
+            Integral { wrt: wrt2, inner } => Integral {
+                wrt: wrt2,
+                inner: Box::new(inner.derivative(wrt)),
+            },
         }
     }
 
@@ -332,6 +357,7 @@ impl<F: Field> Atom<F> {
                 Atom::Symbol(_) => 0,
                 Atom::Fn(_, _) => 1,
                 Atom::Sum(_) => 2,
+                Atom::Integral(..) => 3,
             }
         }
 
@@ -339,6 +365,9 @@ impl<F: Field> Atom<F> {
             (Atom::Symbol(s), Atom::Symbol(o)) => s.cmp(o),
             (Atom::Fn(sk, sa), Atom::Fn(ok, oa)) => sk.cmp(ok).then_with(|| sa.cmp_structural(oa)),
             (Atom::Sum(s), Atom::Sum(o)) => s.cmp_structural(o),
+            (Atom::Integral(sw, si), Atom::Integral(ow, oi)) => {
+                sw.cmp(ow).then_with(|| si.cmp_structural(oi))
+            }
             (a, b) => rank(a).cmp(&rank(b)),
         }
     }

@@ -92,6 +92,9 @@ pub enum Math {
     Apply(String, Vec<Math>),
     /// The derivative of the first expression with respect to the second.
     Derivative(Box<Math>, Box<Math>),
+    /// An antiderivative of the first expression with respect to the
+    /// second.
+    Integral(Box<Math>, Box<Math>),
     /// The exterior derivative `d a`.
     Differential(Box<Math>),
     /// The wedge product `a_1 \wedge ... \wedge a_n`.
@@ -122,6 +125,7 @@ impl Math {
             Self::Operation(symbol, operands) => p.operation(p, symbol, operands, out),
             Self::Apply(name, arguments) => p.apply(p, name, arguments, out),
             Self::Derivative(of, with_respect_to) => p.derivative(p, of, with_respect_to, out),
+            Self::Integral(of, with_respect_to) => p.integral(p, of, with_respect_to, out),
             Self::Differential(inner) => p.differential(p, inner, out),
             Self::Wedge(factors) => p.wedge(p, factors, out),
             Self::Equation(lhs, rhs) => p.equation(p, lhs, rhs, out),
@@ -186,6 +190,7 @@ impl Lowering<'_> {
             Ast::Call(name, args) => match (role(name), args.as_slice()) {
                 (Some(Role::Quotient), [a]) => Math::Inverse(boxed(a)),
                 (Some(Role::Derivative), [of, x]) => Math::Derivative(boxed(of), boxed(x)),
+                (Some(Role::Integral), [of, x]) => Math::Integral(boxed(of), boxed(x)),
                 (Some(Role::Differential), [a]) => Math::Differential(boxed(a)),
                 _ => Math::Apply(name.clone(), args.iter().map(lower).collect()),
             },
@@ -487,6 +492,17 @@ pub trait Printer {
         out: &mut dyn fmt::Write,
     ) -> fmt::Result {
         self.fallback().derivative(p, of, with_respect_to, out)
+    }
+
+    /// See [`Math::Integral`].
+    fn integral(
+        &self,
+        p: &dyn Printer,
+        of: &Math,
+        with_respect_to: &Math,
+        out: &mut dyn fmt::Write,
+    ) -> fmt::Result {
+        self.fallback().integral(p, of, with_respect_to, out)
     }
 
     /// See [`Math::Differential`].
