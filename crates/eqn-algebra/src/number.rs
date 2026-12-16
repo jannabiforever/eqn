@@ -3,6 +3,7 @@ use std::num::NonZeroUsize;
 use std::ops::{Add, Mul, Neg};
 
 use eqn_core::op::BinaryOperator;
+use eqn_core::quotient::{Congruence, NormalForm, Quotient};
 use eqn_core::set::{N, Z};
 use num_integer::Integer;
 
@@ -10,6 +11,8 @@ use crate::field::fraction::{Frac, FracAdd, FracMul};
 use crate::ring::domain::{
     EuclideanDomain, Factorization, IntegralDomain, UniqueFactorizationDomain,
 };
+use crate::ring::ideal::Ideal;
+use crate::ring::quotient::QuotientRing;
 
 /// Addition of natural numbers.
 #[derive(BinaryOperator)]
@@ -187,12 +190,49 @@ impl PrimeSplitting {
     }
 }
 
+// ================================================================================
+// Integers modulo n
+// ================================================================================
+
+/// The ideal `n\mathbb{Z}` of the integers, for `n \ge 1`. A class is held
+/// by its representative in `[0, n)`.
+pub struct IntegerMultiples<const M: u64>;
+
+impl<const M: u64> IntegerMultiples<M> {
+    /// The hypothesis `n \ge 1`. The zero ideal is not presented this way:
+    /// its quotient is the integers themselves.
+    const POSITIVE: () = assert!(M >= 1, "the modulus of a residue class is positive");
+}
+
+impl<const M: u64> NormalForm<Z> for IntegerMultiples<M> {
+    fn reduce(element: Z) -> Z {
+        let () = Self::POSITIVE;
+        element.mod_floor(&Z::from(M))
+    }
+}
+
+impl<const M: u64> Congruence<ZAdd> for IntegerMultiples<M> {}
+impl<const M: u64> Congruence<ZMul> for IntegerMultiples<M> {}
+
+impl<const M: u64> Ideal for IntegerMultiples<M> {
+    type Ring = (ZAdd, ZMul);
+}
+
+/// The residue classes of the integers modulo `n`, the set
+/// `\mathbb{Z} / n\mathbb{Z}`.
+pub type Zn<const M: u64> = Quotient<Z, IntegerMultiples<M>>;
+
+/// The ring `\mathbb{Z} / n\mathbb{Z}`. It is a field exactly when `n` is
+/// prime, and has zero divisors when `n` is composite.
+pub type IntegersModulo<const M: u64> = QuotientRing<IntegerMultiples<M>>;
+
 #[cfg(test)]
 mod tests {
     use eqn_core::op::{Associative, Commutative, Identity, Inverse};
 
     use super::*;
     use crate::field::fraction::Fraction;
+    use crate::ring::{Ring, SemiRing};
 
     /// `a, b, c` drawn from each domain, wide enough to leave the machine
     /// words behind.
@@ -299,5 +339,41 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn residues_modulo_twelve_satisfy_the_ring_laws() {
+        let class = |value: i64| Zn::<12>::new(Z::from(value));
+        type R = IntegersModulo<12>;
+
+        for a in -13..13 {
+            assert_eq!(class(a), class(a + 12));
+            assert_eq!(R::add(class(a), R::negate(class(a))), R::zero());
+            for b in -13..13 {
+                assert_eq!(R::add(class(a), class(b)), class(a + b));
+                assert_eq!(R::multiply(class(a), class(b)), class(a * b));
+                assert_eq!(
+                    R::multiply(class(a), class(b)),
+                    R::multiply(class(b), class(a))
+                );
+                for c in [0, 1, 5, 11] {
+                    assert_eq!(
+                        R::multiply(class(a), R::add(class(b), class(c))),
+                        R::add(
+                            R::multiply(class(a), class(b)),
+                            R::multiply(class(a), class(c))
+                        )
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_composite_modulus_has_zero_divisors() {
+        let class = |value: i64| Zn::<12>::new(Z::from(value));
+        assert_eq!(IntegersModulo::<12>::multiply(class(3), class(4)), class(0));
+        assert_ne!(class(3), class(0));
+        assert_ne!(class(4), class(0));
     }
 }
