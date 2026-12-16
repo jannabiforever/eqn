@@ -24,6 +24,8 @@ use eqn_core::rewriter::Expression;
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
+/// Solutions of linear differential equations as elementary functions.
+pub mod ode;
 mod ops;
 mod parse;
 mod print;

@@ -58,6 +58,7 @@ dependencies = [
  "eqn-algebra",
  "eqn-core",
  "eqn-parser",
+ "eqn-poly",
 ]
 
 [[package]]
@@ -109,7 +110,6 @@ dependencies = [
  "anyhow",
  "derive-where",
  "eqn-algebra",
- "eqn-analysis",
  "eqn-core",
  "eqn-parser",
  "num-integer",

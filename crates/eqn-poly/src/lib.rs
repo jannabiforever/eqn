@@ -26,6 +26,7 @@ use eqn_core::symbol::Symbol;
 
 /// Polynomial congruences in the integers modulo `n`.
 pub mod congruence;
+pub mod constant_coefficients;
 mod domain;
 pub mod factor;
 /// Finite fields `F_{p^n}` as quotients `F_p[x] / (M)` by an irreducible `M`.
