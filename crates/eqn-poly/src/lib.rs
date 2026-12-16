@@ -35,6 +35,7 @@ pub mod finite_field;
 pub mod groebner;
 pub mod linear_system;
 mod parse;
+pub mod polynomial_system;
 mod print;
 pub mod solver;
 pub mod univariate;
