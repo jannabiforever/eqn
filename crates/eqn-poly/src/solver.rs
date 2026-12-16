@@ -29,7 +29,7 @@ impl<R: CommutativeRing> Polynomial<R> {
     }
 
     /// The equation `self = 0`, as the condition a solver returns.
-    fn into_condition(self) -> SolutionSet<RingExpr<R>> {
+    pub(crate) fn into_condition(self) -> SolutionSet<RingExpr<R>> {
         SolutionSet::Condition(Equation::new(self.into_expr(), RingExpr::Const(R::zero())))
     }
 }
