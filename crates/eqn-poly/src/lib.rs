@@ -38,6 +38,8 @@ pub mod linear_system;
 /// Ore polynomial rings: linear differential and recurrence operators.
 pub mod ore;
 mod parse;
+/// Polynomial solutions of linear differential and recurrence equations.
+pub mod polynomial_solutions;
 pub mod polynomial_system;
 mod print;
 pub mod solver;

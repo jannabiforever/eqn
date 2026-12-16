@@ -1,3 +1,4 @@
+use crate::field::Field;
 use crate::ring::domain::EuclideanDomain;
 use crate::ring::{Ring, RingElem};
 
@@ -185,6 +186,52 @@ impl<R: EuclideanDomain> Matrix<R> {
             }
         }
         pivots
+    }
+}
+
+impl<F: Field> Matrix<F> {
+    /// Brings the matrix to reduced row echelon form and returns the pivot
+    /// column of each of the leading rows: every pivot is one and the rest
+    /// of its column is zero.
+    pub fn reduce_rows(&mut self) -> Vec<usize> {
+        let mut pivots = Vec::new();
+        for column in 0..self.cols {
+            let rank = pivots.len();
+            let Some(row) =
+                (rank..self.row_count()).find(|&row| self.rows[row][column] != F::zero())
+            else {
+                continue;
+            };
+            self.swap_rows(rank, row);
+            self.scale_row(rank, &F::invert(self.rows[rank][column].clone()));
+            for other in (0..self.row_count()).filter(|&other| other != rank) {
+                let entry = self.rows[other][column].clone();
+                if entry != F::zero() {
+                    self.add_scaled_row(other, &F::negate(entry), rank);
+                }
+            }
+            pivots.push(column);
+        }
+        pivots
+    }
+
+    /// A basis of the kernel `\{v : A v = 0\}`, one vector per column
+    /// without a pivot: that coordinate is one, and the other coordinates
+    /// without a pivot are zero.
+    pub fn kernel(&self) -> Vec<Vec<RingElem<F>>> {
+        let mut reduced = self.clone();
+        let pivots = reduced.reduce_rows();
+        (0..self.cols)
+            .filter(|column| !pivots.contains(column))
+            .map(|free| {
+                let mut vector = vec![F::zero(); self.cols];
+                vector[free] = F::one();
+                for (row, &pivot) in pivots.iter().enumerate() {
+                    vector[pivot] = F::negate(reduced.rows[row][free].clone());
+                }
+                vector
+            })
+            .collect()
     }
 }
 
@@ -392,5 +439,31 @@ mod tests {
         let mut column = matrix(&[[12], [18], [30]]);
         column.echelon_rows(1);
         assert!([Z::from(6), Z::from(-6)].contains(column.entry(0, 0)));
+    }
+
+    #[test]
+    fn the_kernel_is_annihilated_and_has_the_dimension_of_the_nullity() {
+        use crate::number::{QAdd, QMul};
+
+        type Rationals = (QAdd, QMul);
+        let rational =
+            |n: i64| crate::number::Q::new(crate::field::fraction::Fraction::integral(Z::from(n)));
+        let a = Matrix::<Rationals>::from_rows(
+            [[1, 2, 3, 4], [2, 4, 6, 8], [0, 1, 1, 0]]
+                .map(|row| row.map(rational).to_vec())
+                .to_vec(),
+        );
+
+        let kernel = a.kernel();
+        assert_eq!(kernel.len(), 2);
+        for vector in &kernel {
+            let column = Matrix::from_rows(vector.iter().cloned().map(|v| vec![v]).collect());
+            assert_eq!(&a * &column, Matrix::zero(3, 1));
+        }
+        assert_ne!(kernel[0], kernel[1]);
+        assert_eq!(
+            Matrix::<Rationals>::identity(3).kernel(),
+            Vec::<Vec<_>>::new()
+        );
     }
 }
