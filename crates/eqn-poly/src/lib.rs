@@ -30,6 +30,9 @@ mod domain;
 pub mod factor;
 /// Finite fields `F_{p^n}` as quotients `F_p[x] / (M)` by an irreducible `M`.
 pub mod finite_field;
+/// Monomial orders, Groebner bases and ideals of polynomial rings over a
+/// field.
+pub mod groebner;
 pub mod linear_system;
 mod parse;
 mod print;
