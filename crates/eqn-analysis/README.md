@@ -68,7 +68,7 @@ applied at once instead of through a `D` node.
 
 ```rust
 use eqn_algebra::number::{QAdd, QMul};
-use eqn_algebra::ring::differential::DifferentialRing;
+use eqn_algebra::differential::DifferentialRing;
 use eqn_analysis::rewriter::ElementaryRewriter;
 use eqn_analysis::{ElementaryExpr, ElementaryFunctionRing};
 use eqn_core::rewriter::Expression;

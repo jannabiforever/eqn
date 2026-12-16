@@ -1,4 +1,4 @@
-use eqn_algebra::ring::differential::DifferentialRing;
+use eqn_algebra::differential::DifferentialRing;
 use eqn_algebra::ring::{Ring, SemiRing};
 use eqn_core::rewriter::Rewriter;
 

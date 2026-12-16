@@ -15,8 +15,8 @@
 
 use std::collections::BTreeSet;
 
+use eqn_algebra::differential::{Derivation, DerivationIndex, DifferentialRing};
 use eqn_algebra::ring::RingElem;
-use eqn_algebra::ring::differential::DifferentialRing;
 use eqn_core::rewriter::Expression;
 use eqn_core::symbol::Symbol;
 
@@ -36,7 +36,9 @@ pub(crate) const WEDGE_SYMBOLS: [&str; 2] = ["\u{2227}", r"\wedge"];
 /// A manifold is known to the library through its ring of functions.
 pub trait Manifold {
     /// The ring of 0-forms along the [`Chart`].
-    type Functions: DifferentialRing<Index: Clone + Into<RingElem<Self::Functions>>>;
+    type Functions: DifferentialRing<
+        Derivation: Derivation<Index: Clone + Into<RingElem<Self::Functions>>>,
+    >;
 
     /// The dimension of the manifold.
     const DIM: usize;
@@ -46,7 +48,7 @@ pub trait Manifold {
 pub type ZeroForm<M> = RingElem<<M as Manifold>::Functions>;
 
 /// A coordinate on the manifold `M`.
-pub type Coordinate<M> = <<M as Manifold>::Functions as DifferentialRing>::Index;
+pub type Coordinate<M> = DerivationIndex<<M as Manifold>::Functions>;
 
 /// A differential form on the manifold `M`, as an expression tree.
 #[derive_where::derive_where(Clone, Debug, Eq, PartialEq; ZeroForm<M>)]

@@ -17,8 +17,8 @@ use std::marker::PhantomData;
 use std::num::NonZeroUsize;
 use std::ops::{Add, Mul, Neg};
 
+use eqn_algebra::differential::{Additive, Commuting, Derivation, DifferentialRing, Leibniz};
 use eqn_algebra::module::{Module, ModuleElem, ModuleScalar};
-use eqn_algebra::ring::differential::DifferentialRing;
 use eqn_algebra::ring::{CommutativeRing, RingElem, RingExpr, SemiRing};
 use eqn_core::op::BinaryOperator;
 use eqn_core::set::Set;
@@ -305,11 +305,15 @@ impl<R: CommutativeRing> Module for PolynomialRing<R> {
     }
 }
 
-/// The free commutative `R`-algebra on its symbols, with `\partial/\partial s`.
-impl<R: CommutativeRing> DifferentialRing for PolynomialRing<R> {
+/// The partial derivatives `\partial/\partial s` of polynomials, one per
+/// symbol `s`.
+pub struct PartialDerivative<R: CommutativeRing>(PhantomData<R>);
+
+impl<R: CommutativeRing> Derivation for PartialDerivative<R> {
+    type Domain = Polynomial<R>;
     type Index = Symbol<R::Domain>;
 
-    fn derive(a: RingElem<Self>, s: &Self::Index) -> RingElem<Self> {
+    fn apply(a: Polynomial<R>, s: &Self::Index) -> Polynomial<R> {
         a.terms
             .into_iter()
             .filter_map(|(monomial, coefficient)| {
@@ -318,6 +322,15 @@ impl<R: CommutativeRing> DifferentialRing for PolynomialRing<R> {
             })
             .collect()
     }
+}
+
+impl<R: CommutativeRing> Additive<PolynomialAdd<R>> for PartialDerivative<R> {}
+impl<R: CommutativeRing> Leibniz<PolynomialAdd<R>, PolynomialMul<R>> for PartialDerivative<R> {}
+impl<R: CommutativeRing> Commuting for PartialDerivative<R> {}
+
+/// The free commutative `R`-algebra on its symbols, with `\partial/\partial s`.
+impl<R: CommutativeRing> DifferentialRing for PolynomialRing<R> {
+    type Derivation = PartialDerivative<R>;
 }
 
 #[cfg(test)]

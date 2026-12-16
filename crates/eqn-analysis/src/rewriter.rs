@@ -490,7 +490,7 @@ mod tests {
 
     #[test]
     fn derive_agrees_with_the_d_route() {
-        use eqn_algebra::ring::differential::DifferentialRing;
+        use eqn_algebra::differential::DifferentialRing;
 
         type Ring = crate::ElementaryFunctionRing<(QAdd, QMul)>;
 
@@ -505,6 +505,42 @@ mod tests {
             rewriter.rewritten_expr(Ring::derive(expr("sin(x)"), &x)),
             rewrite("D(sin(x), x)")
         );
+    }
+
+    #[test]
+    fn differentiation_is_additive_satisfies_leibniz_and_commutes() {
+        use eqn_algebra::differential::DifferentialRing;
+        use eqn_algebra::ring::SemiRing;
+
+        type Ring = crate::ElementaryFunctionRing<(QAdd, QMul)>;
+
+        let rewriter = ElementaryRewriter::new();
+        let normal = |e| rewriter.rewritten_expr(e);
+        let samples = ["3", "x^2 y", "sin(x y)", "exp(x) + y", "log(x) cos(y)"].map(expr);
+        let (x, y) = (Symbol::new("x"), Symbol::new("y"));
+
+        for a in &samples {
+            for b in &samples {
+                assert_eq!(
+                    normal(Ring::derive(Ring::add(a.clone(), b.clone()), &x)),
+                    normal(Ring::add(
+                        Ring::derive(a.clone(), &x),
+                        Ring::derive(b.clone(), &x)
+                    ))
+                );
+                assert_eq!(
+                    normal(Ring::derive(Ring::multiply(a.clone(), b.clone()), &x)),
+                    normal(Ring::add(
+                        Ring::multiply(Ring::derive(a.clone(), &x), b.clone()),
+                        Ring::multiply(a.clone(), Ring::derive(b.clone(), &x)),
+                    ))
+                );
+            }
+            assert_eq!(
+                normal(Ring::derive(Ring::derive(a.clone(), &x), &y)),
+                normal(Ring::derive(Ring::derive(a.clone(), &y), &x))
+            );
+        }
     }
 
     fn assert_idempotent<R: Rewriter>(rewriter: &R, expr: R::Expr)
