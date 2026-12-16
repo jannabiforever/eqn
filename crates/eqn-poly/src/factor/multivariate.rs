@@ -81,7 +81,7 @@ impl<D: Set> Monomial<D> {
     }
 
     /// The quotient `self / divisor`, when `divisor` divides `self`.
-    fn checked_div(&self, divisor: &Self) -> Option<Self> {
+    pub(crate) fn checked_div(&self, divisor: &Self) -> Option<Self> {
         let mut quotient = self.0.clone();
         for (s, e) in &divisor.0 {
             let exponent = quotient.remove(s)?.get().checked_sub(e.get())?;
@@ -141,7 +141,7 @@ impl<F: Field> Polynomial<F> {
     /// The quotient by `divisor`, when `divisor` divides `self`: the single
     /// polynomial `divisor` is a Groebner basis of the ideal it generates,
     /// so division by it leaves no remainder exactly when it divides.
-    fn checked_div(&self, divisor: &Self) -> Option<Self> {
+    pub(crate) fn checked_div(&self, divisor: &Self) -> Option<Self> {
         let (lead, lead_coefficient) = divisor.leading_term()?;
         let inverse = F::invert(lead_coefficient);
         let mut quotient = Self::zero();
