@@ -31,6 +31,25 @@ pub trait Associative: BinaryOperator {}
 /// `Op(a, b) == Op(b, a)` for all `a`, `b` in the domain.
 pub trait Commutative: BinaryOperator {}
 
+/// Marks a binary operation as idempotent:
+///
+/// `Op(a, a) == a` for all `a` in the domain.
+pub trait Idempotent: BinaryOperator {}
+
+/// Marks a binary operation as absorbing the operation `Other` on the
+/// same domain:
+///
+/// `Op(a, Other(a, b)) == a` for all `a`, `b` in the domain.
+pub trait Absorbs<Other: BinaryOperator<Domain = Self::Domain>>: BinaryOperator {}
+
+/// Marks a binary operation as distributing over the operation `Other`
+/// on the same domain, from both sides:
+///
+/// `Op(a, Other(b, c)) == Other(Op(a, b), Op(a, c))` and
+/// `Op(Other(b, c), a) == Other(Op(b, a), Op(c, a))` for all `a`, `b`,
+/// `c` in the domain.
+pub trait DistributesOver<Other: BinaryOperator<Domain = Self::Domain>>: BinaryOperator {}
+
 /// Marks a binary operation as having an identity element in the domain.
 ///
 /// `identity()` is an element `e` such that for all `a` in the domain,

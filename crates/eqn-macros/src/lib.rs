@@ -38,9 +38,10 @@ pub fn derive_set(input: TokenStream) -> TokenStream {
 /// `identity` and `inverse` are optional and add `Identity` / `Inverse` impls;
 /// `inverse` needs `inverse_symbol`.
 ///
-/// The bare flags `associative` and `commutative` add the `Associative` and
-/// `Commutative` markers. A law that holds only under a hypothesis lists the
-/// hypothesis as where-predicates, which join the type's own where clause:
+/// The bare flags `associative`, `commutative` and `idempotent` add the
+/// `Associative`, `Commutative` and `Idempotent` markers. A law that holds only
+/// under a hypothesis lists the hypothesis as where-predicates, which join the
+/// type's own where clause:
 ///
 /// ```ignore
 /// #[derive(BinaryOperator)]
@@ -64,6 +65,7 @@ pub fn derive_binary_operator(input: TokenStream) -> TokenStream {
         inverse,
         associative,
         commutative,
+        idempotent,
     } = op;
     let elem = quote!(#domain);
 
@@ -81,6 +83,7 @@ pub fn derive_binary_operator(input: TokenStream) -> TokenStream {
     };
     let associative = law(associative, parse_quote!(::eqn_core::op::Associative));
     let commutative = law(commutative, parse_quote!(::eqn_core::op::Commutative));
+    let idempotent = law(idempotent, parse_quote!(::eqn_core::op::Idempotent));
 
     let identity = identity.map(|id| {
         quote! {
@@ -115,6 +118,7 @@ pub fn derive_binary_operator(input: TokenStream) -> TokenStream {
         #inverse
         #associative
         #commutative
+        #idempotent
     }
     .into()
 }
@@ -128,6 +132,7 @@ struct Operator {
     /// `Some` when the law is declared, holding its hypotheses (often none).
     associative: Option<Punctuated<WherePredicate, Token![,]>>,
     commutative: Option<Punctuated<WherePredicate, Token![,]>>,
+    idempotent: Option<Punctuated<WherePredicate, Token![,]>>,
 }
 
 impl Operator {
@@ -144,9 +149,9 @@ impl Operator {
             })?;
         let mut domain: Option<Type> = None;
         let mut fields: [Option<Expr>; 5] = Default::default();
-        let mut laws: [Option<Punctuated<WherePredicate, Token![,]>>; 2] = Default::default();
+        let mut laws: [Option<Punctuated<WherePredicate, Token![,]>>; 3] = Default::default();
         const KEYS: [&str; 5] = ["symbol", "apply", "identity", "inverse", "inverse_symbol"];
-        const LAWS: [&str; 2] = ["associative", "commutative"];
+        const LAWS: [&str; 3] = ["associative", "commutative", "idempotent"];
         attr.parse_nested_meta(|meta| {
             if let Some(i) = LAWS.iter().position(|key| meta.path.is_ident(key)) {
                 laws[i] = Some(if meta.input.peek(syn::token::Paren) {
@@ -174,7 +179,7 @@ impl Operator {
             Ok(())
         })?;
         let [symbol, apply, identity, inverse, inverse_symbol] = fields;
-        let [associative, commutative] = laws;
+        let [associative, commutative, idempotent] = laws;
         let missing = |what: &str| syn::Error::new_spanned(attr, format!("missing `{what}`"));
         let domain = domain.ok_or_else(|| missing("domain = D"))?;
         let inverse = match (inverse, inverse_symbol) {
@@ -191,6 +196,7 @@ impl Operator {
             inverse,
             associative,
             commutative,
+            idempotent,
         })
     }
 }
