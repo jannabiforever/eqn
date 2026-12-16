@@ -34,6 +34,8 @@ pub mod finite_field;
 /// field.
 pub mod groebner;
 pub mod linear_system;
+/// Ore polynomial rings: linear differential and recurrence operators.
+pub mod ore;
 mod parse;
 pub mod polynomial_system;
 mod print;
