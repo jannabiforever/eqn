@@ -1,0 +1,23 @@
+[package]
+name = "eqn-verified"
+version = "0.0.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+# NOTE: a workspace of its own, so that the `eqn` workspace and its
+# toolchain never see this package.
+[workspace]
+
+# NOTE: these are the crates of the Verus release named in
+# `.github/workflows/verus.yml`. The two move together.
+[dependencies]
+vstd = "=0.0.0-2026-12-13-1030"
+# NOTE: `decreases_to!` expands to a path into this crate.
+verus_builtin_macros = "=0.0.0-2026-12-13-1030"
+
+[package.metadata.verus]
+verify = true
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(verus_only)'] }
