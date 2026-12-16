@@ -24,6 +24,40 @@ pub enum Ast {
 }
 
 impl Ast {
+    /// `lhs op rhs`
+    pub fn infix(op: &str, lhs: Ast, rhs: Ast) -> Self {
+        Self::Infix(op.to_owned(), Box::new(lhs), Box::new(rhs))
+    }
+
+    /// `(self)`
+    pub fn grouped(self) -> Self {
+        Self::Group(Box::new(self))
+    }
+
+    /// The literal `value` displays as, with a leading minus sign written
+    /// as the prefix operator `negation`, as [`literal`](Self::literal)
+    /// reads it: `3` or `-3`.
+    pub fn literal_of(value: &impl fmt::Display, negation: &str) -> Self {
+        let text = value.to_string();
+        match text.strip_prefix('-') {
+            Some(magnitude) if !magnitude.is_empty() => Self::Prefix(
+                negation.to_owned(),
+                Box::new(Self::Number(magnitude.to_owned())),
+            ),
+            _ => Self::Number(text),
+        }
+    }
+
+    /// The prefix operator `op` applied to `inner`, which is grouped when
+    /// it is a numeral, so that `-(3)` is not read as the literal `-3`.
+    pub fn prefixed(op: &str, inner: Ast) -> Self {
+        let inner = match inner {
+            Self::Number(_) => inner.grouped(),
+            inner => inner,
+        };
+        Self::Prefix(op.to_owned(), Box::new(inner))
+    }
+
     /// The text of a numeric literal, or of one under the prefix operator
     /// `negation`: `3` or `-3`.
     pub fn literal(&self, negation: &str) -> Option<String> {

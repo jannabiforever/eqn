@@ -172,13 +172,6 @@ impl<const P: u64> fmt::Display for Fp<P> {
     }
 }
 
-/// The least nonnegative residue.
-impl<const P: u64> eqn_core::print::ToMath for Fp<P> {
-    fn to_math(&self) -> eqn_core::print::Math {
-        eqn_core::print::Math::Number(self.value.to_string())
-    }
-}
-
 impl<const P: u64> From<u64> for Fp<P> {
     fn from(value: u64) -> Self {
         Self::new(value)

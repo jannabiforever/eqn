@@ -37,10 +37,3 @@ impl<D: Set> std::fmt::Display for Symbol<D> {
         self.name.fmt(f)
     }
 }
-
-/// A symbol is written by its name.
-impl<D: Set> crate::print::ToMath for Symbol<D> {
-    fn to_math(&self) -> crate::print::Math {
-        crate::print::Math::Symbol(self.name.clone())
-    }
-}

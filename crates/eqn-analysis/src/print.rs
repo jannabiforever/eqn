@@ -2,8 +2,7 @@ use std::fmt;
 
 use eqn_algebra::field::Field;
 use eqn_algebra::ring::RingElem;
-use eqn_core::print::plain::Plain;
-use eqn_core::print::{Math, ToMath};
+use eqn_parser::{Ast, Grammar, ToAst};
 
 use crate::{Elementary, ElementaryExpr};
 
@@ -22,68 +21,83 @@ impl fmt::Display for Elementary {
 
 impl<F: Field> ElementaryExpr<F>
 where
-    RingElem<F>: ToMath,
+    RingElem<F>: fmt::Display,
 {
-    /// The expression as a factor of a product: `x^-1` after the first
-    /// factor is a division by `x`.
-    fn factor_math(&self, first: bool) -> Math {
+    /// The expression as a term, in parentheses when it is a sum that
+    /// would otherwise flatten into the one it is a term of.
+    fn term_ast(&self) -> Ast {
         match self {
-            Self::Pow { base, exponent: -1 } if !first => {
-                Math::Reciprocal(Box::new(base.to_math()))
+            Self::Add(v) if v.len() > 1 => self.to_ast().grouped(),
+            term => term.to_ast(),
+        }
+    }
+
+    /// The expression as a factor, in parentheses when it is a product
+    /// that would otherwise flatten into the one it is a factor of.
+    fn factor_ast(&self) -> Ast {
+        match self {
+            Self::Mul(v) if v.len() > 1 => self.to_ast().grouped(),
+            factor => factor.to_ast(),
+        }
+    }
+}
+
+/// Sums with differences, products with divisions (`x^-1` after the first
+/// factor is a division by `x`), integer powers, the elementary functions
+/// applied to their argument, and derivatives `D(f, x)`.
+impl<F: Field> ToAst for ElementaryExpr<F>
+where
+    RingElem<F>: fmt::Display,
+{
+    fn notation() -> anyhow::Result<Grammar> {
+        Self::syntax()
+    }
+
+    fn to_ast(&self) -> Ast {
+        match self {
+            Self::Const(c) => Ast::literal_of(c, "-"),
+            Self::Symbol(s) => Ast::Ident(s.name().to_owned()),
+            Self::Neg(inner) => Ast::prefixed(F::SUB_SYMBOL, inner.to_ast()),
+            Self::Add(v) if v.is_empty() => Ast::literal_of(&F::zero(), "-"),
+            Self::Mul(v) if v.is_empty() => Ast::literal_of(&F::one(), "-"),
+            Self::Add(terms) => {
+                let mut terms = terms.iter();
+                let first = terms.next().expect("the sum is not empty");
+                terms.fold(first.term_ast(), |lhs, term| match term {
+                    Self::Neg(inner) => Ast::infix(F::SUB_SYMBOL, lhs, inner.term_ast()),
+                    term => Ast::infix(F::ADD_SYMBOL, lhs, term.term_ast()),
+                })
+            }
+            Self::Mul(factors) => {
+                let mut factors = factors.iter();
+                let first = factors.next().expect("the product is not empty");
+                factors.fold(first.factor_ast(), |lhs, factor| match factor {
+                    Self::Pow { base, exponent: -1 } => {
+                        Ast::infix(F::DIV_SYMBOL, lhs, base.factor_ast())
+                    }
+                    factor => Ast::infix(F::MUL_SYMBOL, lhs, factor.factor_ast()),
+                })
             }
             Self::Pow { base, exponent } => {
-                Math::Power(Box::new(base.to_math()), Box::new(exponent.to_math()))
+                Ast::infix("^", base.to_ast(), Ast::literal_of(exponent, "-"))
             }
-            other => other.to_math(),
+            Self::Fn(kind, arg) => Ast::Call(kind.to_string(), vec![arg.to_ast()]),
+            Self::D { wrt, inner } => Ast::Call(
+                "D".to_owned(),
+                vec![inner.to_ast(), Ast::Ident(wrt.name().to_owned())],
+            ),
         }
     }
 }
 
-/// Sums, commutative products with divisions, integer powers, the
-/// elementary functions applied to their argument, and derivatives. A
-/// negative power on its own is a one-factor product, so that a printer may
-/// write it as a fraction.
-impl<F: Field> ToMath for ElementaryExpr<F>
-where
-    RingElem<F>: ToMath,
-{
-    fn to_math(&self) -> Math {
-        match self {
-            Self::Const(c) => c.to_math(),
-            Self::Symbol(s) => s.to_math(),
-            Self::Neg(inner) => Math::Neg(Box::new(inner.to_math())),
-            Self::Add(v) if v.is_empty() => F::zero().to_math(),
-            Self::Mul(v) if v.is_empty() => F::one().to_math(),
-            Self::Add(terms) => Math::Sum(terms.iter().map(ToMath::to_math).collect()),
-            Self::Mul(factors) => Math::Product {
-                factors: factors
-                    .iter()
-                    .enumerate()
-                    .map(|(i, factor)| factor.factor_math(i == 0))
-                    .collect(),
-                commutative: true,
-            },
-            Self::Pow { exponent, .. } if *exponent < 0 => Math::Product {
-                factors: vec![self.factor_math(true)],
-                commutative: true,
-            },
-            Self::Pow { .. } => self.factor_math(true),
-            Self::Fn(kind, arg) => Math::Apply(kind.to_string(), vec![arg.to_math()]),
-            Self::D { wrt, inner } => {
-                Math::Derivative(Box::new(inner.to_math()), Box::new(wrt.to_math()))
-            }
-        }
-    }
-}
-
-/// The [`Plain`] text of the expression, which
+/// The source text of the expression, which
 /// [`FromStr`](std::str::FromStr) reads back.
 impl<F: Field> fmt::Display for ElementaryExpr<F>
 where
-    RingElem<F>: ToMath,
+    RingElem<F>: fmt::Display,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.to_math().write(&Plain, f)
+        self.write_source(f)
     }
 }
 

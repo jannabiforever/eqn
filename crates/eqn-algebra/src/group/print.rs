@@ -1,55 +1,74 @@
 use std::fmt;
 
-use eqn_core::print::plain::Plain;
-use eqn_core::print::{Math, ToMath};
+use eqn_parser::{Ast, Grammar, ToAst};
 
 use super::{Group, GroupExpr};
 use crate::monoid::MonoidElem;
 
-/// In additive notation (the operation spelled `+`) a sum, with inverses as
-/// negations and powers as multiples; otherwise a product, with inverses as
-/// inverses and powers as powers.
-impl<G: Group> ToMath for GroupExpr<G>
+impl<G: Group> GroupExpr<G>
 where
-    MonoidElem<G>: ToMath,
+    MonoidElem<G>: fmt::Display,
 {
-    fn to_math(&self) -> Math {
-        let additive = G::SYMBOL == "+";
+    /// The inverse of `inner`: `-x` in additive notation, `inv(x)`
+    /// otherwise.
+    fn inverse_ast(inner: &Self) -> Ast {
+        match Self::is_additive() {
+            true => Ast::prefixed(G::INVERSE_SYMBOL, inner.operand_ast()),
+            false => Ast::Call("inv".to_owned(), vec![inner.to_ast()]),
+        }
+    }
+
+    /// The expression as an operand of the operation, in parentheses when
+    /// it is itself an operation that would otherwise flatten into it.
+    fn operand_ast(&self) -> Ast {
         match self {
-            Self::Const(c) => c.to_math(),
-            Self::Symbol(s) => s.to_math(),
-            Self::Inv(inner) if additive => Math::Neg(Box::new(inner.to_math())),
-            Self::Inv(inner) => Math::Inverse(Box::new(inner.to_math())),
-            Self::Op(v) if v.is_empty() => G::identity().to_math(),
+            Self::Op(v) if v.len() > 1 => self.to_ast().grouped(),
+            operand => operand.to_ast(),
+        }
+    }
+}
+
+/// The operands joined by [`Monoid::SYMBOL`](crate::monoid::Monoid::SYMBOL),
+/// an inverted one after the first by [`Group::INVERSE_SYMBOL`]; inverses
+/// elsewhere as `-x` in additive notation and `inv(x)` otherwise, and
+/// powers as `x^n`.
+impl<G: Group> ToAst for GroupExpr<G>
+where
+    MonoidElem<G>: fmt::Display,
+{
+    fn notation() -> anyhow::Result<Grammar> {
+        Self::syntax()
+    }
+
+    fn to_ast(&self) -> Ast {
+        match self {
+            Self::Const(c) => Ast::literal_of(c, "-"),
+            Self::Symbol(s) => Ast::Ident(s.name().to_owned()),
+            Self::Inv(inner) => Self::inverse_ast(inner),
+            Self::Op(v) if v.is_empty() => Ast::literal_of(&G::identity(), "-"),
             Self::Op(v) => {
-                let operands = v.iter().map(ToMath::to_math).collect();
-                match G::SYMBOL {
-                    "+" => Math::Sum(operands),
-                    "*" => Math::Product {
-                        factors: operands,
-                        commutative: false,
-                    },
-                    symbol => Math::Operation(symbol.to_owned(), operands),
-                }
-            }
-            Self::Pow { base, exponent } if additive => {
-                Math::Multiple(Box::new(base.to_math()), Box::new(exponent.to_math()))
+                let mut operands = v.iter();
+                let first = operands.next().expect("the operation is not empty");
+                operands.fold(first.operand_ast(), |lhs, operand| match operand {
+                    Self::Inv(inner) => Ast::infix(G::INVERSE_SYMBOL, lhs, inner.operand_ast()),
+                    operand => Ast::infix(G::SYMBOL, lhs, operand.operand_ast()),
+                })
             }
             Self::Pow { base, exponent } => {
-                Math::Power(Box::new(base.to_math()), Box::new(exponent.to_math()))
+                Ast::infix("^", base.to_ast(), Ast::literal_of(exponent, "-"))
             }
         }
     }
 }
 
-/// The [`Plain`] text of the expression, which
+/// The source text of the expression, which
 /// [`FromStr`](std::str::FromStr) reads back.
 impl<G: Group> fmt::Display for GroupExpr<G>
 where
-    MonoidElem<G>: ToMath,
+    MonoidElem<G>: fmt::Display,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.to_math().write(&Plain, f)
+        self.write_source(f)
     }
 }
 

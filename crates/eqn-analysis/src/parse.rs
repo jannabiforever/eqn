@@ -3,7 +3,7 @@ use std::str::FromStr;
 use eqn_algebra::field::Field;
 use eqn_algebra::ring::RingElem;
 use eqn_core::symbol::Symbol;
-use eqn_parser::{Assoc, Ast, FromAst, FromLiteral, Grammar, ParseError};
+use eqn_parser::{Assoc, Ast, FromAst, FromLiteral, Grammar, ParseError, Role};
 
 use crate::{Elementary, ElementaryExpr};
 
@@ -18,15 +18,7 @@ where
     RingElem<F>: FromLiteral,
 {
     fn grammar() -> anyhow::Result<Grammar> {
-        Grammar::new()
-            .infix(F::ADD_SYMBOL, 1, Assoc::Left)?
-            .infix(F::SUB_SYMBOL, 1, Assoc::Left)?
-            .infix(F::MUL_SYMBOL, 2, Assoc::Left)?
-            .infix(F::DIV_SYMBOL, 2, Assoc::Left)?
-            .juxtaposition(F::MUL_SYMBOL)?
-            .prefix("-", 3)?
-            .prefix(F::SUB_SYMBOL, 3)?
-            .infix("^", 4, Assoc::Right)
+        Self::syntax()
     }
 
     fn from_ast(ast: Ast) -> Result<Self, ParseError> {
@@ -164,6 +156,29 @@ where
         }
         let arg = Self::from_ast(args.pop().unwrap())?;
         Ok(Self::elementary(kind, arg))
+    }
+}
+
+impl<F: Field> ElementaryExpr<F> {
+    /// The grammar of [`FromAst`], which [`ToAst`](eqn_parser::ToAst)
+    /// writes in too.
+    pub(crate) fn syntax() -> anyhow::Result<Grammar> {
+        Grammar::new()
+            .infix(F::ADD_SYMBOL, 1, Assoc::Left)?
+            .infix(F::SUB_SYMBOL, 1, Assoc::Left)?
+            .infix(F::MUL_SYMBOL, 2, Assoc::Left)?
+            .infix(F::DIV_SYMBOL, 2, Assoc::Left)?
+            .juxtaposition(F::MUL_SYMBOL)?
+            .prefix("-", 3)?
+            .prefix(F::SUB_SYMBOL, 3)?
+            .infix("^", 4, Assoc::Right)?
+            .role(F::ADD_SYMBOL, Role::Sum)?
+            .role(F::SUB_SYMBOL, Role::Difference)?
+            .role("-", Role::Difference)?
+            .role(F::MUL_SYMBOL, Role::Product { commutative: true })?
+            .role(F::DIV_SYMBOL, Role::Quotient)?
+            .role("^", Role::Power)?
+            .role("D", Role::Derivative)
     }
 }
 

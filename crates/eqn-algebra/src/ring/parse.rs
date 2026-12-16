@@ -2,7 +2,7 @@ use std::num::NonZeroUsize;
 use std::str::FromStr;
 
 use eqn_core::symbol::Symbol;
-use eqn_parser::{Assoc, Ast, FromAst, FromLiteral, Grammar, ParseError};
+use eqn_parser::{Assoc, Ast, FromAst, FromLiteral, Grammar, ParseError, Role};
 
 use super::{Ring, RingElem, RingExpr, SemiRing, SemiRingExpr};
 
@@ -16,12 +16,7 @@ where
     RingElem<SR>: FromLiteral,
 {
     fn grammar() -> anyhow::Result<Grammar> {
-        Grammar::new()
-            .infix(SR::ADD_SYMBOL, 1, Assoc::Left)?
-            .infix(SR::MUL_SYMBOL, 2, Assoc::Left)?
-            .juxtaposition(SR::MUL_SYMBOL)?
-            .prefix("-", 3)?
-            .infix("^", 4, Assoc::Right)
+        Self::syntax()
     }
 
     fn from_ast(ast: Ast) -> Result<Self, ParseError> {
@@ -57,6 +52,21 @@ where
 }
 
 impl<SR: SemiRing> SemiRingExpr<SR> {
+    /// The grammar of [`FromAst`], which [`ToAst`](eqn_parser::ToAst)
+    /// writes in too.
+    pub(crate) fn syntax() -> anyhow::Result<Grammar> {
+        Grammar::new()
+            .infix(SR::ADD_SYMBOL, 1, Assoc::Left)?
+            .infix(SR::MUL_SYMBOL, 2, Assoc::Left)?
+            .juxtaposition(SR::MUL_SYMBOL)?
+            .prefix("-", 3)?
+            .infix("^", 4, Assoc::Right)?
+            .role(SR::ADD_SYMBOL, Role::Sum)?
+            .role(SR::MUL_SYMBOL, Role::Product { commutative: false })?
+            .role("-", Role::Difference)?
+            .role("^", Role::Power)
+    }
+
     /// The `n` of `x^n`: a positive integer literal.
     fn exponent(ast: &Ast) -> Result<NonZeroUsize, ParseError> {
         ast.integer("-")
@@ -90,9 +100,7 @@ where
     RingElem<R>: FromLiteral,
 {
     fn grammar() -> anyhow::Result<Grammar> {
-        SemiRingExpr::<R>::grammar()?
-            .infix(R::SUB_SYMBOL, 1, Assoc::Left)?
-            .prefix(R::SUB_SYMBOL, 3)
+        Self::syntax()
     }
 
     fn from_ast(ast: Ast) -> Result<Self, ParseError> {
@@ -134,6 +142,15 @@ where
 }
 
 impl<R: Ring> RingExpr<R> {
+    /// The grammar of [`FromAst`], which [`ToAst`](eqn_parser::ToAst)
+    /// writes in too.
+    pub(crate) fn syntax() -> anyhow::Result<Grammar> {
+        SemiRingExpr::<R>::syntax()?
+            .infix(R::SUB_SYMBOL, 1, Assoc::Left)?
+            .prefix(R::SUB_SYMBOL, 3)?
+            .role(R::SUB_SYMBOL, Role::Difference)
+    }
+
     fn negated(self) -> Self {
         Self::Neg(Box::new(self))
     }
