@@ -1,0 +1,257 @@
+//! First-order ordinary differential equations `y' = f(x, y)` over the
+//! rationals, solved by reduction to integrals: linear equations by an
+//! integrating factor and separable equations by separating the
+//! variables. Integrals that do not close stay unevaluated.
+
+use eqn_algebra::number::{QAdd, QMul};
+use eqn_algebra::ring::SemiRing;
+use eqn_core::rewriter::{Expression, Rewriter};
+use eqn_core::symbol::Symbol;
+
+use crate::rewriter::ElementaryRewriter;
+use crate::{Elementary, ElementaryExpr};
+
+type Rationals = (QAdd, QMul);
+type Expr = ElementaryExpr<Rationals>;
+type Variable = Symbol<<Rationals as SemiRing>::Domain>;
+
+/// The differential equation `y' = f(x, y)` for an unknown function `y`
+/// of `x`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct FirstOrderEquation {
+    /// The independent variable `x`.
+    pub independent: Variable,
+    /// The unknown function `y`, written as a symbol.
+    pub dependent: Variable,
+    /// The slope `f(x, y)`.
+    pub slope: Expr,
+}
+
+/// The general solution of a [`FirstOrderEquation`], with one arbitrary
+/// constant.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum FirstOrderSolution {
+    /// `y` equals the expression, which is free of `y`.
+    Explicit(Expr),
+    /// The expression in `x` and `y` vanishes along every solution of
+    /// the family.
+    ///
+    /// NOTE: constant solutions `y = y_0` at the zeros of the factor in
+    /// `y` of a separable equation are not part of the family.
+    Implicit(Expr),
+    /// The equation is of none of the supported types.
+    Unknown,
+}
+
+impl FirstOrderEquation {
+    /// The equation `y' = slope` in the variable `independent` for the
+    /// unknown `dependent`.
+    pub fn new(independent: Variable, dependent: Variable, slope: Expr) -> Self {
+        Self {
+            independent,
+            dependent,
+            slope,
+        }
+    }
+
+    /// The coefficients `(a, b)`, free of `y`, with `f = a + b y`, when
+    /// the equation is linear.
+    pub fn linear_coefficients(&self) -> Option<(Expr, Expr)> {
+        let rewriter = ElementaryRewriter::new();
+        let y = Expr::Symbol(self.dependent.clone());
+        let b = rewriter.rewritten_expr(Expr::d(self.dependent.clone(), self.slope.clone()));
+        if b.contains_symbol(&self.dependent) {
+            return None;
+        }
+        let rest = Expr::Add(vec![
+            self.slope.clone(),
+            Expr::Neg(Box::new(Expr::Mul(vec![b.clone(), y]))),
+        ]);
+        let a = rewriter.rewritten_expr(rest);
+        (!a.contains_symbol(&self.dependent)).then_some((a, b))
+    }
+
+    /// The factors `(g, h)` with `f = g(x) h(y)`, `g` free of `y` and
+    /// `h` free of `x`, when the slope is written as such a product.
+    ///
+    /// NOTE: the factors are read off the products, powers and negations
+    /// of the slope as written, so `x (y + 1)` separates and its
+    /// expansion `x y + x` does not.
+    pub fn separated(&self) -> Option<(Expr, Expr)> {
+        let (mut g, mut h) = (Vec::new(), Vec::new());
+        self.separate(&self.slope, &mut g, &mut h)
+            .then_some((Expr::Mul(g), Expr::Mul(h)))
+    }
+
+    /// Sorts the factors of `f` into those free of `y` and those free of
+    /// `x`; false when a factor holds both.
+    fn separate(&self, f: &Expr, g: &mut Vec<Expr>, h: &mut Vec<Expr>) -> bool {
+        if !f.contains_symbol(&self.dependent) {
+            g.push(f.clone());
+            return true;
+        }
+        if !f.contains_symbol(&self.independent) {
+            h.push(f.clone());
+            return true;
+        }
+        match f {
+            Expr::Mul(factors) => factors.iter().all(|factor| self.separate(factor, g, h)),
+            Expr::Neg(inner) => {
+                g.push(Expr::Neg(Box::new(Expr::Const(Rationals::one()))));
+                self.separate(inner, g, h)
+            }
+            Expr::Pow { base, exponent } => {
+                let (mut g_base, mut h_base) = (Vec::new(), Vec::new());
+                let separates = self.separate(base, &mut g_base, &mut h_base);
+                g.push(Expr::Mul(g_base).pow(*exponent));
+                h.push(Expr::Mul(h_base).pow(*exponent));
+                separates
+            }
+            _ => false,
+        }
+    }
+
+    /// The general solution with the arbitrary constant `parameter`:
+    ///
+    /// - linear, `y' = a + b y`: `y = E (C + \int a / E)` with `E = \exp \int
+    ///   b`;
+    /// - separable, `y' = g(x) h(y)`: `\int 1 / h \, dy - \int g \, dx - C =
+    ///   0`.
+    ///
+    /// Integrals of rational functions are evaluated as far as
+    /// [`ElementaryExpr::integrated`] goes.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `parameter` is one of the two variables or occurs in
+    /// the slope.
+    pub fn solution(&self, parameter: &Variable) -> FirstOrderSolution {
+        assert!(
+            *parameter != self.independent
+                && *parameter != self.dependent
+                && !self.slope.contains_symbol(parameter),
+            "the arbitrary constant must be a fresh symbol"
+        );
+        let rewriter = ElementaryRewriter::new();
+        let x = &self.independent;
+        let constant = Expr::Symbol(parameter.clone());
+
+        if let Some((a, b)) = self.linear_coefficients() {
+            let factor =
+                rewriter.rewritten_expr(Expr::elementary(Elementary::Exp, b.integrated(x)));
+            let particular = rewriter
+                .rewritten_expr(Expr::Mul(vec![a, factor.clone().pow(-1)]))
+                .integrated(x);
+            let y = Expr::Mul(vec![factor, Expr::Add(vec![constant, particular])]);
+            return FirstOrderSolution::Explicit(rewriter.rewritten_expr(y));
+        }
+        if let Some((g, h)) = self.separated()
+            && rewriter.rewritten_expr(h.clone()) != Expr::Add(Vec::new())
+        {
+            let relation = Expr::Add(vec![
+                h.pow(-1).integrated(&self.dependent),
+                Expr::Neg(Box::new(g.integrated(x))),
+                Expr::Neg(Box::new(constant)),
+            ]);
+            return FirstOrderSolution::Implicit(rewriter.rewritten_expr(relation));
+        }
+        FirstOrderSolution::Unknown
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn expr(src: &str) -> Expr {
+        src.parse().unwrap()
+    }
+
+    fn rewrite(e: Expr) -> Expr {
+        ElementaryRewriter::new().rewritten_expr(e)
+    }
+
+    fn equation(slope: &str) -> FirstOrderEquation {
+        FirstOrderEquation::new(Symbol::new("x"), Symbol::new("y"), expr(slope))
+    }
+
+    fn solution(slope: &str) -> FirstOrderSolution {
+        equation(slope).solution(&Symbol::new("C"))
+    }
+
+    /// `y' - f(x, y)` along `y = value`.
+    fn defect(slope: &str, value: &Expr) -> Expr {
+        let slope = expr(slope).substituted(Symbol::new("y"), value);
+        rewrite(Expr::Add(vec![
+            Expr::d(Symbol::new("x"), value.clone()),
+            Expr::Neg(Box::new(slope)),
+        ]))
+    }
+
+    #[test]
+    fn an_explicit_solution_of_a_linear_equation_satisfies_it() {
+        for slope in [
+            "y",
+            "2 y + x",
+            "x^2",
+            "y / x + x",
+            "sin(x) y",
+            "cos(x) - y",
+            "0 - 2 y / x + exp(x)",
+        ] {
+            let FirstOrderSolution::Explicit(value) = solution(slope) else {
+                panic!("{slope} is linear");
+            };
+            assert!(!value.contains_symbol(&Symbol::new("y")), "{slope}");
+            assert!(value.contains_symbol(&Symbol::new("C")), "{slope}");
+            assert_eq!(defect(slope, &value), expr("0"), "{slope}");
+        }
+    }
+
+    #[test]
+    fn exponential_growth_is_solved_in_closed_form() {
+        assert_eq!(
+            solution("3 y"),
+            FirstOrderSolution::Explicit(rewrite(expr("C exp(3 x)")))
+        );
+        assert_eq!(
+            solution("x^2"),
+            FirstOrderSolution::Explicit(rewrite(expr("C + x^3 / 3")))
+        );
+    }
+
+    #[test]
+    fn an_implicit_solution_of_a_separable_equation_is_constant_along_the_flow() {
+        // NOTE: `F(x, y) = 0` along solutions exactly when
+        // `F_x + F_y f = 0`.
+        for slope in ["x y^2", "x / y", "exp(x) exp(y)", "sin(x) / cos(y)", "y^3"] {
+            let FirstOrderSolution::Implicit(relation) = solution(slope) else {
+                panic!("{slope} is separable and not linear");
+            };
+            assert!(relation.contains_symbol(&Symbol::new("C")), "{slope}");
+            let along = Expr::Add(vec![
+                Expr::d(Symbol::new("x"), relation.clone()),
+                Expr::Mul(vec![Expr::d(Symbol::new("y"), relation), expr(slope)]),
+            ]);
+            assert_eq!(rewrite(along), expr("0"), "{slope}");
+        }
+    }
+
+    #[test]
+    fn a_product_separates_as_written_and_not_once_expanded() {
+        assert!(equation("x * (y^2 + 1)").separated().is_some());
+        assert!(equation("x y^2 + x").separated().is_none());
+    }
+
+    #[test]
+    fn a_slope_that_mixes_the_variables_inside_a_function_is_unknown() {
+        assert_eq!(solution("sin(x y)"), FirstOrderSolution::Unknown);
+        assert_eq!(solution("x + y^2"), FirstOrderSolution::Unknown);
+    }
+
+    #[test]
+    #[should_panic(expected = "fresh symbol")]
+    fn the_arbitrary_constant_cannot_be_a_variable_of_the_equation() {
+        equation("y").solution(&Symbol::new("x"));
+    }
+}

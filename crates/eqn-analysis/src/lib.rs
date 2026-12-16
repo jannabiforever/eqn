@@ -24,6 +24,7 @@ use eqn_core::rewriter::Expression;
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
+pub mod first_order;
 mod integral;
 /// Solutions of linear differential equations as elementary functions.
 pub mod ode;
