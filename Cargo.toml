@@ -10,12 +10,20 @@ license = "MIT"
 repository = "https://github.com/jannabiforever/eqn"
 categories = ["mathematics", "science"]
 
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
 [workspace.dependencies]
 anyhow = "1.0.104"
 derive-where = "1.6.1"
 num-bigint = "0.5.1"
 num-integer = "0.1.47"
 thiserror = "2.0.20"
+
+# eqn-macros only
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }
 
 eqn-algebra = { path = "crates/eqn-algebra", version = "0.1.1" }
 eqn-analysis = { path = "crates/eqn-analysis", version = "0.1.1" }
