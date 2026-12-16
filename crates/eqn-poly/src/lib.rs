@@ -34,6 +34,8 @@ pub mod finite_field;
 /// Monomial orders, Groebner bases and ideals of polynomial rings over a
 /// field.
 pub mod groebner;
+/// Integration of rational functions.
+pub mod integration;
 pub mod linear_system;
 /// Ore polynomial rings: linear differential and recurrence operators.
 pub mod ore;
