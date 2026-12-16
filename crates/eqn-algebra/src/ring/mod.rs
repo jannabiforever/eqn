@@ -1,6 +1,6 @@
 use std::num::NonZeroUsize;
 
-use eqn_core::op::{Associative, BinaryOperator, Commutative, Identity, Inverse};
+use eqn_core::op::{Associative, BinaryOperator, Commutative, Idempotent, Identity, Inverse};
 use eqn_core::rewriter::Expression;
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
@@ -284,4 +284,22 @@ impl<R: Ring> From<SemiRingExpr<R>> for RingExpr<R> {
             },
         }
     }
+}
+
+/// A semi-ring whose addition is idempotent, such as the max-plus
+/// semi-ring: `a + a = a`. [`Idempotent`] declares this law.
+pub trait IdempotentSemiRing: SemiRing<Addition: Idempotent> {
+    /// The natural order: `a \le b` exactly when `a + b = b`.
+    fn le(a: &RingElem<Self>, b: &RingElem<Self>) -> bool {
+        Self::add(a.clone(), b.clone()) == *b
+    }
+}
+
+/// Classifies every semi-ring with an idempotent addition as an
+/// idempotent semi-ring.
+impl<S> IdempotentSemiRing for S
+where
+    S: SemiRing,
+    S::Addition: Idempotent,
+{
 }

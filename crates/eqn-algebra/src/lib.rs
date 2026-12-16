@@ -23,6 +23,8 @@ pub mod differential;
 pub mod field;
 /// Groups, abelian groups, and their quotients, rewriters and solvers.
 pub mod group;
+/// Lattices, distributive lattices and Boolean algebras.
+pub mod lattice;
 /// Matrices over a ring and their row operations.
 pub mod matrix;
 /// Modules over a ring.
