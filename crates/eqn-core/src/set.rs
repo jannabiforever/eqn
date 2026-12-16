@@ -19,7 +19,6 @@ macro_rules! impl_set {
 }
 
 impl_set!(
-    bool,
     i8,
     i16,
     i32,

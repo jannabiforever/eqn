@@ -1,14 +1,23 @@
 //! Lattices: two idempotent operations, a join and a meet, that absorb
 //! each other, with the distributive, bounded and Boolean refinements,
-//! and the usual instances on truth values, integers and naturals.
+//! the expressions over a lattice with their rewriters, and the usual
+//! instances on truth values, integers and naturals.
 
-use std::ops::{BitAnd, BitOr, Not};
+use std::fmt;
+use std::str::FromStr;
 
 use eqn_core::op::{
     Absorbs, Associative, BinaryOperator, Commutative, DistributesOver, Idempotent, Identity,
 };
+use eqn_core::rewriter::Expression;
 use eqn_core::set::{N, Set, Z};
+use eqn_core::symbol::Symbol;
 use num_integer::Integer;
+
+mod parse;
+mod print;
+/// Rewriters that normalize lattice expressions.
+pub mod rewriter;
 
 /// An element of a lattice.
 pub type LatticeElem<L> = <L as Lattice>::Domain;
@@ -114,17 +123,132 @@ pub trait BooleanAlgebra: DistributiveLattice + ComplementedLattice {}
 impl<L> BooleanAlgebra for L where L: DistributiveLattice + ComplementedLattice {}
 
 // ================================================================================
+// Expressions
+// ================================================================================
+
+/// An expression tree over a lattice: constants, named symbols, joins,
+/// meets and complements. The operands of a join or a meet are never
+/// empty, since a lattice need not have bounds.
+///
+/// NOTE: the complement is part of the tree for every lattice, and only
+/// the rewriter of a Boolean algebra gives it a meaning; the others keep
+/// it as an unknown.
+#[derive_where::derive_where(Clone, Debug, Eq, PartialEq)]
+pub enum LatticeExpr<L: Lattice> {
+    /// An element of the lattice.
+    Const(LatticeElem<L>),
+    /// A variable.
+    Symbol(Symbol<L::Domain>),
+    /// The join `a_1 \vee ... \vee a_n`.
+    Join(Vec<Self>),
+    /// The meet `a_1 \wedge ... \wedge a_n`.
+    Meet(Vec<Self>),
+    /// The complement `\neg a`.
+    Complement(Box<Self>),
+}
+
+impl<L: Lattice> LatticeExpr<L> {
+    /// The join `self \vee rhs`, as one flat join.
+    pub fn join(self, rhs: Self) -> Self {
+        let mut operands = match self {
+            Self::Join(operands) => operands,
+            lhs => vec![lhs],
+        };
+        match rhs {
+            Self::Join(more) => operands.extend(more),
+            rhs => operands.push(rhs),
+        }
+        Self::Join(operands)
+    }
+
+    /// The meet `self \wedge rhs`, as one flat meet.
+    pub fn meet(self, rhs: Self) -> Self {
+        let mut operands = match self {
+            Self::Meet(operands) => operands,
+            lhs => vec![lhs],
+        };
+        match rhs {
+            Self::Meet(more) => operands.extend(more),
+            rhs => operands.push(rhs),
+        }
+        Self::Meet(operands)
+    }
+
+    /// The complement `\neg self`.
+    pub fn complement(self) -> Self {
+        Self::Complement(Box::new(self))
+    }
+}
+
+impl<L: Lattice> Expression for LatticeExpr<L> {
+    type Domain = L::Domain;
+
+    fn children(&self) -> &[Self] {
+        match self {
+            Self::Const(_) | Self::Symbol(_) => &[],
+            Self::Join(operands) | Self::Meet(operands) => operands,
+            Self::Complement(inner) => std::slice::from_ref(inner),
+        }
+    }
+
+    fn children_mut(&mut self) -> &mut [Self] {
+        match self {
+            Self::Const(_) | Self::Symbol(_) => &mut [],
+            Self::Join(operands) | Self::Meet(operands) => operands,
+            Self::Complement(inner) => std::slice::from_mut(inner),
+        }
+    }
+
+    fn as_symbol(&self) -> Option<&Symbol<Self::Domain>> {
+        match self {
+            Self::Symbol(s) => Some(s),
+            _ => None,
+        }
+    }
+}
+
+impl<D: Set, L: Lattice<Domain = D>> From<Symbol<D>> for LatticeExpr<L> {
+    fn from(value: Symbol<D>) -> Self {
+        Self::Symbol(value)
+    }
+}
+
+// ================================================================================
 // Truth values
 // ================================================================================
 
+/// The two truth values, written `0` for falsity and `1` for truth.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct Truth(pub bool);
+
+impl Set for Truth {}
+
+impl fmt::Display for Truth {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(if self.0 { "1" } else { "0" })
+    }
+}
+
+impl FromStr for Truth {
+    type Err = anyhow::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "0" => Ok(Self(false)),
+            "1" => Ok(Self(true)),
+            other => anyhow::bail!("`{other}` is not a truth value, which is `0` or `1`"),
+        }
+    }
+}
+
 /// Disjunction of truth values.
 #[derive(BinaryOperator)]
-#[operator(domain = bool, symbol = "|", apply = BitOr::bitor, identity = false, associative, commutative, idempotent)]
+#[operator(domain = Truth, symbol = "|", apply = |a, b| Truth(a.0 || b.0), identity = Truth(false), associative, commutative, idempotent)]
 pub struct Or;
 
 /// Conjunction of truth values.
 #[derive(BinaryOperator)]
-#[operator(domain = bool, symbol = "&", apply = BitAnd::bitand, identity = true, associative, commutative, idempotent)]
+#[operator(domain = Truth, symbol = "&", apply = |a, b| Truth(a.0 && b.0), identity = Truth(true), associative, commutative, idempotent)]
 pub struct And;
 
 impl Absorbs<And> for Or {}
@@ -134,8 +258,8 @@ impl DistributesOver<Or> for And {}
 
 /// The two truth values form a Boolean algebra under negation.
 impl ComplementedLattice for (Or, And) {
-    fn complement(a: bool) -> bool {
-        a.not()
+    fn complement(a: Truth) -> Truth {
+        Truth(!a.0)
     }
 }
 
@@ -181,12 +305,12 @@ impl DistributesOver<NLcm> for NGcd {}
 mod tests {
     use super::*;
 
-    type Truth = (Or, And);
+    type Truths = (Or, And);
     type BySize = (ZMax, ZMin);
     type ByDivisibility = (NLcm, NGcd);
 
-    fn truths() -> Vec<bool> {
-        vec![false, true]
+    fn truths() -> Vec<Truth> {
+        vec![Truth(false), Truth(true)]
     }
 
     fn integers() -> Vec<Z> {
@@ -252,21 +376,21 @@ mod tests {
 
     #[test]
     fn join_and_meet_are_idempotent_commutative_associative_and_absorb_each_other() {
-        the_lattice_laws_hold::<Truth>(&truths());
+        the_lattice_laws_hold::<Truths>(&truths());
         the_lattice_laws_hold::<BySize>(&integers());
         the_lattice_laws_hold::<ByDivisibility>(&naturals());
     }
 
     #[test]
     fn the_declared_distributive_lattices_are_distributive() {
-        join_and_meet_distribute_over_each_other::<Truth>(&truths());
+        join_and_meet_distribute_over_each_other::<Truths>(&truths());
         join_and_meet_distribute_over_each_other::<BySize>(&integers());
         join_and_meet_distribute_over_each_other::<ByDivisibility>(&naturals());
     }
 
     #[test]
     fn falsity_and_truth_bound_the_truth_values_and_one_and_zero_bound_divisibility() {
-        the_bounds_are_the_least_and_greatest_elements::<Truth>(&truths());
+        the_bounds_are_the_least_and_greatest_elements::<Truths>(&truths());
         the_bounds_are_the_least_and_greatest_elements::<ByDivisibility>(&naturals());
         assert_eq!(ByDivisibility::bottom(), N::from(1u8));
         assert_eq!(ByDivisibility::top(), N::ZERO);
@@ -275,9 +399,9 @@ mod tests {
     #[test]
     fn a_truth_value_and_its_negation_join_to_truth_and_meet_to_falsity() {
         for a in truths() {
-            assert_eq!(Truth::join(a, Truth::complement(a)), Truth::top());
-            assert_eq!(Truth::meet(a, Truth::complement(a)), Truth::bottom());
-            assert_eq!(Truth::complement(Truth::complement(a)), a);
+            assert_eq!(Truths::join(a, Truths::complement(a)), Truths::top());
+            assert_eq!(Truths::meet(a, Truths::complement(a)), Truths::bottom());
+            assert_eq!(Truths::complement(Truths::complement(a)), a);
         }
     }
 
@@ -289,7 +413,7 @@ mod tests {
         }
         for a in truths() {
             for b in truths() {
-                assert!(dual::<Truth>(a, b));
+                assert!(dual::<Truths>(a, b));
             }
         }
     }
@@ -306,7 +430,10 @@ mod tests {
                 );
             }
         }
-        assert!(<Truth as IdempotentSemiRing>::le(&false, &true));
+        assert!(<Truths as IdempotentSemiRing>::le(
+            &Truth(false),
+            &Truth(true)
+        ));
     }
 
     #[test]
