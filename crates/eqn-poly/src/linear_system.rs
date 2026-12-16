@@ -1,12 +1,14 @@
-//! Systems of linear equations over a field, solved by Gauss-Jordan
-//! elimination on the matrix of coefficients of the unknowns.
+//! Systems of linear equations, solved by elimination on the matrix of
+//! coefficients of the unknowns: Gauss-Jordan over a field, and the
+//! Euclidean algorithm on columns over a Euclidean domain.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 
 use eqn_algebra::field::Field;
 use eqn_algebra::matrix::Matrix;
-use eqn_algebra::ring::RingExpr;
+use eqn_algebra::ring::domain::EuclideanDomain;
+use eqn_algebra::ring::{CommutativeRing, RingExpr};
 use eqn_core::solver::{System, SystemSolutionSet, SystemSolver};
 use eqn_core::symbol::Symbol;
 
@@ -16,11 +18,11 @@ use crate::{Polynomial, PolynomialRing};
 /// constants, and `b` may depend on the symbols that are not unknowns.
 type Augmented<F> = Matrix<PolynomialRing<F>>;
 
-impl<F: Field> Polynomial<F> {
+impl<R: CommutativeRing> Polynomial<R> {
     /// The row `(a_1, ..., a_n | b)` of the equation `self = 0` read as
     /// `a_1 x_1 + ... + a_n x_n = b`, or `None` when `self` is not of degree
     /// at most one in `unknowns` with constant coefficients.
-    fn linear_row(self, unknowns: &[Symbol<F::Domain>]) -> Option<Vec<Self>> {
+    fn linear_row(self, unknowns: &[Symbol<R::Domain>]) -> Option<Vec<Self>> {
         let mut row = vec![Self::zero(); unknowns.len() + 1];
         for (monomial, coefficient) in self.into_terms() {
             let mut in_unknowns = unknowns
@@ -152,17 +154,128 @@ impl<F: Field> SystemSolver for LinearSystemSolver<F> {
     }
 }
 
+/// Solves systems of equations of degree at most one in the unknowns over a
+/// Euclidean domain, when the coefficients of the unknowns are constants:
+/// linear Diophantine systems when the domain is the integers. The solution
+/// set of `A x = b` is empty, or a translate of the lattice of solutions of
+/// `A x = 0`: a family with one parameter per generator of that lattice.
+/// The right-hand sides may depend on other symbols; when whether the
+/// system has a solution depends on their values, or the system is not of
+/// this shape, it is returned as a condition.
+#[derive_where::derive_where(Default)]
+pub struct EuclideanLinearSystemSolver<R: EuclideanDomain> {
+    _marker: std::marker::PhantomData<R>,
+}
+
+impl<R: EuclideanDomain> EuclideanLinearSystemSolver<R> {
+    /// The solver over `R`.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The set a solver returns when `0 = residue` is the obstruction: no
+    /// solution when the nonzero `residue` is a constant, and a condition
+    /// when it depends on the other symbols.
+    fn obstructed(
+        residue: &Polynomial<R>,
+        system: System<RingExpr<R>>,
+    ) -> SystemSolutionSet<RingExpr<R>> {
+        match residue.as_constant() {
+            Some(_) => SystemSolutionSet::Empty,
+            None => SystemSolutionSet::Condition(system),
+        }
+    }
+}
+
+impl<R: EuclideanDomain> SystemSolver for EuclideanLinearSystemSolver<R> {
+    type Expr = RingExpr<R>;
+
+    fn solve(
+        &self,
+        system: System<Self::Expr>,
+        unknowns: &[Symbol<R::Domain>],
+    ) -> SystemSolutionSet<Self::Expr> {
+        let Some(rows) = system
+            .equations
+            .iter()
+            .cloned()
+            .map(|equation| Polynomial::of_equation(equation).linear_row(unknowns))
+            .collect::<Option<Vec<_>>>()
+        else {
+            return SystemSolutionSet::Condition(system);
+        };
+        let (equations, last) = (rows.len(), unknowns.len());
+
+        // NOTE: row operations on `(A^T | I)` are column operations on `A`.
+        // They end at `(H^T | V^T)` with `V` invertible and `H = A V` in
+        // column echelon form, so `A x = b` is `H y = b` with `x = V y`,
+        // which substitution solves from the first equation down.
+        let mut reduced: Matrix<R> = (0..last)
+            .map(|column| {
+                rows.iter()
+                    .map(|row| row[column].as_constant().cloned())
+                    .collect::<Option<Vec<_>>>()
+            })
+            .collect::<Option<Vec<_>>>()
+            .map(Matrix::from_rows)
+            .filter(|transposed| transposed.row_count() > 0)
+            .unwrap_or_else(|| Matrix::zero(last, equations))
+            .augment(Matrix::identity(last));
+        let pivots = reduced.echelon_rows(equations);
+
+        let mut images: Vec<Polynomial<R>> = Vec::new();
+        for (equation, row) in rows.iter().enumerate() {
+            let residue =
+                images
+                    .iter()
+                    .enumerate()
+                    .fold(row[last].clone(), |residue, (generator, image)| {
+                        let coefficient = reduced.entry(generator, equation).clone();
+                        residue + -(Polynomial::constant(coefficient) * image.clone())
+                    });
+            if pivots.get(images.len()) == Some(&equation) {
+                let pivot = reduced.entry(images.len(), equation);
+                match residue.clone().checked_scalar_div(pivot) {
+                    Some(image) => images.push(image),
+                    None => return Self::obstructed(&residue, system),
+                }
+            } else if residue != Polynomial::zero() {
+                return Self::obstructed(&residue, system);
+            }
+        }
+
+        let parameters = system.fresh_parameters(unknowns, last - pivots.len());
+        images.extend(parameters.iter().cloned().map(Polynomial::from));
+        let values = (0..last)
+            .map(|unknown| {
+                images
+                    .iter()
+                    .enumerate()
+                    .fold(Polynomial::zero(), |value, (generator, image)| {
+                        let coefficient = reduced.entry(generator, equations + unknown).clone();
+                        value + Polynomial::constant(coefficient) * image.clone()
+                    })
+                    .into_expr()
+            })
+            .collect();
+        SystemSolutionSet::Family { values, parameters }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use eqn_algebra::field::PrimeField;
-    use eqn_algebra::number::{QAdd, QMul};
+    use eqn_algebra::number::{QAdd, QMul, ZAdd, ZMul};
     use eqn_algebra::ring::rewriter::CommutativeRingRewriter;
     use eqn_algebra::ring::{CommutativeRing, RingElem};
     use eqn_core::rewriter::Expression;
+    use eqn_core::set::Z;
+    use eqn_core::solver::Equation;
     use eqn_parser::FromLiteral;
 
     use super::*;
 
+    type Integers = (ZAdd, ZMul);
     type Rationals = (QAdd, QMul);
     type F5 = PrimeField<5>;
 
@@ -228,7 +341,10 @@ mod tests {
 
     /// Checks, over `F_5`, that the tuples the solver describes are exactly
     /// the tuples that satisfy the system.
-    fn assert_solves_exactly<const N: usize>(src: &str, names: [&str; N]) {
+    fn assert_solves_exactly<S, const N: usize>(solver: &S, src: &str, names: [&str; N])
+    where
+        S: SystemSolver<Expr = RingExpr<F5>>,
+    {
         let system = system::<F5>(src);
         let unknowns = symbols::<F5, N>(names);
         let elements: Vec<RingExpr<F5>> = (0..5)
@@ -239,10 +355,7 @@ mod tests {
             .filter(|tuple| holds(&at(&system, &unknowns, tuple)))
             .collect();
 
-        let mut solved = match system
-            .clone()
-            .solve_for(&unknowns, &LinearSystemSolver::new())
-        {
+        let mut solved = match system.clone().solve_for(&unknowns, solver) {
             SystemSolutionSet::Empty => Vec::new(),
             SystemSolutionSet::Family { values, parameters } => tuples(&elements, parameters.len())
                 .into_iter()
@@ -362,19 +475,139 @@ mod tests {
         assert!(holds(&at(&system, &unknowns, &values)));
     }
 
+    /// Systems in `x`, `y`, `z` that cover one solution, families,
+    /// redundancy, inconsistency and no constraint at all.
+    const SYSTEMS: [&str; 8] = [
+        "x + y = 3; x - y = 1",
+        "x + 2*y + 3*z = 4",
+        "x + y + z = 1; 2*x + 2*y + 2*z = 2",
+        "x + y = 1; x + y = 2",
+        "2*x + 3*y = 1; 4*x + y = 2; x + z = 0",
+        "x = x",
+        "0 = 1",
+        "",
+    ];
+
     #[test]
     fn the_family_is_exactly_the_solution_set_over_a_finite_field() {
-        for (src, names) in [
-            ("x + y = 3; x - y = 1", ["x", "y", "z"]),
-            ("x + 2*y + 3*z = 4", ["x", "y", "z"]),
-            ("x + y + z = 1; 2*x + 2*y + 2*z = 2", ["x", "y", "z"]),
-            ("x + y = 1; x + y = 2", ["x", "y", "z"]),
-            ("2*x + 3*y = 1; 4*x + y = 2; x + z = 0", ["x", "y", "z"]),
-            ("x = x", ["x", "y", "z"]),
-            ("0 = 1", ["x", "y", "z"]),
-            ("", ["x", "y", "z"]),
-        ] {
-            assert_solves_exactly(src, names);
+        for src in SYSTEMS {
+            assert_solves_exactly(&LinearSystemSolver::new(), src, ["x", "y", "z"]);
         }
+    }
+
+    #[test]
+    fn column_reduction_agrees_with_brute_force_over_a_finite_field() {
+        for src in SYSTEMS {
+            assert_solves_exactly(&EuclideanLinearSystemSolver::new(), src, ["x", "y", "z"]);
+        }
+    }
+
+    fn integer(value: i64) -> RingExpr<Integers> {
+        RingExpr::Const(Z::from(value))
+    }
+
+    /// Checks, over the integers, that the family satisfies the system
+    /// identically and reaches every solution in a box around the origin.
+    fn assert_solves_integers<const N: usize>(src: &str, names: [&str; N]) {
+        let system = system::<Integers>(src);
+        let unknowns = symbols::<Integers, N>(names);
+        let SystemSolutionSet::Family { values, parameters } = system
+            .clone()
+            .solve_for(&unknowns, &EuclideanLinearSystemSolver::new())
+        else {
+            panic!("`{src}` was not solved");
+        };
+        assert!(holds(&at(&system, &unknowns, &values)), "{src}");
+
+        let reached: Vec<Vec<RingExpr<Integers>>> = tuples(
+            &(-40..=40).map(integer).collect::<Vec<_>>(),
+            parameters.len(),
+        )
+        .into_iter()
+        .map(|choice| {
+            at(
+                &System::new(
+                    values
+                        .iter()
+                        .cloned()
+                        .map(|value| Equation::new(value, integer(0)))
+                        .collect(),
+                ),
+                &parameters,
+                &choice,
+            )
+            .equations
+            .into_iter()
+            .map(|equation| equation.lhs.rewrite(&CommutativeRingRewriter::new()))
+            .collect()
+        })
+        .collect();
+        for tuple in tuples(&(-4..=4).map(integer).collect::<Vec<_>>(), N) {
+            if holds(&at(&system, &unknowns, &tuple)) {
+                assert!(reached.contains(&tuple), "{src} misses {tuple:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn integer_families_reach_every_integer_solution() {
+        for src in [
+            "2*x + 3*y = 1",
+            "6*x + 10*y + 15*z = 1",
+            "x + y + z = 0; x - y = 2",
+            "4*x + 6*y = 2; 2*x + 3*y = 1",
+            "3*x = 6; y - z = 1",
+        ] {
+            assert_solves_integers(src, ["x", "y", "z"]);
+        }
+    }
+
+    #[test]
+    fn an_integer_system_without_integer_solutions_is_empty() {
+        for src in [
+            "2*x = 1",
+            "2*x + 4*y = 1",
+            "x + y = 1; x - y = 0",
+            "x = 1; x = 2",
+        ] {
+            assert_eq!(
+                system::<Integers>(src).solve_for(
+                    &symbols::<Integers, 2>(["x", "y"]),
+                    &EuclideanLinearSystemSolver::new()
+                ),
+                SystemSolutionSet::Empty,
+                "{src}"
+            );
+        }
+    }
+
+    #[test]
+    fn divisibility_that_depends_on_other_symbols_is_a_condition() {
+        for src in ["2*x = a", "x + y = a; x - y = b", "x = a; x = b"] {
+            let system = system::<Integers>(src);
+            assert_eq!(
+                system.clone().solve_for(
+                    &symbols::<Integers, 2>(["x", "y"]),
+                    &EuclideanLinearSystemSolver::new()
+                ),
+                SystemSolutionSet::Condition(system),
+                "{src}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_unimodular_integer_system_is_solved_for_any_right_hand_side() {
+        let system = system::<Integers>("x + y = a; x + 2*y = b");
+        let unknowns = symbols::<Integers, 2>(["x", "y"]);
+        let SystemSolutionSet::Family { values, parameters } = system
+            .clone()
+            .solve_for(&unknowns, &EuclideanLinearSystemSolver::new())
+        else {
+            panic!("the system was not solved");
+        };
+
+        assert!(parameters.is_empty());
+        assert!(holds(&at(&system, &unknowns, &values)));
     }
 }

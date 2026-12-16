@@ -1,3 +1,4 @@
+use crate::ring::domain::EuclideanDomain;
 use crate::ring::{Ring, RingElem};
 
 /// The matrices over a ring, of every shape: `\bigcup_{m, n} R^{m \times n}`.
@@ -146,6 +147,44 @@ impl<R: Ring> Matrix<R> {
             let scaled = R::multiply(scalar.clone(), self.rows[source][j].clone());
             self.rows[target][j] = R::add(self.rows[target][j].clone(), scaled);
         }
+    }
+}
+
+impl<R: EuclideanDomain> Matrix<R> {
+    /// Brings the first `columns` columns to row echelon form by row
+    /// operations that are invertible over `R`, and returns the pivot
+    /// column of each of the leading rows. Below a pivot the column is
+    /// zero, and each pivot is a gcd of the entries it replaced.
+    ///
+    /// # Panics
+    ///
+    /// If the matrix has fewer than `columns` columns.
+    pub fn echelon_rows(&mut self, columns: usize) -> Vec<usize> {
+        assert!(
+            columns <= self.cols,
+            "the columns to reduce are in the matrix"
+        );
+        let mut pivots = Vec::new();
+        for column in 0..columns {
+            let rank = pivots.len();
+            if rank == self.row_count() {
+                break;
+            }
+            for row in rank + 1..self.row_count() {
+                // NOTE: the Euclidean algorithm on the two entries, carried
+                // out on their rows.
+                while self.rows[row][column] != R::zero() {
+                    let (quotient, _) =
+                        R::div_rem(self.rows[rank][column].clone(), &self.rows[row][column]);
+                    self.add_scaled_row(rank, &R::negate(quotient), row);
+                    self.swap_rows(rank, row);
+                }
+            }
+            if self.rows[rank][column] != R::zero() {
+                pivots.push(column);
+            }
+        }
+        pivots
     }
 }
 
@@ -312,5 +351,46 @@ mod tests {
         let a = matrix(&[[1, 2], [3, 4]]);
         let b = matrix(&[[5], [6]]);
         assert_eq!(a.augment(b), matrix(&[[1, 2, 5], [3, 4, 6]]));
+    }
+
+    #[test]
+    fn echelon_rows_keep_the_row_lattice_and_clear_below_each_pivot() {
+        for rows in [
+            vec![[4, 6, 1], [6, 9, 0], [10, 2, 5]],
+            vec![[0, 0, 0], [2, 4, 6], [3, 6, 9]],
+            vec![[6, 10, 15], [0, 0, 0], [0, 0, 0]],
+        ] {
+            let a = matrix(&rows);
+            let mut reduced = a.clone().augment(M::identity(3));
+            let pivots = reduced.echelon_rows(3);
+
+            let (echelon, transform): (Vec<_>, Vec<_>) = reduced
+                .into_rows()
+                .into_iter()
+                .map(|mut row| {
+                    let transform = row.split_off(3);
+                    (row, transform)
+                })
+                .unzip();
+            let (echelon, transform) = (M::from_rows(echelon), M::from_rows(transform));
+
+            assert_eq!(&transform * &a, echelon);
+            for (rank, &pivot) in pivots.iter().enumerate() {
+                assert_ne!(*echelon.entry(rank, pivot), Z::ZERO);
+                for row in rank + 1..3 {
+                    assert!(echelon.rows()[row][..=pivot].iter().all(|e| *e == Z::ZERO));
+                }
+            }
+            for row in pivots.len()..3 {
+                assert!(echelon.rows()[row].iter().all(|e| *e == Z::ZERO));
+            }
+        }
+    }
+
+    #[test]
+    fn the_first_pivot_of_an_integer_column_is_its_gcd_up_to_sign() {
+        let mut column = matrix(&[[12], [18], [30]]);
+        column.echelon_rows(1);
+        assert!([Z::from(6), Z::from(-6)].contains(column.entry(0, 0)));
     }
 }

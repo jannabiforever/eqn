@@ -37,7 +37,7 @@ impl<R: CommutativeRing> Polynomial<R> {
 impl<R: EuclideanDomain> Polynomial<R> {
     /// The `q` with `divisor q = self`, when `divisor` divides every
     /// coefficient.
-    fn checked_scalar_div(self, divisor: &RingElem<R>) -> Option<Self> {
+    pub(crate) fn checked_scalar_div(self, divisor: &RingElem<R>) -> Option<Self> {
         self.into_terms()
             .map(|(monomial, c)| {
                 let (quotient, remainder) = R::div_rem(c, divisor);
