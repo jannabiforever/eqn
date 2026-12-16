@@ -1,0 +1,316 @@
+use crate::ring::{Ring, RingElem};
+
+/// The matrices over a ring, of every shape: `\bigcup_{m, n} R^{m \times n}`.
+/// Sum and product are defined between matrices whose shapes agree, and the
+/// elementary row operations are the invertible ones over any ring.
+#[derive_where::derive_where(Clone, Debug, Eq, PartialEq)]
+pub struct Matrix<R: Ring> {
+    cols: usize,
+    rows: Vec<Vec<RingElem<R>>>,
+}
+
+impl<R: Ring> Matrix<R> {
+    /// The matrix with the given rows.
+    ///
+    /// # Panics
+    ///
+    /// If the rows do not all have the same length.
+    pub fn from_rows(rows: Vec<Vec<RingElem<R>>>) -> Self {
+        let cols = rows.first().map_or(0, Vec::len);
+        assert!(
+            rows.iter().all(|row| row.len() == cols),
+            "the rows of a matrix have one length"
+        );
+        Self { cols, rows }
+    }
+
+    /// The `rows \times cols` matrix whose entries are all zero.
+    pub fn zero(rows: usize, cols: usize) -> Self {
+        Self {
+            cols,
+            rows: vec![vec![R::zero(); cols]; rows],
+        }
+    }
+
+    /// The `n \times n` identity matrix.
+    pub fn identity(n: usize) -> Self {
+        let mut identity = Self::zero(n, n);
+        for (i, row) in identity.rows.iter_mut().enumerate() {
+            row[i] = R::one();
+        }
+        identity
+    }
+
+    /// The number of rows.
+    pub fn row_count(&self) -> usize {
+        self.rows.len()
+    }
+
+    /// The number of columns.
+    pub fn col_count(&self) -> usize {
+        self.cols
+    }
+
+    /// The rows, top to bottom.
+    pub fn rows(&self) -> &[Vec<RingElem<R>>] {
+        &self.rows
+    }
+
+    /// The rows, top to bottom.
+    pub fn into_rows(self) -> Vec<Vec<RingElem<R>>> {
+        self.rows
+    }
+
+    /// The entry in row `i` and column `j`, counted from zero.
+    ///
+    /// # Panics
+    ///
+    /// If `(i, j)` is outside the matrix.
+    pub fn entry(&self, i: usize, j: usize) -> &RingElem<R> {
+        &self.rows[i][j]
+    }
+
+    /// The entry in row `i` and column `j`, counted from zero, mutably.
+    ///
+    /// # Panics
+    ///
+    /// If `(i, j)` is outside the matrix.
+    pub fn entry_mut(&mut self, i: usize, j: usize) -> &mut RingElem<R> {
+        &mut self.rows[i][j]
+    }
+
+    /// The transpose, whose `(i, j)` entry is the `(j, i)` entry.
+    pub fn transpose(&self) -> Self {
+        Self {
+            cols: self.row_count(),
+            rows: (0..self.cols)
+                .map(|j| self.rows.iter().map(|row| row[j].clone()).collect())
+                .collect(),
+        }
+    }
+
+    /// The block matrix `(self | right)`.
+    ///
+    /// # Panics
+    ///
+    /// If the two matrices differ in their number of rows.
+    pub fn augment(self, right: Self) -> Self {
+        assert_eq!(
+            self.row_count(),
+            right.row_count(),
+            "blocks side by side have the same number of rows"
+        );
+        Self {
+            cols: self.cols + right.cols,
+            rows: self
+                .rows
+                .into_iter()
+                .zip(right.rows)
+                .map(|(mut left, right)| {
+                    left.extend(right);
+                    left
+                })
+                .collect(),
+        }
+    }
+
+    /// Exchanges rows `i` and `j`.
+    ///
+    /// # Panics
+    ///
+    /// If either row is outside the matrix.
+    pub fn swap_rows(&mut self, i: usize, j: usize) {
+        self.rows.swap(i, j);
+    }
+
+    /// Multiplies row `i` by `scalar` on the left. It is invertible exactly
+    /// when `scalar` is a unit.
+    ///
+    /// # Panics
+    ///
+    /// If the row is outside the matrix.
+    pub fn scale_row(&mut self, i: usize, scalar: &RingElem<R>) {
+        for entry in &mut self.rows[i] {
+            *entry = R::multiply(scalar.clone(), entry.clone());
+        }
+    }
+
+    /// Adds `scalar` times row `source` to row `target`.
+    ///
+    /// # Panics
+    ///
+    /// If either row is outside the matrix, or `source == target`.
+    pub fn add_scaled_row(&mut self, target: usize, scalar: &RingElem<R>, source: usize) {
+        assert_ne!(target, source, "a row is not added to itself");
+        for j in 0..self.cols {
+            let scaled = R::multiply(scalar.clone(), self.rows[source][j].clone());
+            self.rows[target][j] = R::add(self.rows[target][j].clone(), scaled);
+        }
+    }
+}
+
+/// The entrywise sum.
+///
+/// # Panics
+///
+/// If the two matrices differ in shape.
+impl<R: Ring> std::ops::Add for Matrix<R> {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        assert!(
+            self.row_count() == other.row_count() && self.cols == other.cols,
+            "matrices that are added have the same shape"
+        );
+        Self {
+            cols: self.cols,
+            rows: self
+                .rows
+                .into_iter()
+                .zip(other.rows)
+                .map(|(a, b)| a.into_iter().zip(b).map(|(a, b)| R::add(a, b)).collect())
+                .collect(),
+        }
+    }
+}
+
+/// The matrix product `self \cdot other`.
+///
+/// # Panics
+///
+/// If `self` has a number of columns other than the number of rows of
+/// `other`.
+impl<R: Ring> std::ops::Mul for &Matrix<R> {
+    type Output = Matrix<R>;
+
+    fn mul(self, other: Self) -> Matrix<R> {
+        assert_eq!(
+            self.cols,
+            other.row_count(),
+            "a product needs as many columns on the left as rows on the right"
+        );
+        Matrix {
+            cols: other.cols,
+            rows: self
+                .rows
+                .iter()
+                .map(|row| {
+                    (0..other.cols)
+                        .map(|j| {
+                            row.iter()
+                                .zip(&other.rows)
+                                .map(|(a, other_row)| R::multiply(a.clone(), other_row[j].clone()))
+                                .fold(R::zero(), R::add)
+                        })
+                        .collect()
+                })
+                .collect(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use eqn_core::set::Z;
+
+    use super::*;
+    use crate::number::{ZAdd, ZMul};
+
+    type Integers = (ZAdd, ZMul);
+    type M = Matrix<Integers>;
+
+    fn matrix<const C: usize>(rows: &[[i64; C]]) -> M {
+        M::from_rows(
+            rows.iter()
+                .map(|row| row.iter().copied().map(Z::from).collect())
+                .collect(),
+        )
+    }
+
+    fn samples() -> [M; 4] {
+        [
+            matrix(&[[1, 2], [3, 4]]),
+            matrix(&[[0, -1], [1, 0]]),
+            matrix(&[[2, 0], [5, -3]]),
+            M::identity(2),
+        ]
+    }
+
+    #[test]
+    fn matrix_product_is_associative_but_not_commutative() {
+        for a in samples() {
+            for b in samples() {
+                for c in samples() {
+                    assert_eq!(&(&a * &b) * &c, &a * &(&b * &c));
+                }
+            }
+        }
+        let [a, b, ..] = samples();
+        assert_ne!(&a * &b, &b * &a);
+    }
+
+    #[test]
+    fn identity_matrix_is_neutral_on_both_sides() {
+        let a = matrix(&[[1, 2, 3], [4, 5, 6]]);
+        assert_eq!(&M::identity(2) * &a, a);
+        assert_eq!(&a * &M::identity(3), a);
+    }
+
+    #[test]
+    fn product_distributes_over_sum() {
+        for a in samples() {
+            for b in samples() {
+                for c in samples() {
+                    assert_eq!(&a * &(b.clone() + c.clone()), &a * &b + &a * &c);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn transpose_reverses_products() {
+        let a = matrix(&[[1, 2, 3], [4, 5, 6]]);
+        let b = matrix(&[[1, 0], [2, -1], [0, 7]]);
+        assert_eq!((&a * &b).transpose(), &b.transpose() * &a.transpose());
+        assert_eq!(a.transpose().transpose(), a);
+    }
+
+    #[test]
+    fn row_operations_are_left_multiplication_by_elementary_matrices() {
+        let a = matrix(&[[1, 2], [3, 4], [5, 6]]);
+
+        let mut swapped = a.clone();
+        swapped.swap_rows(0, 2);
+        let mut swap = M::identity(3);
+        swap.swap_rows(0, 2);
+        assert_eq!(swapped, &swap * &a);
+
+        let mut sheared = a.clone();
+        sheared.add_scaled_row(1, &Z::from(-3), 0);
+        let mut shear = M::identity(3);
+        shear.add_scaled_row(1, &Z::from(-3), 0);
+        assert_eq!(sheared, &shear * &a);
+
+        let mut scaled = a.clone();
+        scaled.scale_row(2, &Z::from(7));
+        let mut scale = M::identity(3);
+        scale.scale_row(2, &Z::from(7));
+        assert_eq!(scaled, &scale * &a);
+    }
+
+    #[test]
+    fn a_shear_is_undone_by_the_opposite_shear() {
+        let a = matrix(&[[1, 2], [3, 4]]);
+        let mut b = a.clone();
+        b.add_scaled_row(0, &Z::from(5), 1);
+        b.add_scaled_row(0, &Z::from(-5), 1);
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn augmenting_keeps_both_blocks() {
+        let a = matrix(&[[1, 2], [3, 4]]);
+        let b = matrix(&[[5], [6]]);
+        assert_eq!(a.augment(b), matrix(&[[1, 2, 5], [3, 4, 6]]));
+    }
+}

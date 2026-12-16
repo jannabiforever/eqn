@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::str::FromStr;
 
 use eqn_parser::{Assoc, Ast, FromAst, Grammar, ParseError, Role, ToAst};
@@ -147,4 +148,147 @@ impl<E: Expression + FromAst> FromStr for Equation<E> {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         Self::parse(s)
     }
+}
+
+// ================================================================================
+// Systems of equations
+// ================================================================================
+
+/// A finite system of equations over one set: the proposition that all of
+/// them hold at once. Which symbols are the unknowns is chosen when the
+/// system is solved; every other symbol is a parameter.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct System<E: Expression> {
+    /// The equations, in the order they were written.
+    pub equations: Vec<Equation<E>>,
+}
+
+impl<E: Expression> System<E> {
+    /// The system of `equations`.
+    pub fn new(equations: Vec<Equation<E>>) -> Self {
+        Self { equations }
+    }
+
+    /// Replaces `sym` by `expr` in every equation.
+    pub fn substitute(&mut self, sym: Symbol<ExprDom<E>>, expr: &E) {
+        for equation in &mut self.equations {
+            equation.substitute(sym.clone(), expr);
+        }
+    }
+
+    /// The system with `sym` replaced by `expr` in every equation.
+    pub fn substituted(mut self, sym: Symbol<ExprDom<E>>, expr: &E) -> Self {
+        self.substitute(sym, expr);
+        self
+    }
+
+    /// The symbols that occur in the system, each once, in their order.
+    pub fn free_symbols(&self) -> BTreeSet<&Symbol<ExprDom<E>>> {
+        self.equations
+            .iter()
+            .flat_map(|equation| [&equation.lhs, &equation.rhs])
+            .flat_map(Expression::free_symbols)
+            .collect()
+    }
+
+    /// `count` symbols that do not occur in the system and are not among
+    /// `unknowns`, for a solver to name the parameters of a family with.
+    pub fn fresh_parameters(
+        &self,
+        unknowns: &[Symbol<ExprDom<E>>],
+        count: usize,
+    ) -> Vec<Symbol<ExprDom<E>>> {
+        let taken = self.free_symbols();
+        (1..)
+            .map(|index| Symbol::new(format!("t{index}")))
+            .filter(|candidate| !taken.contains(candidate) && !unknowns.contains(candidate))
+            .take(count)
+            .collect()
+    }
+
+    /// The tuples of values of `unknowns` that satisfy every equation, as
+    /// `solver` describes them.
+    pub fn solve_for<S>(self, unknowns: &[Symbol<ExprDom<E>>], solver: &S) -> SystemSolutionSet<E>
+    where
+        S: SystemSolver<Expr = E>,
+    {
+        solver.solve(self, unknowns)
+    }
+}
+
+/// The equations in the syntax [`FromStr`] reads, separated by `; `.
+impl<E: Expression + ToAst> std::fmt::Display for System<E> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        for (index, equation) in self.equations.iter().enumerate() {
+            if index > 0 {
+                f.write_str("; ")?;
+            }
+            equation.fmt(f)?;
+        }
+        Ok(())
+    }
+}
+
+/// Equations in the syntax of [`Equation`], separated by `;` or by line
+/// breaks. Blank entries are skipped, so a trailing separator is allowed.
+impl<E: Expression + FromAst> FromStr for System<E> {
+    type Err = anyhow::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        s.split([';', '\n'])
+            .map(str::trim)
+            .filter(|entry| !entry.is_empty())
+            .map(str::parse)
+            .collect::<Result<_, _>>()
+            .map(Self::new)
+    }
+}
+
+/// A set of tuples of the domain, one component per unknown, as a solver
+/// of systems describes it. For a system with unknowns `x_1, ..., x_n`, a
+/// solver returns the set of `(x_1, ..., x_n)` satisfying every equation
+/// exactly, as a function of the other symbols. It may describe that set
+/// coarsely, never wrongly.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum SystemSolutionSet<E: Expression> {
+    /// No tuple satisfies the system.
+    Empty,
+    /// The tuples `values`, one expression per unknown in the order the
+    /// unknowns were given, as each of `parameters` ranges over the whole
+    /// domain independently. With no parameters it is a single tuple.
+    Family {
+        /// The value of each unknown, in terms of the parameters.
+        values: Vec<E>,
+        /// The symbols that range over the domain.
+        parameters: Vec<Symbol<ExprDom<E>>>,
+    },
+    /// The union of the listed sets.
+    Union(Vec<Self>),
+    /// The solutions of a system equivalent to the input, when the solver
+    /// can say no more about it.
+    Condition(System<E>),
+}
+
+impl<E: Expression> SystemSolutionSet<E> {
+    /// The single tuple `values`.
+    pub fn point(values: Vec<E>) -> Self {
+        Self::Family {
+            values,
+            parameters: Vec::new(),
+        }
+    }
+}
+
+/// A method of solving a system of equations for several unknowns at once,
+/// the counterpart of [`Solver`] for systems.
+pub trait SystemSolver {
+    /// The kind of expression the systems it solves are written in.
+    type Expr: Expression;
+
+    /// The set of tuples of values of `unknowns` that satisfy `system`.
+    fn solve(
+        &self,
+        system: System<Self::Expr>,
+        unknowns: &[Symbol<ExprDom<Self::Expr>>],
+    ) -> SystemSolutionSet<Self::Expr>;
 }
