@@ -28,6 +28,7 @@ mod domain;
 pub mod factor;
 /// Finite fields `F_{p^n}` as quotients `F_p[x] / (M)` by an irreducible `M`.
 pub mod finite_field;
+pub mod linear_system;
 mod parse;
 mod print;
 pub mod solver;
