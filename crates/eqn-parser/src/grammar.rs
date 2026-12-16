@@ -55,6 +55,9 @@ pub enum Role {
     Equation,
     /// The function `D(f, x)`: the derivative of `f` with respect to `x`.
     Derivative,
+    /// The function `Int(f, x)`: an antiderivative of `f` with respect to
+    /// `x`.
+    Integral,
     /// The function `d(a)`: the exterior derivative of `a`.
     Differential,
 }

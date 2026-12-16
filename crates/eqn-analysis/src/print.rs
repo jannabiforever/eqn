@@ -44,7 +44,8 @@ where
 
 /// Sums with differences, products with divisions (`x^-1` after the first
 /// factor is a division by `x`), integer powers, the elementary functions
-/// applied to their argument, and derivatives `D(f, x)`.
+/// applied to their argument, derivatives `D(f, x)` and antiderivatives
+/// `Int(f, x)`.
 impl<F: Field> ToAst for ElementaryExpr<F>
 where
     RingElem<F>: fmt::Display,
@@ -84,6 +85,10 @@ where
             Self::Fn(kind, arg) => Ast::Call(kind.to_string(), vec![arg.to_ast()]),
             Self::D { wrt, inner } => Ast::Call(
                 "D".to_owned(),
+                vec![inner.to_ast(), Ast::Ident(wrt.name().to_owned())],
+            ),
+            Self::Integral { wrt, inner } => Ast::Call(
+                "Int".to_owned(),
                 vec![inner.to_ast(), Ast::Ident(wrt.name().to_owned())],
             ),
         }
