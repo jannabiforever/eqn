@@ -94,13 +94,17 @@ where
 }
 
 /// A class is written as its chosen representative.
-impl<X, N> crate::print::ToMath for Quotient<X, N>
+impl<X, N> eqn_parser::ToAst for Quotient<X, N>
 where
-    X: Set + crate::print::ToMath,
+    X: Set + eqn_parser::ToAst,
     N: NormalForm<X>,
 {
-    fn to_math(&self) -> crate::print::Math {
-        self.representative.to_math()
+    fn notation() -> anyhow::Result<eqn_parser::Grammar> {
+        X::notation()
+    }
+
+    fn to_ast(&self) -> eqn_parser::Ast {
+        self.representative.to_ast()
     }
 }
 

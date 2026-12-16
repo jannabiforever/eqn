@@ -24,6 +24,41 @@ impl Assoc {
     }
 }
 
+/// What an operator symbol or a function name means, for anything that
+/// writes a parsed tree in a notation other than its source text, such as
+/// LaTeX. The parser itself never looks at roles: they only describe the
+/// tree it builds. A symbol without a role is an operation with no
+/// standard notation.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Role {
+    /// Infix `a + b`.
+    Sum,
+    /// Infix `a - b`, a sum with the right operand negated, and prefix
+    /// `-a`, the negation.
+    Difference,
+    /// Infix `a * b`.
+    Product {
+        /// Whether the factors commute, so that a printer may regroup them.
+        commutative: bool,
+    },
+    /// Infix `a / b`, a product with the right operand inverted, and the
+    /// inverse `/a` or `inv(a)` as a prefix or a function.
+    Quotient,
+    /// Infix `a^n`.
+    Power,
+    /// Infix `a^n` read as the multiple `n a`, the power in additive
+    /// notation.
+    Multiple,
+    /// Infix `a \wedge b`.
+    Wedge,
+    /// Infix `a = b`.
+    Equation,
+    /// The function `D(f, x)`: the derivative of `f` with respect to `x`.
+    Derivative,
+    /// The function `d(a)`: the exterior derivative of `a`.
+    Differential,
+}
+
 /// What a symbol does after a complete operand: continues it as an infix
 /// operator, or closes it as a postfix one. The two are exclusive, since
 /// the parser could not tell them apart.
@@ -66,6 +101,7 @@ struct Operator {
 pub struct Grammar {
     operators: HashMap<String, Operator>,
     juxtaposition: Option<String>,
+    roles: HashMap<String, Role>,
 }
 
 impl Grammar {
@@ -161,7 +197,33 @@ impl Grammar {
             .get(existing)
             .ok_or_else(|| anyhow::anyhow!("cannot alias `{symbol}` to undeclared `{existing}`"))?;
         self.operators.insert(symbol.to_owned(), operator);
+        if let Some(role) = self.roles.get(existing).copied() {
+            self.roles.insert(symbol.to_owned(), role);
+        }
         Ok(self)
+    }
+
+    /// Declares what the operator `symbol`, or the function called `name`,
+    /// means (see [`Role`]). An operator must already be declared; a
+    /// function name must read as an identifier.
+    pub fn role(mut self, name: &str, role: Role) -> anyhow::Result<Self> {
+        let is_function = name.chars().next().is_some_and(Token::opens_ident);
+        anyhow::ensure!(
+            is_function || self.operators.contains_key(name),
+            "cannot give a role to undeclared operator `{name}`"
+        );
+        self.roles.insert(name.to_owned(), role);
+        Ok(self)
+    }
+
+    /// What the operator or function `name` means, if declared.
+    pub fn role_of(&self, name: &str) -> Option<Role> {
+        self.roles.get(name).copied()
+    }
+
+    /// Every declared role, by symbol or function name.
+    pub fn roles(&self) -> impl Iterator<Item = (&str, Role)> {
+        self.roles.iter().map(|(name, role)| (name.as_str(), *role))
     }
 
     /// Every declared symbol, longest first, for longest-match lexing.
@@ -240,6 +302,28 @@ mod tests {
             error.to_string(),
             "juxtaposition must name a declared infix operator, not `*`"
         );
+    }
+
+    #[test]
+    fn alias_copies_the_role() -> anyhow::Result<()> {
+        let grammar = Grammar::new()
+            .infix("-", 1, Assoc::Left)?
+            .role("-", Role::Difference)?
+            .alias("\u{2212}", "-")?;
+        assert_eq!(grammar.role_of("\u{2212}"), Some(Role::Difference));
+        Ok(())
+    }
+
+    #[test]
+    fn roles_need_a_declared_operator_or_a_function_name() -> anyhow::Result<()> {
+        let grammar = Grammar::new().role("D", Role::Derivative)?;
+        assert_eq!(grammar.role_of("D"), Some(Role::Derivative));
+        let error = grammar.role("+", Role::Sum).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "cannot give a role to undeclared operator `+`"
+        );
+        Ok(())
     }
 
     #[test]

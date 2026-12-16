@@ -1,9 +1,7 @@
 use std::str::FromStr;
 
-use eqn_parser::{Assoc, Ast, FromAst, Grammar, ParseError};
+use eqn_parser::{Assoc, Ast, FromAst, Grammar, ParseError, Role, ToAst};
 
-use crate::print::plain::Plain;
-use crate::print::{Math, ToMath};
 use crate::rewriter::{ExprDom, Expression};
 use crate::symbol::Symbol;
 
@@ -61,23 +59,30 @@ impl<E: Expression> Equation<E> {
     }
 }
 
+impl<E: Expression> Equation<E> {
+    /// `E`'s grammar with `=` below every operator of it.
+    fn with_equals_sign(grammar: Grammar) -> anyhow::Result<Grammar> {
+        grammar
+            .infix("=", 0, Assoc::Left)?
+            .role("=", Role::Equation)
+    }
+}
+
 /// `lhs = rhs`.
-impl<E> ToMath for Equation<E>
-where
-    E: Expression + ToMath,
-{
-    fn to_math(&self) -> Math {
-        Math::Equation(Box::new(self.lhs.to_math()), Box::new(self.rhs.to_math()))
+impl<E: Expression + ToAst> ToAst for Equation<E> {
+    fn notation() -> anyhow::Result<Grammar> {
+        Self::with_equals_sign(E::notation()?)
+    }
+
+    fn to_ast(&self) -> Ast {
+        Ast::infix("=", self.lhs.to_ast(), self.rhs.to_ast())
     }
 }
 
 /// `lhs = rhs`, in the syntax [`FromStr`] reads.
-impl<E> std::fmt::Display for Equation<E>
-where
-    E: Expression + ToMath,
-{
+impl<E: Expression + ToAst> std::fmt::Display for Equation<E> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.to_math().write(&Plain, f)
+        self.write_source(f)
     }
 }
 
@@ -116,7 +121,7 @@ pub trait Solver {
 /// equation has exactly one `=`.
 impl<E: Expression + FromAst> FromAst for Equation<E> {
     fn grammar() -> anyhow::Result<Grammar> {
-        E::grammar()?.infix("=", 0, Assoc::Left)
+        Self::with_equals_sign(E::grammar()?)
     }
 
     fn from_ast(ast: Ast) -> Result<Self, ParseError> {

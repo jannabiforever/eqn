@@ -24,8 +24,9 @@ pub mod map;
 /// Binary operations and the laws they may declare.
 pub mod op;
 /// Writing expressions as mathematics: a neutral tree that every
-/// expression lowers to, and the printers that write it as plain text or
-/// LaTeX.
+/// expression's syntax tree lowers to, and the printers, such as LaTeX,
+/// that write it. Plain text is the grammar's own
+/// ([`eqn_parser::Grammar::unparse`]).
 pub mod print;
 /// Equivalence relations, normal forms and quotient sets.
 pub mod quotient;

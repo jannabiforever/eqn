@@ -182,7 +182,13 @@ impl LatexPrinter {
     }
 }
 
+/// Overrides every [`Printer`] method, so it ends every
+/// [`fallback`](Printer::fallback) chain.
 impl Printer for LatexPrinter {
+    fn fallback(&self) -> &dyn Printer {
+        self
+    }
+
     fn precedence(&self, p: &dyn Printer, math: &Math) -> Precedence {
         match math {
             Math::Number(text) => Precedence::of_leaf(text),

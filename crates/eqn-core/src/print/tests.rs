@@ -1,7 +1,8 @@
 use std::fmt;
 
+use eqn_parser::Assoc;
+
 use super::latex::{LatexMultiplication, LatexPrinter};
-use super::plain::Plain;
 use super::*;
 
 fn n(text: &str) -> Math {
@@ -30,11 +31,80 @@ fn names_and_numerals_are_atoms_and_only_their_negations_are_prefix() {
     }
 }
 
+fn field_grammar() -> anyhow::Result<Grammar> {
+    Grammar::new()
+        .infix("+", 1, Assoc::Left)?
+        .infix("-", 1, Assoc::Left)?
+        .infix("*", 2, Assoc::Left)?
+        .infix("/", 2, Assoc::Left)?
+        .prefix("-", 3)?
+        .infix("^", 4, Assoc::Right)?
+        .infix("<>", 1, Assoc::Left)?
+        .role("+", Role::Sum)?
+        .role("-", Role::Difference)?
+        .role("*", Role::Product { commutative: true })?
+        .role("/", Role::Quotient)?
+        .role("^", Role::Power)?
+        .role("D", Role::Derivative)
+}
+
+fn lowered(text: &str) -> anyhow::Result<Math> {
+    let grammar = field_grammar()?;
+    Ok(Math::from_ast(&grammar.parse(text)?, &grammar))
+}
+
 #[test]
-fn a_negative_integer_lowers_to_a_negated_numeral() {
-    assert_eq!((-3i64).to_math(), Math::Neg(Box::new(n("3"))));
-    assert_eq!(crate::set::Z::from(12).to_math(), n("12"));
-    assert_eq!((-3i64).latex().to_string(), "-3");
+fn lowering_gives_each_operator_the_node_of_its_role() -> anyhow::Result<()> {
+    let neg = |m: Math| Math::Neg(Box::new(m));
+    assert_eq!(
+        lowered("x - y + -3")?,
+        Math::Sum(vec![s("x"), neg(s("y")), neg(n("3"))])
+    );
+    assert_eq!(
+        lowered("x/y*z")?,
+        product(vec![s("x"), Math::Reciprocal(Box::new(s("y"))), s("z")])
+    );
+    assert_eq!(
+        lowered("D(x, x) <> f(x) <> 3/4")?,
+        Math::Operation(
+            "<>".to_owned(),
+            vec![
+                Math::Derivative(Box::new(s("x")), Box::new(s("x"))),
+                Math::Apply("f".to_owned(), vec![s("x")]),
+                product(vec![n("3"), Math::Reciprocal(Box::new(n("4")))]),
+            ]
+        )
+    );
+    Ok(())
+}
+
+#[test]
+fn lowering_flattens_chains_but_not_parentheses() -> anyhow::Result<()> {
+    assert_eq!(
+        lowered("x + (y + z)")?,
+        Math::Sum(vec![s("x"), Math::Sum(vec![s("y"), s("z")])])
+    );
+    Ok(())
+}
+
+#[test]
+fn a_lone_negative_power_of_a_commutative_product_is_a_product() -> anyhow::Result<()> {
+    let power = Math::Power(Box::new(s("x")), Box::new(Math::Neg(Box::new(n("2")))));
+    assert_eq!(lowered("x^-2")?, product(vec![power.clone()]));
+    assert_eq!(lowered("y*x^-2")?, product(vec![s("y"), power]));
+    assert_eq!(
+        lowered("x^-2")?.printed(&LatexPrinter::DEFAULT),
+        "\\frac{1}{x^{2}}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_numeral_with_a_slash_is_a_ratio() -> anyhow::Result<()> {
+    let literal = Ast::literal_of(&"-3/2", "-");
+    let math = Math::from_ast(&literal, &field_grammar()?);
+    assert_eq!(math.printed(&LatexPrinter::DEFAULT), "-\\frac{3}{2}");
+    Ok(())
 }
 
 #[test]
@@ -78,7 +148,6 @@ fn only_commutative_products_fold_into_fractions() {
         commutative: false,
     };
     assert_eq!(in_a_group.printed(&LatexPrinter::DEFAULT), "x y^{-1}");
-    assert_eq!(in_a_group.printed(&Plain), "x/y");
 }
 
 /// LaTeX with every symbol upright.
@@ -107,45 +176,36 @@ fn an_overridden_method_applies_at_every_depth() {
 }
 
 #[test]
-fn every_node_prints_in_plain_text_and_in_latex() {
+fn every_node_prints_in_latex() {
     let x = || Box::new(s("x"));
     let nodes = [
-        (Math::Neg(x()), "-x", "-x"),
+        (Math::Neg(x()), "-x"),
         (
             Math::Ratio(Box::new(Math::Neg(Box::new(n("3")))), Box::new(n("2"))),
-            "-3/2",
             "-\\frac{3}{2}",
         ),
-        (Math::Multiple(x(), Box::new(n("3"))), "x^3", "3 x"),
+        (Math::Multiple(x(), Box::new(n("3"))), "3 x"),
         (
             Math::Operation("o".to_owned(), vec![s("f"), s("g")]),
             "f o g",
-            "f o g",
         ),
-        (Math::Derivative(x(), x()), "D(x, x)", "\\frac{d}{d x} x"),
-        (Math::Differential(x()), "dx", "dx"),
+        (Math::Derivative(x(), x()), "\\frac{d}{d x} x"),
+        (Math::Differential(x()), "dx"),
         (
             Math::Wedge(vec![
                 Math::Differential(x()),
                 Math::Differential(Box::new(s("y"))),
             ]),
-            "dx \u{2227} dy",
             "dx \\wedge dy",
         ),
-        (Math::Equation(x(), Box::new(n("1"))), "x = 1", "x = 1"),
-        (
-            Math::Apply("exp".to_owned(), vec![s("x")]),
-            "exp(x)",
-            "e^{x}",
-        ),
+        (Math::Equation(x(), Box::new(n("1"))), "x = 1"),
+        (Math::Apply("exp".to_owned(), vec![s("x")]), "e^{x}"),
         (
             Math::Apply("f".to_owned(), vec![s("x")]),
-            "f(x)",
             "\\operatorname{f}\\left(x\\right)",
         ),
     ];
-    for (math, plain, latex) in nodes {
-        assert_eq!(math.printed(&Plain), plain);
+    for (math, latex) in nodes {
         assert_eq!(math.printed(&LatexPrinter::DEFAULT), latex);
     }
 }

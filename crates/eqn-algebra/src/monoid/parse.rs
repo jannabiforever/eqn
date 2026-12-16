@@ -1,7 +1,7 @@
 use std::str::FromStr;
 
 use eqn_core::symbol::Symbol;
-use eqn_parser::{Assoc, Ast, FromAst, FromLiteral, Grammar, ParseError};
+use eqn_parser::{Assoc, Ast, FromAst, FromLiteral, Grammar, ParseError, Role};
 
 use super::{Monoid, MonoidElem, MonoidExpr};
 
@@ -15,10 +15,7 @@ where
     MonoidElem<M>: FromLiteral,
 {
     fn grammar() -> anyhow::Result<Grammar> {
-        Grammar::new()
-            .infix(M::SYMBOL, 1, Assoc::Left)?
-            .juxtaposition(M::SYMBOL)?
-            .prefix("-", 3)
+        Self::syntax()
     }
 
     fn from_ast(ast: Ast) -> Result<Self, ParseError> {
@@ -40,6 +37,18 @@ where
             Ast::Call(name, _) => Err(ParseError::new(format!("unknown function `{name}`"))),
             Ast::Number(_) => unreachable!("literals are handled above"),
         }
+    }
+}
+
+impl<M: Monoid> MonoidExpr<M> {
+    /// The grammar of [`FromAst`], which [`ToAst`](eqn_parser::ToAst)
+    /// writes in too. Prefix `-` is a negation, of constants only.
+    pub(crate) fn syntax() -> anyhow::Result<Grammar> {
+        Grammar::new()
+            .infix(M::SYMBOL, 1, Assoc::Left)?
+            .juxtaposition(M::SYMBOL)?
+            .prefix("-", 3)?
+            .role("-", Role::Difference)
     }
 }
 

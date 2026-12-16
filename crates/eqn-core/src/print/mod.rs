@@ -1,12 +1,11 @@
 use std::fmt;
 
+use eqn_parser::{Ast, Grammar, Role, ToAst};
+
 /// LaTeX, in a configurable style.
 pub mod latex;
-/// The plain-text syntax the parsers read.
-pub mod plain;
 
 use latex::LatexPrinter;
-use plain::Plain;
 
 // ================================================================================
 // Precedence
@@ -102,19 +101,6 @@ pub enum Math {
 }
 
 impl Math {
-    /// The leaf printed as `value` displays, with a leading minus sign split
-    /// off as a [`Math::Neg`]: how a type with only a [`fmt::Display`]
-    /// implements [`ToMath`].
-    pub fn leaf(value: &impl fmt::Display) -> Self {
-        let text = value.to_string();
-        match text.strip_prefix('-') {
-            Some(magnitude) if !magnitude.is_empty() => {
-                Self::Neg(Box::new(Self::Number(magnitude.to_owned())))
-            }
-            _ => Self::Number(text),
-        }
-    }
-
     /// Writes the tree with `printer`, dispatching each node to the
     /// printer method of its kind.
     pub fn write(&self, printer: &dyn Printer, out: &mut dyn fmt::Write) -> fmt::Result {
@@ -155,8 +141,163 @@ impl Math {
 // Lowering
 // ================================================================================
 
+impl Math {
+    /// The syntax tree `ast` of `grammar` as mathematics: each operator and
+    /// function becomes the node its [`Role`] names, and one without a role
+    /// an [`Operation`](Math::Operation) or an [`Apply`](Math::Apply).
+    /// Chains of one role flatten into one node, but never through
+    /// parentheses, so a printer still shows the grouping the tree has.
+    pub fn from_ast(ast: &Ast, grammar: &Grammar) -> Self {
+        let commutative = grammar
+            .roles()
+            .any(|(_, role)| role == Role::Product { commutative: true });
+        Lowering {
+            grammar,
+            commutative,
+        }
+        .lower(ast, false)
+    }
+}
+
+/// [`Math::from_ast`] for one grammar.
+struct Lowering<'g> {
+    grammar: &'g Grammar,
+    /// Whether the grammar's product commutes, which decides between
+    /// [`Math::Reciprocal`] and [`Math::Inverse`] for a divided factor.
+    commutative: bool,
+}
+
+impl Lowering<'_> {
+    /// `ast`, which is a factor of a product when `in_product` is set.
+    fn lower(&self, ast: &Ast, in_product: bool) -> Math {
+        let lower = |ast: &Ast| self.lower(ast, false);
+        let boxed = |ast: &Ast| Box::new(self.lower(ast, false));
+        let role = |name: &str| self.grammar.role_of(name);
+        match ast {
+            Ast::Number(text) => match text.split_once('/') {
+                Some((n, d)) => Math::Ratio(
+                    Box::new(Math::Number(n.to_owned())),
+                    Box::new(Math::Number(d.to_owned())),
+                ),
+                None => Math::Number(text.clone()),
+            },
+            Ast::Ident(name) => Math::Symbol(name.clone()),
+            Ast::Group(inner) => self.lower(inner, in_product),
+            Ast::Call(name, args) => match (role(name), args.as_slice()) {
+                (Some(Role::Quotient), [a]) => Math::Inverse(boxed(a)),
+                (Some(Role::Derivative), [of, x]) => Math::Derivative(boxed(of), boxed(x)),
+                (Some(Role::Differential), [a]) => Math::Differential(boxed(a)),
+                _ => Math::Apply(name.clone(), args.iter().map(lower).collect()),
+            },
+            Ast::Prefix(op, inner) => match role(op) {
+                Some(Role::Difference) => Math::Neg(boxed(inner)),
+                Some(Role::Quotient) => Math::Inverse(boxed(inner)),
+                _ => Math::Apply(op.clone(), vec![lower(inner)]),
+            },
+            Ast::Postfix(op, inner) => Math::Apply(op.clone(), vec![lower(inner)]),
+            Ast::Infix(op, lhs, rhs) => match role(op) {
+                Some(Role::Sum | Role::Difference) => Math::Sum(
+                    self.chain(ast, |_, role| match role {
+                        Some(Role::Sum) => Some(false),
+                        Some(Role::Difference) => Some(true),
+                        _ => None,
+                    })
+                    .into_iter()
+                    .map(|(negated, term)| match negated {
+                        true => Math::Neg(boxed(term)),
+                        false => lower(term),
+                    })
+                    .collect(),
+                ),
+                Some(Role::Product { .. } | Role::Quotient) => Math::Product {
+                    factors: self
+                        .chain(ast, |_, role| match role {
+                            Some(Role::Product { .. }) => Some(false),
+                            Some(Role::Quotient) => Some(true),
+                            _ => None,
+                        })
+                        .into_iter()
+                        .map(|(divided, factor)| match divided {
+                            true if self.commutative => Math::Reciprocal(boxed(factor)),
+                            true => Math::Inverse(boxed(factor)),
+                            false => self.lower(factor, true),
+                        })
+                        .collect(),
+                    commutative: self.commutative,
+                },
+                Some(Role::Power) => {
+                    let power = Math::Power(boxed(lhs), boxed(rhs));
+                    // NOTE: a negative power on its own is a one-factor
+                    // product, so that a printer may write it as a fraction.
+                    match power {
+                        Math::Power(_, ref exponent)
+                            if self.commutative
+                                && !in_product
+                                && matches!(**exponent, Math::Neg(_)) =>
+                        {
+                            Math::Product {
+                                factors: vec![power],
+                                commutative: true,
+                            }
+                        }
+                        power => power,
+                    }
+                }
+                Some(Role::Multiple) => Math::Multiple(boxed(lhs), boxed(rhs)),
+                Some(Role::Wedge) => Math::Wedge(
+                    self.chain(ast, |_, role| (role == Some(Role::Wedge)).then_some(false))
+                        .into_iter()
+                        .map(|(_, factor)| lower(factor))
+                        .collect(),
+                ),
+                Some(Role::Equation) => Math::Equation(boxed(lhs), boxed(rhs)),
+                _ => Math::Operation(
+                    op.clone(),
+                    self.chain(ast, |other, _| (other == op).then_some(false))
+                        .into_iter()
+                        .map(|(_, operand)| lower(operand))
+                        .collect(),
+                ),
+            },
+        }
+    }
+
+    /// The operands of a chain of infix operators, as
+    /// [`Ast::operands`] flattens it, by reference: `continues` classifies
+    /// each operator by its spelling and role.
+    fn chain<'a>(
+        &self,
+        ast: &'a Ast,
+        continues: impl Fn(&str, Option<Role>) -> Option<bool> + Copy,
+    ) -> Vec<(bool, &'a Ast)> {
+        let mut out = Vec::new();
+        self.collect(ast, continues, false, &mut out);
+        out
+    }
+
+    fn collect<'a>(
+        &self,
+        ast: &'a Ast,
+        continues: impl Fn(&str, Option<Role>) -> Option<bool> + Copy,
+        inverted: bool,
+        out: &mut Vec<(bool, &'a Ast)>,
+    ) {
+        match ast {
+            Ast::Infix(op, lhs, rhs) => match continues(op, self.grammar.role_of(op)) {
+                Some(inverse) => {
+                    self.collect(lhs, continues, inverted, out);
+                    self.collect(rhs, continues, inverted ^ inverse, out);
+                }
+                None => out.push((inverted, ast)),
+            },
+            ast => out.push((inverted, ast)),
+        }
+    }
+}
+
 /// A value that can be written as mathematics: it lowers to a [`Math`] tree,
-/// and any [`Printer`] writes that tree.
+/// and any [`Printer`] writes that tree. Every [`ToAst`] type is one, through
+/// [`Math::from_ast`] and its notation's roles.
 pub trait ToMath {
     /// The value as a neutral expression tree.
     fn to_math(&self) -> Math;
@@ -178,9 +319,9 @@ pub trait ToMath {
     }
 }
 
-impl<T: ToMath + ?Sized> ToMath for &T {
+impl<T: ToAst> ToMath for T {
     fn to_math(&self) -> Math {
-        (**self).to_math()
+        Math::from_ast(&self.to_ast(), &T::notation().unwrap_or_default())
     }
 }
 
@@ -195,34 +336,6 @@ impl<P: Printer> fmt::Display for Printed<'_, P> {
         self.math.write(self.printer, f)
     }
 }
-
-/// Integers lower to their numerals.
-macro_rules! impl_to_math_for_integers {
-    ($($t:ty),*) => {$(
-        impl ToMath for $t {
-            fn to_math(&self) -> Math {
-                Math::leaf(self)
-            }
-        }
-    )*};
-}
-
-impl_to_math_for_integers!(
-    i8,
-    i16,
-    i32,
-    i64,
-    i128,
-    isize,
-    u8,
-    u16,
-    u32,
-    u64,
-    u128,
-    usize,
-    num_bigint::BigUint,
-    num_bigint::BigInt
-);
 
 // ================================================================================
 // Printers
@@ -240,7 +353,7 @@ impl_to_math_for_integers!(
 pub trait Printer {
     /// The printer that answers every method this one does not override.
     fn fallback(&self) -> &dyn Printer {
-        &Plain
+        &LatexPrinter::DEFAULT
     }
 
     /// How tightly `math` binds as this notation writes it.

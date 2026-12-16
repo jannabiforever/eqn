@@ -1,37 +1,46 @@
 use std::fmt;
 
-use eqn_core::print::plain::Plain;
-use eqn_core::print::{Math, ToMath};
+use eqn_parser::{Ast, Grammar, ToAst};
 
 use super::{Monoid, MonoidElem, MonoidExpr};
 
-/// The operands joined by [`Monoid::SYMBOL`]; the empty product is the
-/// identity.
-impl<M: Monoid> ToMath for MonoidExpr<M>
+/// The operands joined by [`Monoid::SYMBOL`], a nested operation in
+/// parentheses; the empty product is the identity.
+impl<M> ToAst for MonoidExpr<M>
 where
-    MonoidElem<M>: ToMath,
+    M: Monoid,
+    MonoidElem<M>: fmt::Display,
 {
-    fn to_math(&self) -> Math {
+    fn notation() -> anyhow::Result<Grammar> {
+        Self::syntax()
+    }
+
+    fn to_ast(&self) -> Ast {
         match self {
-            Self::Const(c) => c.to_math(),
-            Self::Symbol(s) => s.to_math(),
-            Self::Op(v) if v.is_empty() => M::identity().to_math(),
-            Self::Op(v) => Math::Operation(
-                M::SYMBOL.to_owned(),
-                v.iter().map(ToMath::to_math).collect(),
-            ),
+            Self::Const(c) => Ast::literal_of(c, "-"),
+            Self::Symbol(s) => Ast::Ident(s.name().to_owned()),
+            Self::Op(v) if v.is_empty() => Ast::literal_of(&M::identity(), "-"),
+            Self::Op(v) => v
+                .iter()
+                .map(|operand| match operand {
+                    Self::Op(inner) if inner.len() > 1 => operand.to_ast().grouped(),
+                    operand => operand.to_ast(),
+                })
+                .reduce(|lhs, rhs| Ast::infix(M::SYMBOL, lhs, rhs))
+                .expect("the operation is not empty"),
         }
     }
 }
 
-/// The [`Plain`] text of the expression, which
+/// The source text of the expression, which
 /// [`FromStr`](std::str::FromStr) reads back.
-impl<M: Monoid> fmt::Display for MonoidExpr<M>
+impl<M> fmt::Display for MonoidExpr<M>
 where
-    MonoidElem<M>: ToMath,
+    M: Monoid,
+    MonoidElem<M>: fmt::Display,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.to_math().write(&Plain, f)
+        self.write_source(f)
     }
 }
 

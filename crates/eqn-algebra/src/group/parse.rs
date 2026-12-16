@@ -1,7 +1,7 @@
 use std::str::FromStr;
 
 use eqn_core::symbol::Symbol;
-use eqn_parser::{Assoc, Ast, FromAst, FromLiteral, Grammar, ParseError};
+use eqn_parser::{Assoc, Ast, FromAst, FromLiteral, Grammar, ParseError, Role};
 
 use super::{Group, GroupExpr};
 use crate::monoid::MonoidElem;
@@ -17,13 +17,7 @@ where
     MonoidElem<G>: FromLiteral,
 {
     fn grammar() -> anyhow::Result<Grammar> {
-        Grammar::new()
-            .infix(G::SYMBOL, 1, Assoc::Left)?
-            .infix(G::INVERSE_SYMBOL, 1, Assoc::Left)?
-            .juxtaposition(G::SYMBOL)?
-            .prefix("-", 3)?
-            .prefix(G::INVERSE_SYMBOL, 3)?
-            .infix("^", 4, Assoc::Right)
+        Self::syntax()
     }
 
     fn from_ast(ast: Ast) -> Result<Self, ParseError> {
@@ -73,6 +67,41 @@ where
 }
 
 impl<G: Group> GroupExpr<G> {
+    /// Whether the group is written additively, its operation spelled `+`.
+    pub(crate) fn is_additive() -> bool {
+        G::SYMBOL == "+"
+    }
+
+    /// The grammar of [`FromAst`], which [`ToAst`](eqn_parser::ToAst)
+    /// writes in too: in additive notation a sum, a difference and
+    /// multiples `x^n`; otherwise a product, a quotient, powers and
+    /// `inv(x)`.
+    pub(crate) fn syntax() -> anyhow::Result<Grammar> {
+        let grammar = Grammar::new()
+            .infix(G::SYMBOL, 1, Assoc::Left)?
+            .infix(G::INVERSE_SYMBOL, 1, Assoc::Left)?
+            .juxtaposition(G::SYMBOL)?
+            .prefix("-", 3)?
+            .prefix(G::INVERSE_SYMBOL, 3)?
+            .infix("^", 4, Assoc::Right)?
+            .role("-", Role::Difference)?;
+        if Self::is_additive() {
+            grammar
+                .role(G::SYMBOL, Role::Sum)?
+                .role(G::INVERSE_SYMBOL, Role::Difference)?
+                .role("^", Role::Multiple)
+        } else {
+            let grammar = match G::SYMBOL {
+                "*" => grammar.role(G::SYMBOL, Role::Product { commutative: false })?,
+                _ => grammar,
+            };
+            grammar
+                .role(G::INVERSE_SYMBOL, Role::Quotient)?
+                .role("inv", Role::Quotient)?
+                .role("^", Role::Power)
+        }
+    }
+
     fn inverted(self) -> Self {
         Self::Inv(Box::new(self))
     }

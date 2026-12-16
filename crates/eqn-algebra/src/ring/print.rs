@@ -1,83 +1,145 @@
 use std::fmt;
 
-use eqn_core::print::plain::Plain;
-use eqn_core::print::{Math, ToMath};
+use eqn_parser::{Ast, Grammar, ToAst};
 
 use super::{Ring, RingElem, RingExpr, SemiRing, SemiRingExpr};
 
-/// Sums, products in order and powers. A sum is an
-/// [`Operation`](Math::Operation) on `+`, since a semi-ring has no
-/// subtraction to write a negative term with; the empty sum is zero and the
-/// empty product one.
-impl<SR: SemiRing> ToMath for SemiRingExpr<SR>
+impl<SR: SemiRing> SemiRingExpr<SR>
 where
-    RingElem<SR>: ToMath,
+    RingElem<SR>: fmt::Display,
 {
-    fn to_math(&self) -> Math {
+    /// The expression as a term, in parentheses when it is a sum that
+    /// would otherwise flatten into the one it is a term of.
+    fn term_ast(&self) -> Ast {
         match self {
-            Self::Const(c) => c.to_math(),
-            Self::Symbol(s) => s.to_math(),
-            Self::Add(v) if v.is_empty() => SR::zero().to_math(),
-            Self::Mul(v) if v.is_empty() => SR::one().to_math(),
-            Self::Add(terms) => Math::Operation(
-                SR::ADD_SYMBOL.to_owned(),
-                terms.iter().map(ToMath::to_math).collect(),
-            ),
-            Self::Mul(factors) => Math::Product {
-                factors: factors.iter().map(ToMath::to_math).collect(),
-                commutative: false,
-            },
+            Self::Add(v) if v.len() > 1 => self.to_ast().grouped(),
+            term => term.to_ast(),
+        }
+    }
+
+    /// The expression as a factor, in parentheses when it is a product
+    /// that would otherwise flatten into the one it is a factor of.
+    fn factor_ast(&self) -> Ast {
+        match self {
+            Self::Mul(v) if v.len() > 1 => self.to_ast().grouped(),
+            factor => factor.to_ast(),
+        }
+    }
+}
+
+/// Sums, products in order and powers; the empty sum is zero and the empty
+/// product one.
+impl<SR: SemiRing> ToAst for SemiRingExpr<SR>
+where
+    RingElem<SR>: fmt::Display,
+{
+    fn notation() -> anyhow::Result<Grammar> {
+        Self::syntax()
+    }
+
+    fn to_ast(&self) -> Ast {
+        match self {
+            Self::Const(c) => Ast::literal_of(c, "-"),
+            Self::Symbol(s) => Ast::Ident(s.name().to_owned()),
+            Self::Add(v) if v.is_empty() => Ast::literal_of(&SR::zero(), "-"),
+            Self::Mul(v) if v.is_empty() => Ast::literal_of(&SR::one(), "-"),
+            Self::Add(terms) => terms
+                .iter()
+                .map(Self::term_ast)
+                .reduce(|lhs, rhs| Ast::infix(SR::ADD_SYMBOL, lhs, rhs))
+                .expect("the sum is not empty"),
+            Self::Mul(factors) => factors
+                .iter()
+                .map(Self::factor_ast)
+                .reduce(|lhs, rhs| Ast::infix(SR::MUL_SYMBOL, lhs, rhs))
+                .expect("the product is not empty"),
             Self::Pow { base, exponent } => {
-                Math::Power(Box::new(base.to_math()), Box::new(exponent.get().to_math()))
+                Ast::infix("^", base.to_ast(), Ast::Number(exponent.to_string()))
             }
         }
     }
 }
 
-/// The [`Plain`] text of the expression, which
+/// The source text of the expression, which
 /// [`FromStr`](std::str::FromStr) reads back.
 impl<SR: SemiRing> fmt::Display for SemiRingExpr<SR>
 where
-    RingElem<SR>: ToMath,
+    RingElem<SR>: fmt::Display,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.to_math().write(&Plain, f)
+        self.write_source(f)
     }
 }
 
-/// Sums with negated terms, products in order and powers; the empty sum is
-/// zero and the empty product one.
-impl<R: Ring> ToMath for RingExpr<R>
+impl<R: Ring> RingExpr<R>
 where
-    RingElem<R>: ToMath,
+    RingElem<R>: fmt::Display,
 {
-    fn to_math(&self) -> Math {
+    /// The expression as a term, in parentheses when it is a sum that
+    /// would otherwise flatten into the one it is a term of.
+    fn term_ast(&self) -> Ast {
         match self {
-            Self::Const(c) => c.to_math(),
-            Self::Symbol(s) => s.to_math(),
-            Self::Neg(inner) => Math::Neg(Box::new(inner.to_math())),
-            Self::Add(v) if v.is_empty() => R::zero().to_math(),
-            Self::Mul(v) if v.is_empty() => R::one().to_math(),
-            Self::Add(terms) => Math::Sum(terms.iter().map(ToMath::to_math).collect()),
-            Self::Mul(factors) => Math::Product {
-                factors: factors.iter().map(ToMath::to_math).collect(),
-                commutative: false,
-            },
+            Self::Add(v) if v.len() > 1 => self.to_ast().grouped(),
+            term => term.to_ast(),
+        }
+    }
+
+    /// The expression as a factor, in parentheses when it is a product
+    /// that would otherwise flatten into the one it is a factor of.
+    fn factor_ast(&self) -> Ast {
+        match self {
+            Self::Mul(v) if v.len() > 1 => self.to_ast().grouped(),
+            factor => factor.to_ast(),
+        }
+    }
+}
+
+/// Sums, with a negated term after the first written as a difference,
+/// negations, products in order and powers; the empty sum is zero and the
+/// empty product one.
+impl<R: Ring> ToAst for RingExpr<R>
+where
+    RingElem<R>: fmt::Display,
+{
+    fn notation() -> anyhow::Result<Grammar> {
+        Self::syntax()
+    }
+
+    fn to_ast(&self) -> Ast {
+        match self {
+            Self::Const(c) => Ast::literal_of(c, "-"),
+            Self::Symbol(s) => Ast::Ident(s.name().to_owned()),
+            Self::Neg(inner) => Ast::prefixed(R::SUB_SYMBOL, inner.to_ast()),
+            Self::Add(v) if v.is_empty() => Ast::literal_of(&R::zero(), "-"),
+            Self::Mul(v) if v.is_empty() => Ast::literal_of(&R::one(), "-"),
+            Self::Add(terms) => {
+                let mut terms = terms.iter();
+                let first = terms.next().expect("the sum is not empty");
+                terms.fold(first.term_ast(), |lhs, term| match term {
+                    Self::Neg(inner) => Ast::infix(R::SUB_SYMBOL, lhs, inner.term_ast()),
+                    term => Ast::infix(R::ADD_SYMBOL, lhs, term.term_ast()),
+                })
+            }
+            Self::Mul(factors) => factors
+                .iter()
+                .map(Self::factor_ast)
+                .reduce(|lhs, rhs| Ast::infix(R::MUL_SYMBOL, lhs, rhs))
+                .expect("the product is not empty"),
             Self::Pow { base, exponent } => {
-                Math::Power(Box::new(base.to_math()), Box::new(exponent.get().to_math()))
+                Ast::infix("^", base.to_ast(), Ast::Number(exponent.to_string()))
             }
         }
     }
 }
 
-/// The [`Plain`] text of the expression, which
+/// The source text of the expression, which
 /// [`FromStr`](std::str::FromStr) reads back.
 impl<R: Ring> fmt::Display for RingExpr<R>
 where
-    RingElem<R>: ToMath,
+    RingElem<R>: fmt::Display,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.to_math().write(&Plain, f)
+        self.write_source(f)
     }
 }
 
@@ -127,12 +189,12 @@ mod tests {
     }
 
     #[test]
-    fn negative_coefficients_print_as_subtraction() {
+    fn a_negative_coefficient_prints_as_the_constant_it_is() {
         let rewriter = CommutativeRingRewriter::new();
         let normal = |text: &str| text.parse::<Expr>().unwrap().rewrite(&rewriter).to_string();
-        assert_eq!(normal("(x - y)*(x + y)*3"), "3*x^2 - 3*y^2");
-        assert_eq!(normal("-(x*y)"), "-x*y");
-        assert_eq!(normal("2 - x - y"), "2 - x - y");
+        assert_eq!(normal("(x - y)*(x + y)*3"), "3*x^2 + -3*y^2");
+        assert_eq!(normal("-(x*y)"), "-1*x*y");
+        assert_eq!(normal("2 - x - y"), "2 + -1*x + -1*y");
     }
 
     #[test]

@@ -4,9 +4,9 @@ use std::str::FromStr;
 
 use eqn_core::map::Map;
 use eqn_core::op::BinaryOperator;
-use eqn_core::print::{Math, ToMath};
 use eqn_core::quotient::{Congruence, Equivalence, NormalForm, Quotient};
 use eqn_core::set::Set;
+use eqn_parser::{Ast, Grammar, Role, ToAst};
 
 use crate::ring::RingElem;
 use crate::ring::domain::{GcdDomain, IntegralDomain};
@@ -134,21 +134,19 @@ where
     }
 }
 
-/// The ratio `n / d`, or `n` when the denominator is one.
-impl<R> ToMath for Fraction<R>
+/// The literal `n/d`, or `n` when the denominator is one, with a leading
+/// minus sign as negation.
+impl<R> ToAst for Fraction<R>
 where
     R: IntegralDomain,
-    RingElem<R>: ToMath,
+    RingElem<R>: fmt::Display,
 {
-    fn to_math(&self) -> Math {
-        if self.denominator == R::one() {
-            self.numerator.to_math()
-        } else {
-            Math::Ratio(
-                Box::new(self.numerator.to_math()),
-                Box::new(self.denominator.to_math()),
-            )
-        }
+    fn notation() -> anyhow::Result<Grammar> {
+        Grammar::new().prefix("-", 3)?.role("-", Role::Difference)
+    }
+
+    fn to_ast(&self) -> Ast {
+        Ast::literal_of(self, "-")
     }
 }
 
@@ -310,6 +308,7 @@ impl<R: GcdDomain> Map<RingElem<R>, Frac<R>> for Inclusion<R> {
 
 #[cfg(test)]
 mod tests {
+    use eqn_core::print::ToMath;
     use eqn_core::set::Z;
 
     use super::*;

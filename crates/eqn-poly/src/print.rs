@@ -1,8 +1,7 @@
 use std::fmt;
 
 use eqn_algebra::ring::{CommutativeRing, RingElem, RingExpr};
-use eqn_core::print::plain::Plain;
-use eqn_core::print::{Math, ToMath};
+use eqn_parser::{Ast, Grammar, ToAst};
 
 use crate::univariate::Univariate;
 use crate::{Monomial, Polynomial};
@@ -18,8 +17,13 @@ impl<R: CommutativeRing> Polynomial<R> {
     /// The polynomial as the ring expression it prints as: terms by
     /// descending total degree, ties broken by [`Monomial::lex_cmp`], each a
     /// coefficient (left out when it is one) times powers of symbols (`x`
-    /// for `x^1`), and the constant term last.
-    fn printed(&self) -> RingExpr<R> {
+    /// for `x^1`), and the constant term last. A coefficient that prints
+    /// with a minus sign, other than on the first term, is subtracted as
+    /// its negation: `x - 2*y` rather than `x + -2*y`.
+    fn printed(&self) -> RingExpr<R>
+    where
+        RingElem<R>: fmt::Display,
+    {
         let mut terms: Vec<_> = self.terms.iter().collect();
         terms.sort_by(|(m, _), (n, _)| n.degree().cmp(&m.degree()).then_with(|| n.lex_cmp(m)));
         let mut sum: Vec<RingExpr<R>> = terms
@@ -54,28 +58,81 @@ impl<R: CommutativeRing> Polynomial<R> {
         }
         match sum.len() {
             1 => sum.pop().unwrap(),
-            _ => RingExpr::Add(sum),
+            _ => RingExpr::Add(
+                sum.into_iter()
+                    .enumerate()
+                    .map(|(i, term)| if i == 0 { term } else { Self::subtracted(term) })
+                    .collect(),
+            ),
+        }
+    }
+
+    /// `term`, as the negation of its magnitude when its coefficient prints
+    /// with a minus sign.
+    fn subtracted(term: RingExpr<R>) -> RingExpr<R>
+    where
+        RingElem<R>: fmt::Display,
+    {
+        let negated = |c: &RingElem<R>| {
+            let magnitude = R::negate(c.clone());
+            (c.to_string() == format!("-{magnitude}")).then_some(magnitude)
+        };
+        match term {
+            RingExpr::Const(c) => match negated(&c) {
+                Some(magnitude) => RingExpr::Neg(Box::new(RingExpr::Const(magnitude))),
+                None => RingExpr::Const(c),
+            },
+            RingExpr::Mul(mut factors) => {
+                let magnitude = match factors.first() {
+                    Some(RingExpr::Const(c)) => negated(c),
+                    _ => None,
+                };
+                match magnitude {
+                    Some(magnitude) => {
+                        if magnitude == R::one() {
+                            factors.remove(0);
+                        } else {
+                            factors[0] = RingExpr::Const(magnitude);
+                        }
+                        let magnitude = match factors.len() {
+                            1 => factors.pop().unwrap(),
+                            _ => RingExpr::Mul(factors),
+                        };
+                        RingExpr::Neg(Box::new(magnitude))
+                    }
+                    None => RingExpr::Mul(factors),
+                }
+            }
+            term => term,
         }
     }
 }
 
 /// The terms by descending total degree, as a [`RingExpr`] writes them.
-impl<R: CommutativeRing> ToMath for Polynomial<R>
+impl<R: CommutativeRing> ToAst for Polynomial<R>
 where
-    RingElem<R>: ToMath,
+    RingElem<R>: fmt::Display,
 {
-    fn to_math(&self) -> Math {
-        self.printed().to_math()
+    fn notation() -> anyhow::Result<Grammar> {
+        RingExpr::<R>::notation()
+    }
+
+    fn to_ast(&self) -> Ast {
+        self.printed().to_ast()
     }
 }
 
 /// The polynomial in the symbol `x`, highest degree first.
-impl<R: CommutativeRing> ToMath for Univariate<R>
+impl<R: CommutativeRing> ToAst for Univariate<R>
 where
-    RingElem<R>: ToMath,
+    RingElem<R>: fmt::Display,
 {
-    fn to_math(&self) -> Math {
-        Polynomial::from(self.clone()).to_math()
+    fn notation() -> anyhow::Result<Grammar> {
+        Polynomial::<R>::notation()
+    }
+
+    fn to_ast(&self) -> Ast {
+        Polynomial::from(self.clone()).to_ast()
     }
 }
 
@@ -83,20 +140,20 @@ where
 /// first: `3*x^2*y - x + 1`.
 impl<R: CommutativeRing> fmt::Display for Polynomial<R>
 where
-    RingElem<R>: ToMath,
+    RingElem<R>: fmt::Display,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.to_math().write(&Plain, f)
+        self.write_source(f)
     }
 }
 
 /// The polynomial in the symbol `x`, highest degree first.
 impl<R: CommutativeRing> fmt::Display for Univariate<R>
 where
-    RingElem<R>: ToMath,
+    RingElem<R>: fmt::Display,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.to_math().write(&Plain, f)
+        self.write_source(f)
     }
 }
 
@@ -104,6 +161,7 @@ where
 mod tests {
     use eqn_algebra::field::PrimeField;
     use eqn_algebra::number::{ZAdd, ZMul};
+    use eqn_core::print::ToMath;
     use eqn_core::set::Z;
 
     use super::*;

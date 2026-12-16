@@ -1,7 +1,7 @@
 use std::str::FromStr;
 
 use eqn_algebra::ring::{Ring, SemiRing};
-use eqn_parser::{Ast, FromAst, Grammar, ParseError};
+use eqn_parser::{Ast, FromAst, Grammar, ParseError, Role};
 
 use crate::{DifferentialForm, Manifold, WEDGE_SYMBOLS, ZeroForm};
 
@@ -25,11 +25,7 @@ where
     ZeroForm<M>: FromAst,
 {
     fn grammar() -> anyhow::Result<Grammar> {
-        WEDGE_SYMBOLS
-            .iter()
-            .try_fold(ZeroForm::<M>::grammar()?, |grammar, wedge| {
-                grammar.alias(wedge, Self::MUL)
-            })
+        Self::syntax(ZeroForm::<M>::grammar()?)
     }
 
     fn from_ast(ast: Ast) -> Result<Self, ParseError> {
@@ -95,9 +91,21 @@ where
 }
 
 impl<M: Manifold> DifferentialForm<M> {
-    const ADD: &'static str = <M::Functions as SemiRing>::ADD_SYMBOL;
-    const SUB: &'static str = <M::Functions as Ring>::SUB_SYMBOL;
-    const MUL: &'static str = <M::Functions as SemiRing>::MUL_SYMBOL;
+    /// The grammar of the 0-forms, `functions`, with the wedge product
+    /// spelled as [`WEDGE_SYMBOLS`] at the level of the ring's product, and
+    /// `d(...)` as the exterior derivative.
+    pub(crate) fn syntax(functions: Grammar) -> anyhow::Result<Grammar> {
+        WEDGE_SYMBOLS
+            .iter()
+            .try_fold(functions, |grammar, wedge| {
+                grammar.alias(wedge, Self::MUL)?.role(wedge, Role::Wedge)
+            })?
+            .role("d", Role::Differential)
+    }
+
+    pub(crate) const ADD: &'static str = <M::Functions as SemiRing>::ADD_SYMBOL;
+    pub(crate) const SUB: &'static str = <M::Functions as Ring>::SUB_SYMBOL;
+    pub(crate) const MUL: &'static str = <M::Functions as SemiRing>::MUL_SYMBOL;
 
     /// `dx` -> `x`: the exterior derivative of a one-character coordinate.
     /// Longer names starting with `d` (`delta`, `dx1`) stay ordinary symbols.

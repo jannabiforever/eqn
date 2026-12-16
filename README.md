@@ -122,7 +122,8 @@ assert_eq!(UnivariateRing::factor(over_f3).factors.len(), 2);
 
 Differentiation is a rewrite: the rewriter of elementary functions over a
 field eliminates every unevaluated derivative `D(f, x)`. Every expression
-prints in the syntax it is parsed from, and renders as LaTeX.
+prints in the syntax it is parsed from, exactly as the tree is, and renders
+as LaTeX.
 
 ```rust
 use eqn::algebra::number::{QAdd, QMul};
@@ -136,7 +137,7 @@ type Expr = ElementaryExpr<(QAdd, QMul)>;
 let derivative = "D(x^3/(x + 1), x)".parse::<Expr>().unwrap();
 let derivative = derivative.rewritten(&ElementaryRewriter::new());
 
-assert_eq!(derivative.to_string(), "3*x^2/(1 + x) - x^3*(1 + x)^-2");
+assert_eq!(derivative.to_string(), "3*x^2/(1 + x) + -1*x^3*(1 + x)^-2");
 assert_eq!(
     derivative.latex().to_string(),
     r"\frac{3 x^{2}}{1 + x} - \frac{x^{3}}{\left(1 + x\right)^{2}}"

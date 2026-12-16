@@ -12,6 +12,11 @@
 //!    expression tree. Operators reach the lowering by their spelling, and the
 //!    lowering decides what each one means and rejects what it has no node for.
 //!
+//! The way back is [`ToAst`], whose
+//! tree [`Grammar::unparse`] writes as source text that parses to the same
+//! tree; the grammar's [`Role`]s tell other notations what each operator
+//! means.
+//!
 //! [`FromAst::parse`] runs both stages. Expression types expose it through
 //! [`FromStr`], so `"x + 2 * y".parse::<RingExpr<R>>()` is the intended entry
 //! point.
@@ -37,7 +42,7 @@
 
 #![warn(missing_docs)]
 
-use std::fmt::Display;
+use std::fmt::{self, Display};
 use std::str::FromStr;
 
 mod ast;
@@ -45,10 +50,11 @@ mod error;
 mod grammar;
 mod lexer;
 mod parser;
+mod unparser;
 
 pub use ast::Ast;
 pub use error::ParseError;
-pub use grammar::{Assoc, Grammar};
+pub use grammar::{Assoc, Grammar, Role};
 use lexer::Token;
 
 /// A grammar together with a lowering of its [`Ast`] into a typed tree.
@@ -67,6 +73,35 @@ pub trait FromAst: Sized {
     /// Reads `src` with [`grammar`](Self::grammar) and lowers the result.
     fn parse(src: &str) -> anyhow::Result<Self> {
         Ok(Self::from_ast(Self::grammar()?.parse(src)?)?)
+    }
+}
+
+/// The counterpart of [`FromAst`]: a typed tree written as an [`Ast`] in a
+/// grammar, from which [`Grammar::unparse`] gives source text and printers
+/// (such as LaTeX) read what each operator means.
+///
+/// The tree should be the one [`FromAst::from_ast`] lowers back to the same
+/// value: every node a syntax node, parenthesized with [`Ast::Group`] where
+/// lowering would otherwise flatten it into its parent, and constants
+/// written with [`Ast::literal_of`].
+pub trait ToAst {
+    /// The grammar the tree is written in, with the [`Role`] of every
+    /// operator that has one. For a type that also implements [`FromAst`],
+    /// its [`grammar`](FromAst::grammar).
+    fn notation() -> anyhow::Result<Grammar>;
+
+    /// The value as a syntax tree.
+    fn to_ast(&self) -> Ast;
+
+    /// Writes the value's source text: how [`fmt::Display`] is implemented
+    /// for expression types.
+    fn write_source(&self, out: &mut dyn fmt::Write) -> fmt::Result
+    where
+        Self: Sized,
+    {
+        Self::notation()
+            .map_err(|_| fmt::Error)?
+            .write(&self.to_ast(), out)
     }
 }
 
