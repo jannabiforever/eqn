@@ -13,18 +13,18 @@ use crate::{Polynomial, PolynomialRing};
 
 impl<R: CommutativeRing> Polynomial<R> {
     /// `lhs - rhs`, which vanishes exactly where the equation holds.
-    fn of_equation(equation: Equation<RingExpr<R>>) -> Self {
+    pub(crate) fn of_equation(equation: Equation<RingExpr<R>>) -> Self {
         Self::from(equation.lhs) + -Self::from(equation.rhs)
     }
 
     /// The coefficient, when the polynomial is a constant.
-    fn as_constant(&self) -> Option<&RingElem<R>> {
+    pub(crate) fn as_constant(&self) -> Option<&RingElem<R>> {
         self.terms.is_empty().then_some(&self.constant)
     }
 
     /// The polynomial as an expression in the normal form of the
     /// commutative ring laws.
-    fn into_expr(self) -> RingExpr<R> {
+    pub(crate) fn into_expr(self) -> RingExpr<R> {
         RingExpr::from(self).rewrite(&CommutativeRingRewriter::new())
     }
 
