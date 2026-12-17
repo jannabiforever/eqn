@@ -1,17 +1,18 @@
 use crate::field::Field;
 use crate::ring::domain::EuclideanDomain;
-use crate::ring::{Ring, RingElem};
+use crate::ring::{RingElem, SemiRing};
 
-/// The matrices over a ring, of every shape: `\bigcup_{m, n} R^{m \times n}`.
-/// Sum and product are defined between matrices whose shapes agree, and the
-/// elementary row operations are the invertible ones over any ring.
+/// The matrices over a semiring, of every shape:
+/// `\bigcup_{m, n} R^{m \times n}`. Sum and product are defined between
+/// matrices whose shapes agree, and the elementary row operations are the
+/// invertible ones over any ring.
 #[derive_where::derive_where(Clone, Debug, Eq, PartialEq)]
-pub struct Matrix<R: Ring> {
+pub struct Matrix<R: SemiRing> {
     cols: usize,
     rows: Vec<Vec<RingElem<R>>>,
 }
 
-impl<R: Ring> Matrix<R> {
+impl<R: SemiRing> Matrix<R> {
     /// The matrix with the given rows.
     ///
     /// # Panics
@@ -240,7 +241,7 @@ impl<F: Field> Matrix<F> {
 /// # Panics
 ///
 /// If the two matrices differ in shape.
-impl<R: Ring> std::ops::Add for Matrix<R> {
+impl<R: SemiRing> std::ops::Add for Matrix<R> {
     type Output = Self;
 
     fn add(self, other: Self) -> Self {
@@ -266,7 +267,7 @@ impl<R: Ring> std::ops::Add for Matrix<R> {
 ///
 /// If `self` has a number of columns other than the number of rows of
 /// `other`.
-impl<R: Ring> std::ops::Mul for &Matrix<R> {
+impl<R: SemiRing> std::ops::Mul for &Matrix<R> {
     type Output = Matrix<R>;
 
     fn mul(self, other: Self) -> Matrix<R> {

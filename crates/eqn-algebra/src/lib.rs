@@ -36,6 +36,8 @@ pub mod number;
 /// Semirings, rings, their ideals and quotients, and the hierarchy of
 /// domains between rings and fields.
 pub mod ring;
+/// Residuated semirings, the max-plus semiring and its linear systems.
+pub mod tropical;
 
 /// Splices one level of nesting: items for which `split` yields `Ok(inner)`
 /// are replaced by their children, the rest pass through. Allocation-free
