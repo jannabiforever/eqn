@@ -185,15 +185,7 @@ where
         if characteristic.is_zero() {
             return None;
         }
-        let roots = UnivariateRing::<(QAdd, QMul)>::factor(characteristic)
-            .factors
-            .into_iter()
-            .flat_map(|(factor, multiplicity)| {
-                Algebraic::roots_of(&factor)
-                    .into_iter()
-                    .map(move |root| (root, multiplicity.get()))
-            })
-            .collect();
+        let roots = Algebraic::roots_with_multiplicities_of(&characteristic);
         Some(roots)
     }
 }
