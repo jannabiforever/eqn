@@ -104,6 +104,14 @@ impl ElementaryExpr<Rationals> {
         Self::Add(terms)
     }
 
+    /// The function `\exp \int u` of `x` for a rational function `u`,
+    /// with the integral evaluated as far as [`Self::integrated`] goes:
+    /// a solution `y` of `y' = u y`.
+    pub fn exponential_of_integral(u: &Function, x: &Variable) -> Self {
+        let exponent = Self::of_rational_function(u, x).integrated(x);
+        Self::elementary(Elementary::Exp, exponent)
+    }
+
     /// The expression with every unevaluated integral replaced by
     /// [`Self::integrated`] of its integrand, innermost first.
     pub fn with_integrals_evaluated(mut self) -> Self {
@@ -144,6 +152,21 @@ mod tests {
     fn the_derivative_of_an_integral_is_the_integrand() {
         for f in ["x^2", "sin(x) y", "exp(x^2)", "log(x) / x", "x / (x^2 + 1)"] {
             assert_eq!(rewrite(&format!("D(Int({f}, x), x)")), rewrite(f), "{f}");
+        }
+    }
+
+    #[test]
+    fn the_exponential_of_an_integral_has_the_integrand_as_logarithmic_derivative() {
+        for src in ["1", "2 * x^-1", "x", "x^2 + 1", "-1 * x^-2", "(x^2 - 2)^-1"] {
+            let u = expr(src).as_rational_function(&x()).unwrap();
+            let y = Expr::exponential_of_integral(&u, &x());
+            let slope = ElementaryRewriter::new().rewritten_expr(Expr::d(x(), y.clone()));
+            let expected = Expr::Mul(vec![Expr::of_rational_function(&u, &x()), y]);
+            assert_eq!(
+                slope,
+                ElementaryRewriter::new().rewritten_expr(expected),
+                "{src}"
+            );
         }
     }
 

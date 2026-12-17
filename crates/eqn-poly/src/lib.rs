@@ -36,6 +36,8 @@ pub mod finite_field;
 pub mod groebner;
 /// Integration of rational functions.
 pub mod integration;
+/// Liouvillian solutions of second-order linear differential equations.
+pub mod kovacic;
 pub mod linear_system;
 /// Ore polynomial rings: linear differential and recurrence operators.
 pub mod ore;
