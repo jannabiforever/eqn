@@ -1,7 +1,8 @@
 //! Liouvillian solutions of second-order linear differential equations
 //! with rational-function coefficients over the rationals, by the first
-//! case of Kovacic's algorithm: solutions `y` whose logarithmic derivative
-//! `y' / y` is a rational function, over the rationals or over the
+//! two cases of Kovacic's algorithm: solutions `y` whose logarithmic
+//! derivative `y' / y` is a rational function or algebraic of degree two
+//! over the rational functions, with constants in the rationals or in the
 //! algebraic numbers.
 
 use eqn_algebra::differential::DifferentialRing;
@@ -24,9 +25,8 @@ type Functions = FractionField<Polynomials>;
 type FunctionsOver<K> = FractionField<UnivariateRing<K>>;
 type FunctionOver<K> = Frac<UnivariateRing<K>>;
 
-/// A field of constants containing the rationals, in which the first case
-/// of Kovacic's algorithm looks for the exponents and the poles of
-/// `y' / y`.
+/// A field of constants containing the rationals, in which Kovacic's
+/// algorithm looks for the exponents and the poles of `y' / y`.
 pub trait LiouvillianConstants: Field {
     /// The rational `q` as a constant.
     fn rational(q: Q) -> RingElem<Self>;
@@ -104,12 +104,21 @@ pub enum LiouvillianSolution<K: LiouvillianConstants> {
     /// solution: `L = M \cdot (\partial - u)` for an operator `M` of order
     /// one.
     Exponential(FunctionOver<K>),
+    /// Rational functions `a` and `b` over `K`, with `b` nonzero, such
+    /// that both `y = \exp \int (a \pm \sqrt{b})` are solutions: `y' / y`
+    /// is algebraic of degree at most two over `K(x)`.
+    Quadratic {
+        /// The half `a` of the sum of the two values of `y' / y`.
+        rational: FunctionOver<K>,
+        /// The square `b` of the half of their difference.
+        radicand: FunctionOver<K>,
+    },
     /// A proof that zero is the only Liouvillian solution: the orders of
     /// the poles rule out every case of Kovacic's theorem.
     Nonexistent,
-    /// Neither: either there is no solution with `y' / y` in `K(x)` and a
-    /// solution algebraic over that of higher degree is not ruled out, or
-    /// the search needs constants outside `K`.
+    /// Neither: either there is no solution with `y' / y` of degree one
+    /// or two over `K(x)` and a solution of degree 4, 6 or 12 is not
+    /// ruled out, or the search needs constants outside `K`.
     Undecided,
 }
 
@@ -127,6 +136,11 @@ type FiniteChoice<K> = (RingElem<K>, FunctionOver<K>);
 /// One choice at infinity: the exponent `\alpha_\infty` and the polynomial
 /// part of `z' / z`.
 type InfiniteChoice<K> = (RingElem<K>, Univariate<K>);
+
+/// One choice of the second case at a pole, or at the conjugate poles in
+/// the roots of one factor: the sum of the exponents `e_c` and the sum of
+/// `e_c / (2 (x - c))`.
+type SecondChoice<K> = (isize, FunctionOver<K>);
 
 impl ReducedEquation {
     /// `a / b`.
@@ -147,6 +161,25 @@ impl ReducedEquation {
     /// `numerator / denominator`.
     fn fraction<K: Field>(numerator: Univariate<K>, denominator: Univariate<K>) -> FunctionOver<K> {
         Quotient::new(Fraction::new(numerator, denominator))
+    }
+
+    /// The polynomial `p` as a rational function.
+    fn integral<K: Field>(p: Univariate<K>) -> FunctionOver<K> {
+        Quotient::new(Fraction::integral(p))
+    }
+
+    /// `n f`.
+    fn scaled<K: Field>(n: usize, f: &FunctionOver<K>) -> FunctionOver<K> {
+        let factor = Self::integral::<K>(Univariate::constant(K::from_usize(n)));
+        FunctionsOver::<K>::multiply(factor, f.clone())
+    }
+
+    /// `r` as a rational function over `K`.
+    fn right_hand_side<K: LiouvillianConstants>(&self) -> FunctionOver<K> {
+        Self::fraction::<K>(
+            Self::embedded::<K>(&self.numerator),
+            Self::embedded::<K>(&self.denominator),
+        )
     }
 
     /// `p` with its coefficients as constants of `K`.
@@ -330,39 +363,34 @@ impl ReducedEquation {
     }
 
     /// A nonzero polynomial `P` of degree at most `degree` with
-    /// `P'' + 2 \omega P' + potential \cdot P = 0`, if there is one.
+    /// `\sum_i a_i P^{(i)} = 0` for the `coefficients` `a_0, a_1, \dots`,
+    /// if there is one.
     fn polynomial_factor<K: LiouvillianConstants>(
-        omega: &FunctionOver<K>,
-        potential: &FunctionOver<K>,
+        coefficients: &[FunctionOver<K>],
         degree: usize,
     ) -> Option<Univariate<K>> {
-        let integral =
-            |p: Univariate<K>| -> FunctionOver<K> { Quotient::new(Fraction::integral(p)) };
         let monomial = |k: usize, c: usize| -> FunctionOver<K> {
-            let mut coefficients = vec![K::zero(); k];
-            coefficients.push(K::from_usize(c));
-            integral(Univariate::new(coefficients))
+            let mut terms = vec![K::zero(); k];
+            terms.push(K::from_usize(c));
+            Self::integral::<K>(Univariate::new(terms))
         };
         // NOTE: the images of `1, x, ..., x^d`, cleared of the denominators
-        // of `\omega` and of the potential, are polynomials, and `P` is a
-        // linear relation between them.
-        let clearing = integral(
-            omega.representative().denominator().clone()
-                * potential.representative().denominator().clone(),
-        );
+        // of the coefficients, are polynomials, and `P` is a linear
+        // relation between them.
+        let clearing =
+            Self::integral::<K>(coefficients.iter().fold(Univariate::one(), |product, a| {
+                product * a.representative().denominator().clone()
+            }));
         let images: Option<Vec<Vec<RingElem<K>>>> = (0..=degree)
             .map(|k| {
-                let second = match k {
-                    0 | 1 => FunctionsOver::<K>::zero(),
-                    _ => monomial(k - 2, k * (k - 1)),
-                };
-                let first = match k {
-                    0 => FunctionsOver::<K>::zero(),
-                    _ => FunctionsOver::<K>::multiply(monomial(k - 1, 2 * k), omega.clone()),
-                };
-                let image = FunctionsOver::<K>::add(
-                    FunctionsOver::<K>::add(second, first),
-                    FunctionsOver::<K>::multiply(monomial(k, 1), potential.clone()),
+                let image = coefficients.iter().enumerate().take(k + 1).fold(
+                    FunctionsOver::<K>::zero(),
+                    |sum, (i, a)| {
+                        let falling = (0..i).fold(1, |product, j| product * (k - j));
+                        let term =
+                            FunctionsOver::<K>::multiply(monomial(k - i, falling), a.clone());
+                        FunctionsOver::<K>::add(sum, term)
+                    },
                 );
                 let cleared =
                     FunctionsOver::<K>::multiply(image, clearing.clone()).into_representative();
@@ -400,53 +428,39 @@ impl ReducedEquation {
         let degree = K::natural(&Self::difference::<K>(infinite.0.clone(), weight))?;
         // NOTE: `z = P \exp \int \omega` solves `z'' = r z` exactly when
         // `P'' + 2 \omega P' + (\omega' + \omega^2 - r) P = 0`.
-        let omega = finite.iter().fold(
-            Quotient::new(Fraction::integral(infinite.1.clone())),
-            |sum, (_, part)| FunctionsOver::<K>::add(sum, part.clone()),
-        );
-        let r = Self::fraction::<K>(
-            Self::embedded::<K>(&self.numerator),
-            Self::embedded::<K>(&self.denominator),
-        );
+        let omega = finite
+            .iter()
+            .fold(Self::integral::<K>(infinite.1.clone()), |sum, (_, part)| {
+                FunctionsOver::<K>::add(sum, part.clone())
+            });
         let potential = FunctionsOver::<K>::add(
             FunctionsOver::<K>::add(
                 FunctionsOver::<K>::derive(omega.clone(), &()),
                 FunctionsOver::<K>::multiply(omega.clone(), omega.clone()),
             ),
-            FunctionsOver::<K>::negate(r),
+            FunctionsOver::<K>::negate(self.right_hand_side::<K>()),
         );
-        let polynomial = Self::polynomial_factor::<K>(&omega, &potential, degree)?;
+        let coefficients = [
+            potential,
+            Self::scaled::<K>(2, &omega),
+            FunctionsOver::<K>::one(),
+        ];
+        let polynomial = Self::polynomial_factor::<K>(&coefficients, degree)?;
         let logarithmic = Self::fraction::<K>(polynomial.clone().derive(), polynomial);
         Some(FunctionsOver::<K>::add(omega, logarithmic))
     }
 
-    /// What is known about the Liouvillian solutions of `z'' = r z`, with
-    /// `z' / z` in place of `y' / y`.
-    fn solution<K: LiouvillianConstants>(&self) -> LiouvillianSolution<K> {
-        let poles = Polynomials::factor(self.denominator.clone()).factors;
-        let orders: Vec<usize> = poles.iter().map(|(_, m)| m.get()).collect();
-        let at_infinity = self.order_at_infinity();
-        // NOTE: the necessary conditions of Kovacic's theorem for a
-        // solution with `z' / z` algebraic of degree 1, of degree 2, and
-        // of degree 4, 6 or 12.
-        let first = orders.iter().all(|m| *m == 1 || m % 2 == 0)
-            && (at_infinity % 2 == 0 || at_infinity > 2);
-        let second = orders.iter().any(|m| *m == 2 || (*m > 2 && m % 2 == 1));
-        let third = orders.iter().all(|m| *m <= 2) && at_infinity >= 2;
-        let otherwise = match second || third {
-            true => LiouvillianSolution::Undecided,
-            false => LiouvillianSolution::Nonexistent,
-        };
-        if !first {
-            return otherwise;
-        }
-        let finite: Option<Vec<Vec<Vec<FiniteChoice<K>>>>> = poles
+    /// The first case: a `z' / z` in `K(x)`, if there is one. `None` when
+    /// the search needs constants outside `K`.
+    fn exponential<K: LiouvillianConstants>(
+        &self,
+        poles: &[(Univariate<Rationals>, usize)],
+    ) -> Option<Option<FunctionOver<K>>> {
+        let finite: Vec<Vec<Vec<FiniteChoice<K>>>> = poles
             .iter()
-            .map(|(factor, m)| self.finite_choices::<K>(factor, m.get()))
-            .collect();
-        let (Some(finite), Some(infinite)) = (finite, self.infinite_choices::<K>()) else {
-            return LiouvillianSolution::Undecided;
-        };
+            .map(|(factor, m)| self.finite_choices::<K>(factor, *m))
+            .collect::<Option<_>>()?;
+        let infinite = self.infinite_choices::<K>()?;
         let mut families: Vec<Vec<&FiniteChoice<K>>> = vec![Vec::new()];
         for choices in finite.iter().flatten() {
             families = families
@@ -460,20 +474,242 @@ impl ReducedEquation {
                 })
                 .collect();
         }
-        families
+        let found = families
             .iter()
             .flat_map(|family| infinite.iter().map(move |choice| (family, choice)))
-            .find_map(|(family, choice)| self.candidate::<K>(family, choice))
-            .map_or(otherwise, LiouvillianSolution::Exponential)
+            .find_map(|(family, choice)| self.candidate::<K>(family, choice));
+        Some(found)
+    }
+
+    /// The integer that `a` is, if it is one.
+    fn integer<K: LiouvillianConstants>(a: &RingElem<K>) -> Option<isize> {
+        let natural = |a: &RingElem<K>| K::natural(a).and_then(|n| isize::try_from(n).ok());
+        natural(a).or_else(|| natural(&K::negate(a.clone())).map(|n| -n))
+    }
+
+    /// The integers among `2` and `2 \pm 2 \sqrt{1 + 4 b}`.
+    fn double_exponents<K: LiouvillianConstants>(b: &RingElem<K>) -> Vec<isize> {
+        // NOTE: `2 \sqrt{1 + 4 b} = \sqrt{4 + 16 b}`.
+        let discriminant = K::add(K::from_usize(4), K::multiply(K::from_usize(16), b.clone()));
+        match K::square_root(&discriminant).and_then(|root| Self::integer::<K>(&root)) {
+            Some(0) | None => vec![2],
+            Some(n) => vec![2, 2 + n, 2 - n],
+        }
+    }
+
+    /// `e / 2 \cdot numerator / denominator`.
+    fn half_multiple<K: LiouvillianConstants>(
+        e: isize,
+        numerator: Univariate<K>,
+        denominator: Univariate<K>,
+    ) -> FunctionOver<K> {
+        let half = K::rational(Quotient::new(Fraction::new(Z::from(e), Z::from(2))));
+        Self::fraction::<K>(Univariate::constant(half) * numerator, denominator)
+    }
+
+    /// The choices of the second case at the poles in the roots of the
+    /// irreducible `factor` of the denominator, of the given
+    /// multiplicity: one list of choices for each pole of order two, and
+    /// one choice for all the roots together otherwise. `None` when the
+    /// poles of order two are not in `K`.
+    fn second_choices<K: LiouvillianConstants>(
+        &self,
+        factor: &Univariate<Rationals>,
+        multiplicity: usize,
+    ) -> Option<Vec<Vec<SecondChoice<K>>>> {
+        if multiplicity != 2 {
+            // NOTE: the exponent is four at a simple pole and the order of
+            // the pole above two, so the conjugate roots of `p` together
+            // contribute `e / 2 \cdot p' / p` and `e \deg p`.
+            let e = match multiplicity {
+                1 => 4,
+                order => isize::try_from(order).ok()?,
+            };
+            let degree = isize::try_from(factor.degree()?).ok()?;
+            let part = Self::half_multiple::<K>(
+                e,
+                Self::embedded::<K>(&factor.clone().derive()),
+                Self::embedded::<K>(factor),
+            );
+            return Some(vec![vec![(e * degree, part)]]);
+        }
+        let numerator = Self::embedded::<K>(&self.numerator);
+        let denominator = Self::embedded::<K>(&self.denominator);
+        let choices = |pole: &RingElem<K>| -> Vec<SecondChoice<K>> {
+            // NOTE: `b` is the coefficient of `(x - c)^{-2}` in `r`.
+            let cofactor = Self::shifted::<K>(&denominator, pole).split_off(2);
+            let b = Self::series::<K>(&Self::shifted::<K>(&numerator, pole), &cofactor, 1);
+            let local: Univariate<K> = Univariate::new(vec![K::negate(pole.clone()), K::one()]);
+            Self::double_exponents::<K>(&b[0])
+                .into_iter()
+                .map(|e| {
+                    let part = Self::half_multiple::<K>(e, Univariate::one(), local.clone());
+                    (e, part)
+                })
+                .collect()
+        };
+        Some(K::roots(factor)?.iter().map(choices).collect())
+    }
+
+    /// The exponents of the second case at infinity.
+    fn second_infinite_exponents<K: LiouvillianConstants>(&self) -> Option<Vec<isize>> {
+        match self.order_at_infinity() {
+            2 => {
+                let numerator = Self::embedded::<K>(&self.numerator);
+                let denominator = Self::embedded::<K>(&self.denominator);
+                let b = Self::ratio::<K>(numerator.leading()?, denominator.leading()?);
+                Some(Self::double_exponents::<K>(&b))
+            }
+            order if order > 2 => Some(vec![0, 2, 4]),
+            order => Some(vec![order]),
+        }
+    }
+
+    /// The second case: `a` and `b` in `K(x)` with `z' / z = a \pm
+    /// \sqrt{b}`, if the case has a solution. `None` when the search
+    /// needs constants outside `K`.
+    fn quadratic<K: LiouvillianConstants>(
+        &self,
+        poles: &[(Univariate<Rationals>, usize)],
+    ) -> Option<Option<(FunctionOver<K>, FunctionOver<K>)>> {
+        let places: Vec<Vec<Vec<SecondChoice<K>>>> = poles
+            .iter()
+            .map(|(factor, m)| self.second_choices::<K>(factor, *m))
+            .collect::<Option<_>>()?;
+        let at_infinity = self.second_infinite_exponents::<K>()?;
+        let mut families: Vec<SecondChoice<K>> = vec![(0, FunctionsOver::<K>::zero())];
+        for choices in places.iter().flatten() {
+            families = families
+                .iter()
+                .flat_map(|(weight, theta)| {
+                    choices.iter().map(move |(e, part)| {
+                        (
+                            weight + e,
+                            FunctionsOver::<K>::add(theta.clone(), part.clone()),
+                        )
+                    })
+                })
+                .collect();
+        }
+        let found = families
+            .iter()
+            .flat_map(|family| at_infinity.iter().map(move |e| (family, *e)))
+            .find_map(|((weight, theta), e)| self.second_candidate::<K>(theta, e - weight));
+        Some(found)
+    }
+
+    /// `a` and `b` with `z' / z = a \pm \sqrt{b}` built from the sum
+    /// `\theta` of the choices at the poles, if `twice`, which is twice
+    /// the degree of the polynomial factor, is a natural even number and
+    /// the factor exists.
+    fn second_candidate<K: LiouvillianConstants>(
+        &self,
+        theta: &FunctionOver<K>,
+        twice: isize,
+    ) -> Option<(FunctionOver<K>, FunctionOver<K>)> {
+        let degree = usize::try_from(twice).ok().filter(|n| n % 2 == 0)? / 2;
+        let add = |a: FunctionOver<K>, b: FunctionOver<K>| FunctionsOver::<K>::add(a, b);
+        let times = |a: &FunctionOver<K>, b: &FunctionOver<K>| {
+            FunctionsOver::<K>::multiply(a.clone(), b.clone())
+        };
+        let derived = |a: &FunctionOver<K>| FunctionsOver::<K>::derive(a.clone(), &());
+        let minus = |a: FunctionOver<K>| FunctionsOver::<K>::negate(a);
+        let r = self.right_hand_side::<K>();
+        // NOTE: the symmetric square of `z'' = r z`, satisfied by the
+        // product of two solutions, twisted by `\exp \int \theta`:
+        // `P''' + 3 \theta P'' + (3 \theta^2 + 3 \theta' - 4 r) P'
+        // + (\theta'' + 3 \theta \theta' + \theta^3 - 4 r \theta - 2 r') P =
+        //   0`.
+        let slope = derived(theta);
+        let square = times(theta, theta);
+        let constant = add(
+            add(
+                add(derived(&slope), Self::scaled::<K>(3, &times(theta, &slope))),
+                times(&square, theta),
+            ),
+            minus(add(
+                Self::scaled::<K>(4, &times(&r, theta)),
+                Self::scaled::<K>(2, &derived(&r)),
+            )),
+        );
+        let linear = add(
+            add(Self::scaled::<K>(3, &square), Self::scaled::<K>(3, &slope)),
+            minus(Self::scaled::<K>(4, &r)),
+        );
+        let coefficients = [
+            constant,
+            linear,
+            Self::scaled::<K>(3, theta),
+            FunctionsOver::<K>::one(),
+        ];
+        let polynomial = Self::polynomial_factor::<K>(&coefficients, degree)?;
+        // NOTE: with `\phi = \theta + P' / P`, the logarithmic derivative
+        // `\omega` of a solution is a root of
+        // `\omega^2 - \phi \omega + \phi' / 2 + \phi^2 / 2 - r`, which is
+        // `a \pm \sqrt{b}` for `a = \phi / 2` and `b = r - a^2 - a'`.
+        let phi = add(
+            theta.clone(),
+            Self::fraction::<K>(polynomial.clone().derive(), polynomial),
+        );
+        let half = Self::integral::<K>(Univariate::constant(Self::half::<K>(1)));
+        let rational = times(&half, &phi);
+        let radicand = add(
+            r,
+            minus(add(times(&rational, &rational), derived(&rational))),
+        );
+        Some((rational, radicand))
+    }
+
+    /// What is known about the Liouvillian solutions of `z'' = r z`, with
+    /// `z' / z` in place of `y' / y`.
+    fn solution<K: LiouvillianConstants>(&self) -> LiouvillianSolution<K> {
+        let poles: Vec<(Univariate<Rationals>, usize)> =
+            Polynomials::factor(self.denominator.clone())
+                .factors
+                .iter()
+                .map(|(factor, m)| (factor.clone(), m.get()))
+                .collect();
+        let at_infinity = self.order_at_infinity();
+        // NOTE: the necessary conditions of Kovacic's theorem for a
+        // solution with `z' / z` algebraic of degree 1, of degree 2, and
+        // of degree 4, 6 or 12.
+        let first = poles.iter().all(|(_, m)| *m == 1 || m % 2 == 0)
+            && (at_infinity % 2 == 0 || at_infinity > 2);
+        let second = poles.iter().any(|(_, m)| *m == 2 || (*m > 2 && m % 2 == 1));
+        let third = poles.iter().all(|(_, m)| *m <= 2) && at_infinity >= 2;
+        let mut complete = true;
+        if first {
+            match self.exponential::<K>(&poles) {
+                Some(Some(u)) => return LiouvillianSolution::Exponential(u),
+                Some(None) => {}
+                None => complete = false,
+            }
+        }
+        if second {
+            match self.quadratic::<K>(&poles) {
+                Some(Some((rational, radicand))) if radicand == FunctionsOver::<K>::zero() => {
+                    return LiouvillianSolution::Exponential(rational);
+                }
+                Some(Some((rational, radicand))) => {
+                    return LiouvillianSolution::Quadratic { rational, radicand };
+                }
+                Some(None) => {}
+                None => complete = false,
+            }
+        }
+        match complete && !third {
+            true => LiouvillianSolution::Nonexistent,
+            false => LiouvillianSolution::Undecided,
+        }
     }
 }
 
 impl OrePolynomial<Differentiation<Functions>> {
     /// What is known about the Liouvillian solutions of `self \cdot y = 0`
-    /// for an operator of order two, by the first case of Kovacic's
-    /// algorithm: a solution with `y' / y` in `\mathbb{Q}(x)`, found
-    /// whenever one exists and the exponents and the poles of order above
-    /// one are rational.
+    /// for an operator of order two, by the first two cases of Kovacic's
+    /// algorithm: a solution with `y' / y` in `\mathbb{Q}(x)` or of degree
+    /// two over it, found whenever one exists and the exponents and the
+    /// poles of even order are rational.
     ///
     /// # Panics
     ///
@@ -483,10 +719,10 @@ impl OrePolynomial<Differentiation<Functions>> {
     }
 
     /// What is known about the Liouvillian solutions of `self \cdot y = 0`
-    /// for an operator of order two, by the first case of Kovacic's
+    /// for an operator of order two, by the first two cases of Kovacic's
     /// algorithm over the algebraic numbers: a solution with `y' / y` a
-    /// rational function with algebraic coefficients, found whenever one
-    /// exists.
+    /// rational function with algebraic coefficients or of degree two
+    /// over those, found whenever one exists.
     ///
     /// # Panics
     ///
@@ -495,7 +731,7 @@ impl OrePolynomial<Differentiation<Functions>> {
         self.liouvillian_solution_over()
     }
 
-    /// The first case of Kovacic's algorithm with the constants `K`.
+    /// The first two cases of Kovacic's algorithm with the constants `K`.
     fn liouvillian_solution_over<K: LiouvillianConstants>(&self) -> LiouvillianSolution<K> {
         let [c, b, a] = self.coefficients() else {
             panic!("Kovacic's algorithm is for operators of order two");
@@ -532,6 +768,12 @@ impl OrePolynomial<Differentiation<Functions>> {
         };
         match reduced.solution::<K>() {
             LiouvillianSolution::Exponential(u) => LiouvillianSolution::Exponential(back(u)),
+            LiouvillianSolution::Quadratic { rational, radicand } => {
+                LiouvillianSolution::Quadratic {
+                    rational: back(rational),
+                    radicand,
+                }
+            }
             unknown => unknown,
         }
     }
@@ -652,12 +894,150 @@ mod tests {
         assert!(finds_a_right_factor(&operator));
     }
 
+    /// Whether `a` and `b` satisfy `a' = r - a^2 - b` and `b' = -4 a b`,
+    /// which make both `a \pm \sqrt{b}` solve the Riccati equation
+    /// `u' + u^2 = r`.
+    fn solve_riccati_together(r: &Function, a: &Function, b: &Function) -> bool {
+        let square = Functions::multiply(a.clone(), a.clone());
+        let slope = Functions::add(
+            r.clone(),
+            Functions::negate(Functions::add(square, b.clone())),
+        );
+        let four = function("4", "1");
+        let decay = Functions::negate(Functions::multiply(
+            four,
+            Functions::multiply(a.clone(), b.clone()),
+        ));
+        Functions::derive(a.clone(), &()) == slope && Functions::derive(b.clone(), &()) == decay
+    }
+
     #[test]
-    fn irrational_exponents_are_left_undecided() {
+    fn irrational_exponents_are_found_as_a_conjugate_pair_over_the_rationals() {
         // NOTE: `y'' = y / x^2` has the solutions `x^{(1 \pm \sqrt{5}) / 2}`.
         assert_eq!(
             reduced("1", "x^2").liouvillian_solution(),
+            LiouvillianSolution::Quadratic {
+                rational: function("1", "2*x"),
+                radicand: function("5", "4*x^2"),
+            }
+        );
+    }
+
+    #[test]
+    fn the_example_of_kovacic_for_the_second_case_is_solved() {
+        // NOTE: `y'' = (1 / x - 3 / (16 x^2)) y` has the solutions
+        // `x^{1/4} e^{\pm 2 \sqrt{x}}`.
+        assert_eq!(
+            reduced("16*x - 3", "16*x^2").liouvillian_solution(),
+            LiouvillianSolution::Quadratic {
+                rational: function("1", "4*x"),
+                radicand: function("1", "x"),
+            }
+        );
+    }
+
+    #[test]
+    fn a_square_root_that_is_not_rational_has_its_equation_solved_by_the_second_case() {
+        // NOTE: `\exp \int (a \pm \sqrt{b})` with `a = -b' / (4 b)` solve
+        // `y'' = (a' + a^2 + b) y`.
+        for (numerator, denominator) in [
+            ("1", "x"),
+            ("2", "x"),
+            ("0 - 1", "x"),
+            ("x", "1"),
+            ("x^3", "1"),
+            ("1", "x^3"),
+            ("x", "x - 1"),
+        ] {
+            let b = function(numerator, denominator);
+            let logarithmic = Functions::multiply(
+                Functions::derive(b.clone(), &()),
+                Functions::invert(b.clone()),
+            );
+            let a = Functions::negate(Functions::multiply(function("1", "4"), logarithmic));
+            let r = Functions::add(
+                Functions::add(
+                    Functions::derive(a.clone(), &()),
+                    Functions::multiply(a.clone(), a.clone()),
+                ),
+                b,
+            );
+            let operator = Operator::new(vec![
+                Functions::negate(r.clone()),
+                Functions::zero(),
+                Functions::one(),
+            ]);
+            match operator.liouvillian_solution() {
+                LiouvillianSolution::Quadratic { rational, radicand } => assert!(
+                    solve_riccati_together(&r, &rational, &radicand),
+                    "b = ({numerator}) / ({denominator})"
+                ),
+                other => panic!("b = ({numerator}) / ({denominator}): {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn the_second_case_keeps_the_first_order_term_of_the_operator() {
+        // NOTE: `y = z / x` with `z'' = (1 / x - 3 / (16 x^2)) z` solves
+        // `y'' + (2 / x) y' - (1 / x - 3 / (16 x^2)) y = 0`.
+        let operator = Operator::new(vec![
+            Functions::negate(function("16*x - 3", "16*x^2")),
+            function("2", "x"),
+            Functions::one(),
+        ]);
+        assert_eq!(
+            operator.liouvillian_solution(),
+            LiouvillianSolution::Quadratic {
+                rational: function("0 - 3", "4*x"),
+                radicand: function("1", "x"),
+            }
+        );
+    }
+
+    #[test]
+    fn irrational_poles_of_order_two_are_left_to_the_algebraic_numbers_by_the_second_case() {
+        // NOTE: `b = (x^2 + 1) / x` and `a = -b' / (4 b)`, with poles of
+        // order two at `\pm i`, give
+        // `r = (16 x^7 + 48 x^5 + 5 x^4 + 48 x^3 - 18 x^2 + 16 x - 3) / (16 x^2
+        // (x^2 + 1)^2)`.
+        type K = AlgebraicNumbers;
+        let numerator = "16*x^7 + 48*x^5 + 5*x^4 + 48*x^3 - 18*x^2 + 16*x - 3";
+        let denominator = "16*x^6 + 32*x^4 + 16*x^2";
+        assert_eq!(
+            reduced(numerator, denominator).liouvillian_solution(),
             LiouvillianSolution::Undecided
+        );
+        let embedded = |numerator: &str, denominator: &str| {
+            ReducedEquation::fraction::<K>(
+                ReducedEquation::embedded::<K>(&over_q(numerator)),
+                ReducedEquation::embedded::<K>(&over_q(denominator)),
+            )
+        };
+        assert_eq!(
+            reduced(numerator, denominator).algebraic_liouvillian_solution(),
+            LiouvillianSolution::Quadratic {
+                rational: embedded("1 - x^2", "4*x^3 + 4*x"),
+                radicand: embedded("x^2 + 1", "x"),
+            }
+        );
+    }
+
+    #[test]
+    fn the_second_case_over_the_algebraic_numbers_agrees_with_the_rationals() {
+        type K = AlgebraicNumbers;
+        let embedded = |numerator: &str, denominator: &str| {
+            ReducedEquation::fraction::<K>(
+                ReducedEquation::embedded::<K>(&over_q(numerator)),
+                ReducedEquation::embedded::<K>(&over_q(denominator)),
+            )
+        };
+        assert_eq!(
+            reduced("16*x - 3", "16*x^2").algebraic_liouvillian_solution(),
+            LiouvillianSolution::Quadratic {
+                rational: embedded("1", "4*x"),
+                radicand: embedded("1", "x"),
+            }
         );
     }
 
@@ -671,10 +1051,12 @@ mod tests {
     }
 
     #[test]
-    fn a_pole_of_odd_order_above_two_leaves_only_the_second_case_open() {
+    fn a_pole_of_odd_order_above_two_alone_has_no_liouvillian_solution() {
+        // NOTE: only the second case is open, and its exponents leave no
+        // degree for the polynomial factor.
         assert_eq!(
             reduced("1", "x^3").liouvillian_solution(),
-            LiouvillianSolution::Undecided
+            LiouvillianSolution::Nonexistent
         );
     }
 
