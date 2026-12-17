@@ -18,6 +18,8 @@ mod parse;
 mod print;
 /// Rewriters that normalize lattice expressions.
 pub mod rewriter;
+/// Solvers of equations over a Boolean algebra.
+pub mod solver;
 
 /// An element of a lattice.
 pub type LatticeElem<L> = <L as Lattice>::Domain;
