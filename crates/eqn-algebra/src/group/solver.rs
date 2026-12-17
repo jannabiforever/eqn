@@ -343,6 +343,17 @@ mod tests {
     }
 
     #[test]
+    fn solution_sets_print_in_braces() {
+        let solve = |src: &str| equation(src).solve_for(&x(), &AbelianGroupSolver::new());
+
+        assert_eq!(solve("x + 2 = 5").to_string(), "{3}");
+        assert_eq!(solve("x + a = b").to_string(), "{-a + b}");
+        assert_eq!(solve("x + 1 = x").to_string(), "{}");
+        assert_eq!(solve("x = x").to_string(), "all");
+        assert_eq!(solve("x + a = x + b").to_string(), "{a - b = 0}");
+    }
+
+    #[test]
     fn a_power_of_the_unknown_is_returned_as_a_condition() {
         let expected = SolutionSet::Condition(equation("x^2 = 4"));
 

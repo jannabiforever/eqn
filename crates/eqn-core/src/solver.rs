@@ -103,6 +103,27 @@ pub enum SolutionSet<E: Expression> {
     Condition(Equation<E>),
 }
 
+/// The set in braces: `{a, b}` for the listed values, `{}` when there are
+/// none, `all` for the whole domain, and `{lhs = rhs}` for a condition.
+impl<E: Expression + ToAst> std::fmt::Display for SolutionSet<E> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Finite(values) => {
+                f.write_str("{")?;
+                for (index, value) in values.iter().enumerate() {
+                    if index > 0 {
+                        f.write_str(", ")?;
+                    }
+                    value.write_source(f)?;
+                }
+                f.write_str("}")
+            }
+            Self::All => f.write_str("all"),
+            Self::Condition(equation) => write!(f, "{{{equation}}}"),
+        }
+    }
+}
+
 /// A method of solving an equation for one unknown, the counterpart of
 /// [`Rewriter`](crate::rewriter::Rewriter).
 pub trait Solver {
@@ -275,6 +296,44 @@ impl<E: Expression> SystemSolutionSet<E> {
         Self::Family {
             values,
             parameters: Vec::new(),
+        }
+    }
+}
+
+/// The set in braces: `{}` when it is empty, `{(a, b)}` for a single
+/// tuple, `{(a, b) : t1, t2}` for a family with the parameters `t1` and
+/// `t2`, the parts of a union joined by `or`, and `{lhs = rhs; ...}` for
+/// a condition.
+impl<E: Expression + ToAst> std::fmt::Display for SystemSolutionSet<E> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Empty => f.write_str("{}"),
+            Self::Family { values, parameters } => {
+                f.write_str("{(")?;
+                for (index, value) in values.iter().enumerate() {
+                    if index > 0 {
+                        f.write_str(", ")?;
+                    }
+                    value.write_source(f)?;
+                }
+                f.write_str(")")?;
+                for (index, parameter) in parameters.iter().enumerate() {
+                    f.write_str(if index > 0 { ", " } else { " : " })?;
+                    parameter.fmt(f)?;
+                }
+                f.write_str("}")
+            }
+            Self::Union(parts) if parts.is_empty() => f.write_str("{}"),
+            Self::Union(parts) => {
+                for (index, part) in parts.iter().enumerate() {
+                    if index > 0 {
+                        f.write_str(" or ")?;
+                    }
+                    part.fmt(f)?;
+                }
+                Ok(())
+            }
+            Self::Condition(system) => write!(f, "{{{system}}}"),
         }
     }
 }
