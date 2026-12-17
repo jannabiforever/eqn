@@ -3,9 +3,11 @@
 
 use eqn_algebra::field::Field;
 use eqn_algebra::field::fraction::{Frac, FractionField};
+use eqn_algebra::number::{QAdd, QMul};
 use eqn_algebra::ring::RingElem;
 use eqn_algebra::ring::domain::UniqueFactorizationDomain;
 
+use crate::algebraic::{Algebraic, AlgebraicNumbers};
 use crate::factor::FactorableField;
 use crate::ore::{Differentiation, OrePolynomial, Shift, SkewDerivation};
 use crate::univariate::{Univariate, UnivariateRing};
@@ -38,6 +40,21 @@ pub struct ExponentialSolutions<F: Field> {
 }
 
 impl<F: Field> ExponentialSolutions<F> {
+    /// The monomials `(j, r)` for `j` below the multiplicity of each of
+    /// `roots`, in a space of the given dimension.
+    fn of_roots(roots: Vec<(RingElem<F>, usize)>, dimension: usize) -> Self {
+        let basis = roots
+            .into_iter()
+            .flat_map(|(rate, multiplicity)| {
+                (0..multiplicity).map(move |degree| ExponentialMonomial {
+                    degree,
+                    rate: rate.clone(),
+                })
+            })
+            .collect();
+        Self { basis, dimension }
+    }
+
     /// Whether `basis` spans every solution.
     pub fn is_complete(&self) -> bool {
         self.basis.len() == self.dimension
@@ -153,6 +170,65 @@ impl<F: FactorableField> OrePolynomial<Shift<F>> {
             basis: Self::monomials(roots),
             dimension: self.order()?,
         })
+    }
+}
+
+impl<S> OrePolynomial<S>
+where
+    S: SkewDerivation<Coefficients = Functions<(QAdd, QMul)>>,
+{
+    /// All the complex roots of the characteristic polynomial with their
+    /// multiplicities, or `None` when the operator is zero or a
+    /// coefficient is not a constant.
+    fn algebraic_characteristic_roots(&self) -> Option<Vec<(Algebraic, usize)>> {
+        let characteristic = self.characteristic()?;
+        if characteristic.is_zero() {
+            return None;
+        }
+        let roots = UnivariateRing::<(QAdd, QMul)>::factor(characteristic)
+            .factors
+            .into_iter()
+            .flat_map(|(factor, multiplicity)| {
+                Algebraic::roots_of(&factor)
+                    .into_iter()
+                    .map(move |root| (root, multiplicity.get()))
+            })
+            .collect();
+        Some(roots)
+    }
+}
+
+impl OrePolynomial<Differentiation<Functions<(QAdd, QMul)>>> {
+    /// All the solutions of `self \cdot y = 0` for a nonzero operator
+    /// with constant rational coefficients: `x^j e^{r x}` for each complex
+    /// root `r` of the characteristic polynomial, as an algebraic number,
+    /// and each `j` below its multiplicity. The basis is complete. `None`
+    /// when the operator is zero or a coefficient is not a constant.
+    pub fn algebraic_exponential_solutions(
+        &self,
+    ) -> Option<ExponentialSolutions<AlgebraicNumbers>> {
+        let roots = self.algebraic_characteristic_roots()?;
+        Some(ExponentialSolutions::of_roots(roots, self.order()?))
+    }
+}
+
+impl OrePolynomial<Shift<(QAdd, QMul)>> {
+    /// All the exponential solutions of the recurrence `self \cdot u = 0`
+    /// for a nonzero operator with constant rational coefficients: the
+    /// sequences `k^j r^k` for each nonzero complex root `r` of the
+    /// characteristic polynomial, as an algebraic number, and each `j`
+    /// below its multiplicity. The basis is complete exactly when zero is
+    /// not a root. `None` when the operator is zero or a coefficient is
+    /// not a constant.
+    pub fn algebraic_exponential_solutions(
+        &self,
+    ) -> Option<ExponentialSolutions<AlgebraicNumbers>> {
+        let roots = self
+            .algebraic_characteristic_roots()?
+            .into_iter()
+            .filter(|(root, _)| *root != Algebraic::zero())
+            .collect();
+        Some(ExponentialSolutions::of_roots(roots, self.order()?))
     }
 }
 
@@ -341,5 +417,76 @@ mod tests {
         assert_eq!(euler.characteristic(), None);
         assert_eq!(euler.exponential_solutions(), None);
         assert_eq!(OrePolynomial::<D>::zero().exponential_solutions(), None);
+    }
+    /// `f(z)` by Horner's rule.
+    fn value(f: &Univariate<Rationals>, z: &Algebraic) -> Algebraic {
+        f.coefficients()
+            .iter()
+            .rev()
+            .fold(Algebraic::zero(), |sum, c| {
+                sum * z.clone() + Algebraic::from(c.clone())
+            })
+    }
+
+    #[test]
+    fn the_algebraic_solutions_of_a_differential_equation_are_a_complete_basis() {
+        for src in [
+            "x^2 + 1",
+            "x^2 - 2",
+            "(x^2 + 1)^2 (x - 3)",
+            "x^3 - 2",
+            "x^2 (x^2 + x + 1)",
+        ] {
+            let solutions = operator::<D>(src)
+                .algebraic_exponential_solutions()
+                .unwrap();
+            assert!(solutions.is_complete(), "{src}");
+            // NOTE: `x^j e^{r x}` is a solution exactly when the
+            // derivatives of the characteristic polynomial up to the
+            // order `j` vanish at `r`.
+            for monomial in &solutions.basis {
+                let derived = (0..monomial.degree).fold(over_q(src), |f, _| f.derive());
+                assert_eq!(value(&derived, &monomial.rate), Algebraic::zero(), "{src}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_harmonic_oscillator_has_the_rates_plus_and_minus_i() {
+        let solutions = operator::<D>("x^2 + 1")
+            .algebraic_exponential_solutions()
+            .unwrap();
+        let rates: Vec<Algebraic> = solutions.basis.into_iter().map(|m| m.rate).collect();
+        assert_eq!(rates, [-Algebraic::i(), Algebraic::i()]);
+    }
+
+    #[test]
+    fn the_fibonacci_recurrence_has_the_golden_ratio_and_its_conjugate_as_rates() {
+        let solutions = operator::<S>("x^2 - x - 1")
+            .algebraic_exponential_solutions()
+            .unwrap();
+        assert!(solutions.is_complete());
+        let [small, golden] = solutions.basis.as_slice() else {
+            panic!("two rates");
+        };
+        assert!(small.rate.is_real() && golden.rate.is_real());
+        assert_eq!(small.rate.clone() + golden.rate.clone(), Algebraic::one());
+        assert_eq!(small.rate.clone() * golden.rate.clone(), -Algebraic::one());
+    }
+
+    #[test]
+    fn a_root_zero_leaves_the_algebraic_solutions_of_a_recurrence_incomplete() {
+        let solutions = operator::<S>("x * (x^2 + 1)")
+            .algebraic_exponential_solutions()
+            .unwrap();
+        assert_eq!(solutions.basis.len(), 2);
+        assert!(!solutions.is_complete());
+    }
+
+    #[test]
+    fn an_operator_with_a_nonconstant_coefficient_has_no_algebraic_characteristic_roots() {
+        let operator: OrePolynomial<D> =
+            OrePolynomial::new(vec![function("x", "1"), function("1", "1")]);
+        assert_eq!(operator.algebraic_exponential_solutions(), None);
     }
 }
