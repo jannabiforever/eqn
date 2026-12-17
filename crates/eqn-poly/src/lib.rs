@@ -48,6 +48,9 @@ mod parse;
 pub mod polynomial_solutions;
 pub mod polynomial_system;
 mod print;
+/// Differential elimination: radical differential ideals and their
+/// regular components.
+pub mod rosenfeld_groebner;
 pub mod solver;
 pub mod univariate;
 
