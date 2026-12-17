@@ -5,9 +5,13 @@ use eqn_core::symbol::Symbol;
 
 use crate::monoid::{Monoid, MonoidElem};
 
+/// Cyclic subgroups and discrete logarithms.
+pub mod cyclic;
 /// Normal subgroups.
 pub mod normal;
 mod parse;
+/// Symmetric groups and conjugacy in them.
+pub mod permutation;
 mod print;
 /// Quotient groups by a normal subgroup.
 pub mod quotient;
