@@ -5,6 +5,8 @@
 //! over the rational functions, with constants in the rationals or in the
 //! algebraic numbers.
 
+use std::fmt;
+
 use eqn_algebra::differential::DifferentialRing;
 use eqn_algebra::field::Field;
 use eqn_algebra::field::fraction::{Frac, Fraction, FractionField};
@@ -14,6 +16,7 @@ use eqn_algebra::ring::domain::UniqueFactorizationDomain;
 use eqn_algebra::ring::{Ring, RingElem, SemiRing};
 use eqn_core::quotient::Quotient;
 use eqn_core::set::Z;
+use eqn_parser::{Assoc, Ast, Role, ToAst};
 
 use crate::algebraic::{Algebraic, AlgebraicNumbers};
 use crate::ore::{Differentiation, OrePolynomial};
@@ -120,6 +123,120 @@ pub enum LiouvillianSolution<K: LiouvillianConstants> {
     /// or two over `K(x)` and a solution of degree 4, 6 or 12 is not
     /// ruled out, or the search needs constants outside `K`.
     Undecided,
+}
+
+impl<K: LiouvillianConstants> LiouvillianSolution<K>
+where
+    RingElem<K>: ToAst,
+{
+    /// `p` as a syntax tree in the symbol `x`, highest degree first, with
+    /// a term whose coefficient is written with a leading minus sign
+    /// subtracted.
+    fn polynomial_ast(p: &Univariate<K>) -> Ast {
+        let x = |k: usize| match k {
+            1 => Ast::Ident("x".to_owned()),
+            _ => Ast::infix("^", Ast::Ident("x".to_owned()), Ast::Number(k.to_string())),
+        };
+        let term = |k: usize, c: &RingElem<K>| match (k, c == &K::one()) {
+            (0, _) => c.to_ast(),
+            (_, true) => x(k),
+            (_, false) => Ast::infix("*", c.to_ast(), x(k)),
+        };
+        let terms = p.coefficients().iter().enumerate().rev();
+        let sum = terms
+            .filter(|(_, c)| **c != K::zero())
+            .fold(None, |sum, (k, c)| {
+                let mut written = String::new();
+                let negative =
+                    Self::write(&c.to_ast(), &mut written).is_ok() && written.starts_with('-');
+                Some(match (sum, negative) {
+                    (None, _) => term(k, c),
+                    (Some(sum), true) => Ast::infix("-", sum, term(k, &K::negate(c.clone()))),
+                    (Some(sum), false) => Ast::infix("+", sum, term(k, c)),
+                })
+            });
+        sum.unwrap_or_else(|| Ast::Number("0".to_owned()))
+    }
+
+    /// `f` as a syntax tree: the numerator over the denominator, or the
+    /// numerator alone over the denominator one. A constant numerator
+    /// `\pm 1 / n` is written as `\pm 1` over `n` times the denominator.
+    fn function_ast(f: &FunctionOver<K>) -> Ast {
+        let fraction = f.representative();
+        let (numerator, denominator) = (fraction.numerator(), fraction.denominator());
+        if denominator == &Univariate::one() {
+            return Self::polynomial_ast(numerator);
+        }
+        let unit_over = |c: &RingElem<K>| {
+            K::natural(&K::invert(c.clone()))
+                .filter(|n| *n > 1)
+                .map(K::from_usize)
+        };
+        let scaled =
+            |n: RingElem<K>| Self::polynomial_ast(&(Univariate::constant(n) * denominator.clone()));
+        let one = || Ast::Number("1".to_owned());
+        match numerator.coefficients() {
+            [c] => match (unit_over(c), unit_over(&K::negate(c.clone()))) {
+                (Some(n), _) => Ast::infix("/", one(), scaled(n)),
+                (_, Some(n)) => Ast::prefixed("-", Ast::infix("/", one(), scaled(n))),
+                _ => {
+                    // NOTE: a literal such as `3/2` is one token to the
+                    // grammar, which would write `3/2/x` for `(3/2)/x`.
+                    let constant = match c.to_ast() {
+                        Ast::Number(text) if text.contains('/') => Ast::Number(text).grouped(),
+                        ast => ast,
+                    };
+                    Ast::infix("/", constant, Self::polynomial_ast(denominator))
+                }
+            },
+            _ => Ast::infix(
+                "/",
+                Self::polynomial_ast(numerator),
+                Self::polynomial_ast(denominator),
+            ),
+        }
+    }
+
+    /// Writes `ast` in the syntax of polynomials with `/` for quotients.
+    fn write(ast: &Ast, f: &mut dyn fmt::Write) -> fmt::Result {
+        Univariate::<Rationals>::notation()
+            .and_then(|grammar| grammar.infix("/", 2, Assoc::Left))
+            .and_then(|grammar| grammar.role("/", Role::Quotient))
+            .map_err(|_| fmt::Error)?
+            .write(ast, f)
+    }
+}
+
+/// The logarithmic derivative that was found: `y'/y = u` for an
+/// exponential, `y'/y = a +- sqrt(b)` for a quadratic pair, written
+/// `y'/y = +-sqrt(b)` when `a` is zero; `none` and `undecided` otherwise.
+impl<K: LiouvillianConstants> fmt::Display for LiouvillianSolution<K>
+where
+    RingElem<K>: ToAst,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Exponential(u) => {
+                f.write_str("y'/y = ")?;
+                Self::write(&Self::function_ast(u), f)
+            }
+            Self::Quadratic { rational, radicand } => {
+                f.write_str("y'/y = ")?;
+                if rational != &FunctionsOver::<K>::zero() {
+                    Self::write(&Self::function_ast(rational), f)?;
+                    f.write_str(" ")?;
+                }
+                f.write_str("+-")?;
+                if rational != &FunctionsOver::<K>::zero() {
+                    f.write_str(" ")?;
+                }
+                let root = Ast::Call("sqrt".to_owned(), vec![Self::function_ast(radicand)]);
+                Self::write(&root, f)
+            }
+            Self::Nonexistent => f.write_str("none"),
+            Self::Undecided => f.write_str("undecided"),
+        }
+    }
 }
 
 /// The equation `z'' = r z` with `r = numerator / denominator` in lowest
@@ -1058,6 +1175,53 @@ mod tests {
             reduced("1", "x^3").liouvillian_solution(),
             LiouvillianSolution::Nonexistent
         );
+    }
+
+    #[test]
+    fn solutions_print_as_logarithmic_derivatives() {
+        for (numerator, denominator, printed) in [
+            ("2", "x^2", "y'/y = 2/x"),
+            ("x^2 + 1", "1", "y'/y = x"),
+            ("0 - 1", "4*x^2", "y'/y = 1/(2*x)"),
+            ("3", "4*x^2", "y'/y = (3/2)/x"),
+            ("x^2 - 2*x + 2", "x^2", "y'/y = (x - 1)/x"),
+            ("16*x - 3", "16*x^2", "y'/y = 1/(4*x) +- sqrt(1/x)"),
+            ("1", "x^2", "y'/y = 1/(2*x) +- sqrt((5/4)/x^2)"),
+            ("x", "1", "none"),
+            ("0 - 1", "1", "undecided"),
+        ] {
+            assert_eq!(
+                reduced(numerator, denominator)
+                    .liouvillian_solution()
+                    .to_string(),
+                printed
+            );
+        }
+    }
+
+    #[test]
+    fn a_quadratic_pair_without_a_rational_part_prints_the_root_alone() {
+        let pair = LiouvillianSolution::<Rationals>::Quadratic {
+            rational: Functions::zero(),
+            radicand: function("x + 1", "x"),
+        };
+        assert_eq!(pair.to_string(), "y'/y = +-sqrt((x + 1)/x)");
+    }
+
+    #[test]
+    fn algebraic_coefficients_print_in_the_notation_of_algebraic_numbers() {
+        for (numerator, denominator, printed) in [
+            ("2", "1", "y'/y = sqrt(2)"),
+            ("0 - 1", "x^2", "y'/y = (1/2 + 1/2*sqrt(3)*i)/x"),
+            ("16*x - 3", "16*x^2", "y'/y = 1/(4*x) +- sqrt(1/x)"),
+        ] {
+            assert_eq!(
+                reduced(numerator, denominator)
+                    .algebraic_liouvillian_solution()
+                    .to_string(),
+                printed
+            );
+        }
     }
 
     #[test]
