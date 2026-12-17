@@ -169,6 +169,52 @@ mod tests {
 
     type Integers = (ZAdd, ZMul);
 
+    #[test]
+    fn a_coefficient_that_is_a_sum_is_one_operand() {
+        use eqn_algebra::field::fraction::Fraction;
+        use eqn_algebra::number::Q;
+        use eqn_algebra::ring::{Ring, SemiRing};
+
+        use crate::algebraic::{Algebraic, AlgebraicNumbers};
+
+        let rational = |n: i64| Algebraic::from(Q::from(Fraction::new(Z::from(n), Z::from(1))));
+        let unit = AlgebraicNumbers::add(rational(1), Algebraic::i());
+        let conjugate =
+            AlgebraicNumbers::add(rational(-1), AlgebraicNumbers::negate(Algebraic::i()));
+        let p: Univariate<AlgebraicNumbers> =
+            Univariate::new(vec![unit.clone(), conjugate, unit, Algebraic::i()]);
+
+        assert_eq!(p.to_string(), "i*x^3 + (1 + i)*x^2 + (-1 - i)*x + (1 + i)");
+    }
+
+    #[test]
+    fn a_fraction_of_polynomials_keeps_its_numerator_and_denominator_apart() {
+        use eqn_algebra::field::fraction::{Frac, Fraction};
+        use eqn_algebra::number::{QAdd, QMul};
+        use eqn_core::quotient::Quotient;
+
+        use crate::univariate::UnivariateRing;
+
+        type Rationals = (QAdd, QMul);
+        let over_q = |src: &str| {
+            Univariate::try_from(src.parse::<Polynomial<Rationals>>().unwrap()).unwrap()
+        };
+        let function = |numerator: &str, denominator: &str| -> Frac<UnivariateRing<Rationals>> {
+            Quotient::new(Fraction::new(over_q(numerator), over_q(denominator)))
+        };
+
+        for (numerator, denominator, printed) in [
+            ("x + 1", "x^2", "(x + 1)/x^2"),
+            ("1", "2*x", "(1/2)/x"),
+            ("x", "x - 1", "x/(x - 1)"),
+            ("0 - x", "x^2 + 1", "-1*x/(x^2 + 1)"),
+            ("3*x^2", "1", "3*x^2"),
+            ("2", "x", "2/x"),
+        ] {
+            assert_eq!(function(numerator, denominator).to_string(), printed);
+        }
+    }
+
     fn polynomial(text: &str) -> Polynomial<Integers> {
         text.parse::<RingExpr<Integers>>().unwrap().into()
     }
