@@ -248,6 +248,29 @@ impl Algebraic {
             .collect()
     }
 
+    /// The principal square root: the one with a positive real part, or
+    /// with real part zero and a nonnegative imaginary part.
+    pub fn square_root(&self) -> Self {
+        // NOTE: `\sqrt{a + b i} = \sqrt{(|z| + a) / 2} \pm i \sqrt{(|z| - a) /
+        // 2}` with the sign of `b`.
+        let half = RealAlgebraic::from(Rationals::invert(Rationals::from_usize(2)));
+        let modulus = (self.real.clone() * self.real.clone()
+            + self.imaginary.clone() * self.imaginary.clone())
+        .square_root()
+        .expect("a sum of squares is not negative");
+        let part = |shift: RealAlgebraic| {
+            ((modulus.clone() + shift) * half.clone())
+                .square_root()
+                .expect("the modulus bounds the real part")
+        };
+        let real = part(self.real.clone());
+        let imaginary = part(self.real.clone().negative());
+        match self.imaginary.sign().is_lt() {
+            true => Self::new(real, imaginary.negative()),
+            false => Self::new(real, imaginary),
+        }
+    }
+
     /// The distinct complex roots of `f`, as many as the degree of its
     /// square-free part, ordered by the real part and then by the
     /// imaginary part.
@@ -583,5 +606,29 @@ mod tests {
             printed("x^3 - 2")[0],
             "RootOf(x^3 + 1/4, 0) - RootOf(x^6 - 27/16, 1)*i"
         );
+    }
+
+    #[test]
+    fn the_principal_square_root_squares_back_to_the_number() {
+        let numbers = [
+            rational(0, 1),
+            rational(4, 1),
+            rational(-1, 1),
+            rational(-2, 1),
+        ]
+        .into_iter()
+        .chain([Algebraic::i(), Algebraic::i().negative()])
+        .chain(Algebraic::roots_of(&over_q("x^2 - 2 x + 5")))
+        .chain(Algebraic::roots_of(&over_q("x^2 + x + 1")));
+        for z in numbers {
+            let root = z.square_root();
+            assert!(root.real().sign().is_ge(), "{z}");
+            assert_eq!(root.clone() * root, z, "{z}");
+        }
+    }
+
+    #[test]
+    fn the_square_root_of_minus_one_is_i() {
+        assert_eq!(rational(-1, 1).square_root(), Algebraic::i());
     }
 }
