@@ -10,6 +10,7 @@ use eqn_algebra::ring::SemiRing;
 use eqn_algebra::ring::domain::{GcdDomain, UniqueFactorizationDomain};
 use eqn_core::quotient::Quotient;
 
+use crate::algebraic::Algebraic;
 use crate::univariate::{Univariate, UnivariateRing};
 
 type Rationals = (QAdd, QMul);
@@ -136,6 +137,38 @@ impl RationalIntegral {
             logarithms,
             remainder,
         }
+    }
+
+    /// `p(z)` by Horner's rule.
+    fn value_at(p: &Univariate<Rationals>, z: &Algebraic) -> Algebraic {
+        p.coefficients()
+            .iter()
+            .rev()
+            .fold(Algebraic::zero(), |sum, c| {
+                sum * z.clone() + Algebraic::from(c.clone())
+            })
+    }
+
+    /// The integral of `remainder` as the terms `c \log(x - a)`, given
+    /// as the pairs `(c, a)`: `a` runs over the complex roots of the
+    /// denominator `s` and `c = r(a) / s'(a)` is the residue of
+    /// `remainder = r / s` at `a`. Empty exactly when the integral is
+    /// complete.
+    pub fn algebraic_logarithms(&self) -> Vec<(Algebraic, Algebraic)> {
+        let fraction = self.remainder.clone().into_representative();
+        let numerator = fraction.numerator();
+        if numerator.is_zero() {
+            return Vec::new();
+        }
+        let slope = fraction.denominator().clone().derive();
+        Algebraic::roots_of(fraction.denominator())
+            .into_iter()
+            .map(|root| {
+                let residue =
+                    Self::value_at(numerator, &root) * Self::value_at(&slope, &root).reciprocal();
+                (residue, root)
+            })
+            .collect()
     }
 
     /// Whether nothing is left to integrate.
@@ -298,5 +331,43 @@ mod tests {
         assert_eq!(integral.rational, function("0", "1"));
         assert!(integral.logarithms.is_empty());
         assert_eq!(integral.remainder, function("1", "x^2 + 1"));
+    }
+
+    #[test]
+    fn the_algebraic_logarithms_differentiate_to_what_was_left() {
+        // NOTE: `r / s` and `\sum c / (x - a)` are proper fractions with
+        // the denominator `s`, so they are equal when they agree at
+        // `\deg s` points.
+        for f in [
+            function("1", "x^2 + 1"),
+            function("1", "x^2 - 2"),
+            function("x + 1", "x^2 + x + 1"),
+            function("1", "x^3 - 2"),
+        ] {
+            let integral = RationalIntegral::of(f.clone());
+            let logarithms = integral.algebraic_logarithms();
+            let left = integral.remainder.clone().into_representative();
+            let degree = left.denominator().degree().unwrap();
+            assert_eq!(logarithms.len(), degree, "{f:?}");
+            for point in 3..3 + degree {
+                let q = Rationals::from_usize(point);
+                let expected = Rationals::multiply(
+                    left.numerator().eval(q.clone()),
+                    Rationals::invert(left.denominator().eval(q.clone())),
+                );
+                let sum = logarithms.iter().fold(Algebraic::zero(), |sum, (c, a)| {
+                    let shifted = Algebraic::from(q.clone()) + -a.clone();
+                    sum + c.clone() * shifted.reciprocal()
+                });
+                assert_eq!(sum, Algebraic::from(expected), "{f:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_complete_integral_has_no_algebraic_logarithms() {
+        let integral = RationalIntegral::of(function("2 x + 1", "x^2 + x + 1"));
+        assert!(integral.is_complete());
+        assert!(integral.algebraic_logarithms().is_empty());
     }
 }
