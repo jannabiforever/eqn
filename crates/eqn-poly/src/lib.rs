@@ -27,6 +27,8 @@ use eqn_core::symbol::Symbol;
 /// Polynomial congruences in the integers modulo `n`.
 pub mod congruence;
 pub mod constant_coefficients;
+/// Rings of ordinary differential polynomials and Ritt's reduction.
+pub mod differential;
 mod domain;
 pub mod factor;
 /// Finite fields `F_{p^n}` as quotients `F_p[x] / (M)` by an irreducible `M`.
