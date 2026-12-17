@@ -7,6 +7,8 @@ mod parse;
 mod print;
 /// Rewriters that canonicalize monoid expressions.
 pub mod rewriter;
+/// Word equations with one unknown in a free monoid.
+pub mod word;
 
 /// An element of a monoid.
 pub type MonoidElem<M> = <M as Monoid>::Domain;
