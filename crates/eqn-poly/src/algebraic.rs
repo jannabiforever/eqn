@@ -267,6 +267,26 @@ impl Algebraic {
         roots.sort();
         roots
     }
+
+    /// The distinct complex roots of `f` with their multiplicities, in the
+    /// order of `roots_of`. The multiplicities add up to the degree of `f`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `f` is zero.
+    pub fn roots_with_multiplicities_of(f: &Univariate<Rationals>) -> Vec<(Self, usize)> {
+        let mut roots: Vec<(Self, usize)> = Polynomials::factor(f.clone())
+            .factors
+            .iter()
+            .flat_map(|(factor, multiplicity)| {
+                Self::roots_of(factor)
+                    .into_iter()
+                    .map(move |root| (root, multiplicity.get()))
+            })
+            .collect();
+        roots.sort();
+        roots
+    }
 }
 
 impl Add for Algebraic {
@@ -473,5 +493,27 @@ mod tests {
     #[should_panic(expected = "zero has no reciprocal")]
     fn zero_has_no_reciprocal() {
         rational(0, 1).reciprocal();
+    }
+
+    #[test]
+    fn a_root_of_multiplicity_m_annihilates_exactly_the_first_m_derivatives() {
+        for src in [
+            "x^2 * (x^2 - 2)^3",
+            "(x^3 - 2)^2 * (x - 1)",
+            "(x^2 + 1)^2 * (x^2 + x + 1)",
+        ] {
+            let f = over_q(src);
+            let roots = Algebraic::roots_with_multiplicities_of(&f);
+            let total: usize = roots.iter().map(|(_, m)| m).sum();
+            assert_eq!(Some(total), f.degree(), "{src}");
+            for (root, multiplicity) in &roots {
+                let mut derived = f.clone();
+                for _ in 0..*multiplicity {
+                    assert_eq!(value(&derived, root), Algebraic::zero(), "{src}");
+                    derived = derived.derive();
+                }
+                assert_ne!(value(&derived, root), Algebraic::zero(), "{src}");
+            }
+        }
     }
 }
