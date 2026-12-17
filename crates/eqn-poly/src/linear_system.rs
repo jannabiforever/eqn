@@ -409,6 +409,24 @@ mod tests {
     }
 
     #[test]
+    fn solution_sets_of_systems_print_in_braces() {
+        let unknowns = symbols::<Rationals, 2>(["x", "y"]);
+        let solve =
+            |src: &str| system::<Rationals>(src).solve_for(&unknowns, &LinearSystemSolver::new());
+        let point = solve("x + y = 3; x - y = 1");
+        let line = solve("x + y = 3");
+
+        assert_eq!(point.to_string(), "{(2, 1)}");
+        assert_eq!(line.to_string(), "{(3 + -1*t1, t1) : t1}");
+        assert_eq!(solve("x + y = 1; 2*x + 2*y = 3").to_string(), "{}");
+        assert_eq!(solve("x*y = 1").to_string(), "{x*y = 1}");
+        assert_eq!(
+            SystemSolutionSet::Union(vec![point, line]).to_string(),
+            "{(2, 1)} or {(3 + -1*t1, t1) : t1}"
+        );
+    }
+
+    #[test]
     fn contradictory_equations_have_no_solution() {
         let solved = system::<Rationals>("x + y = 1; 2*x + 2*y = 3").solve_for(
             &symbols::<Rationals, 2>(["x", "y"]),
