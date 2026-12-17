@@ -24,6 +24,8 @@ use eqn_core::op::BinaryOperator;
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
+/// The field of algebraic numbers.
+pub mod algebraic;
 /// Polynomial congruences in the integers modulo `n`.
 pub mod congruence;
 pub mod constant_coefficients;
