@@ -4,20 +4,25 @@
 //! by Sturm sequences.
 
 use std::cmp::Ordering;
+use std::fmt;
 use std::ops::{Add, Mul, Neg};
 
 use eqn_algebra::field::Field;
-use eqn_algebra::number::{Q, QAdd, QMul};
+use eqn_algebra::field::fraction::Fraction;
+use eqn_algebra::number::{Q, QAdd, QMul, ZAdd, ZMul};
 use eqn_algebra::ring::domain::UniqueFactorizationDomain;
 use eqn_algebra::ring::{Ring, SemiRing};
 use eqn_core::op::BinaryOperator;
+use eqn_core::quotient::Quotient;
 use eqn_core::set::{Set, Z};
 use eqn_core::symbol::Symbol;
+use eqn_parser::{Ast, Grammar, ToAst};
 
 use crate::Polynomial;
 use crate::univariate::{Univariate, UnivariateRing};
 
 type Rationals = (QAdd, QMul);
+type Integers = (ZAdd, ZMul);
 type Polynomials = UnivariateRing<Rationals>;
 
 // ================================================================================
@@ -500,6 +505,97 @@ impl PartialOrd for RealAlgebraic {
     }
 }
 
+impl RealAlgebraic {
+    /// `(p, k, d)` with `self = p + k \sqrt{d}` and `d` a square-free
+    /// integer above one, for a number of degree two.
+    fn radical_form(&self) -> Option<(Q, Q, Z)> {
+        let [c, b, _] = self.minimal.coefficients() else {
+            return None;
+        };
+        // NOTE: the roots of `x^2 + b x + c` are `-b/2 \mp \sqrt{b^2 - 4c}/2`
+        // in increasing order, and `\sqrt{n/m} = s \sqrt{d} / |m|` for
+        // `n m = s^2 d`.
+        let half = Rationals::invert(Rationals::from_usize(2));
+        let discriminant = Rationals::add(
+            Rationals::multiply(b.clone(), b.clone()),
+            Rationals::negate(Rationals::multiply(Rationals::from_usize(4), c.clone())),
+        );
+        let fraction = discriminant.representative();
+        let radicand = fraction.numerator() * fraction.denominator();
+        let mut outside = Z::from(1);
+        let mut inside = Z::from(1);
+        for (prime, exponent) in Integers::factor(radicand).factors {
+            for _ in 0..exponent.get() / 2 {
+                outside *= &prime;
+            }
+            if exponent.get() % 2 == 1 {
+                inside *= &prime;
+            }
+        }
+        let scale = Quotient::new(Fraction::new(
+            outside,
+            Z::from(2) * Z::from(fraction.denominator().magnitude().clone()),
+        ));
+        let coefficient = match self.index {
+            0 => Rationals::negate(scale),
+            _ => scale,
+        };
+        Some((
+            Rationals::negate(Rationals::multiply(b.clone(), half)),
+            coefficient,
+            inside,
+        ))
+    }
+}
+
+/// A rational as its literal, a number of degree two as
+/// `p + k*sqrt(d)`, and any other as `RootOf(f, k)`: the real root of
+/// index `k`, from zero in increasing order, of its minimal polynomial `f`.
+impl ToAst for RealAlgebraic {
+    fn notation() -> anyhow::Result<Grammar> {
+        Univariate::<Rationals>::notation()
+    }
+
+    fn to_ast(&self) -> Ast {
+        if let Some(q) = self.as_rational() {
+            return Ast::literal_of(&q, "-");
+        }
+        let Some((shift, coefficient, radicand)) = self.radical_form() else {
+            return Ast::Call(
+                "RootOf".to_owned(),
+                vec![self.minimal.to_ast(), Ast::Number(self.index.to_string())],
+            );
+        };
+        let radical = Ast::Call("sqrt".to_owned(), vec![Ast::Number(radicand.to_string())]);
+        let negative = Enclosure::sign(&coefficient).is_lt();
+        let magnitude = match negative {
+            true => Rationals::negate(coefficient.clone()),
+            false => coefficient.clone(),
+        };
+        let unscaled = magnitude == Rationals::one();
+        let term = match unscaled {
+            true => radical.clone(),
+            false => Ast::infix("*", Ast::literal_of(&magnitude, "-"), radical.clone()),
+        };
+        // NOTE: the negation binds tighter than the product, so a negative
+        // multiple carries its sign on the coefficient: `-2*sqrt(3)`.
+        match (shift == Rationals::zero(), negative) {
+            (true, true) if unscaled => Ast::prefixed("-", radical),
+            (true, true) => Ast::infix("*", Ast::literal_of(&coefficient, "-"), radical),
+            (true, false) => term,
+            (false, true) => Ast::infix("-", Ast::literal_of(&shift, "-"), term),
+            (false, false) => Ast::infix("+", Ast::literal_of(&shift, "-"), term),
+        }
+    }
+}
+
+/// The syntax of [`ToAst`]: `3/4`, `1/2 + 1/2*sqrt(5)`, `RootOf(x^3 - 2, 0)`.
+impl fmt::Display for RealAlgebraic {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.write_source(f)
+    }
+}
+
 impl Add for RealAlgebraic {
     type Output = Self;
 
@@ -561,9 +657,6 @@ pub type RealAlgebraicNumbers = (RealAlgebraicAdd, RealAlgebraicMul);
 
 #[cfg(test)]
 mod tests {
-    use eqn_algebra::field::fraction::Fraction;
-    use eqn_core::quotient::Quotient;
-
     use super::*;
 
     type R = RealAlgebraicNumbers;
@@ -764,5 +857,46 @@ mod tests {
                 assert_ne!(value(&derived, root), RealAlgebraic::zero(), "{src}");
             }
         }
+    }
+
+    #[test]
+    fn a_number_of_degree_two_is_its_radical_form() {
+        for src in [
+            "x^2 - 2",
+            "x^2 - x - 1",
+            "x^2 - 12",
+            "9 x^2 - 6 x - 1",
+            "2 x^2 - 1",
+        ] {
+            for root in RealAlgebraic::roots_of(&over_q(src)) {
+                let (shift, coefficient, radicand) = root.radical_form().unwrap();
+                let square = over_q("x^2")
+                    + Univariate::constant(Rationals::negate(Quotient::new(Fraction::integral(
+                        radicand,
+                    ))));
+                let radical = RealAlgebraic::roots_of(&square).pop().unwrap();
+                let rebuilt =
+                    RealAlgebraic::from(shift) + RealAlgebraic::from(coefficient) * radical;
+                assert_eq!(rebuilt, root, "{src}");
+            }
+        }
+    }
+
+    #[test]
+    fn real_algebraic_numbers_print_as_literals_radicals_and_indexed_roots() {
+        assert_eq!(rational(-3, 4).to_string(), "-3/4");
+        let printed = |src: &str| {
+            RealAlgebraic::roots_of(&over_q(src))
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(printed("x^2 - 2"), ["-sqrt(2)", "sqrt(2)"]);
+        assert_eq!(printed("x^2 - 12"), ["-2*sqrt(3)", "2*sqrt(3)"]);
+        assert_eq!(
+            printed("x^2 - x - 1"),
+            ["1/2 - 1/2*sqrt(5)", "1/2 + 1/2*sqrt(5)"]
+        );
+        assert_eq!(printed("x^3 - 2"), ["RootOf(x^3 - 2, 0)"]);
     }
 }

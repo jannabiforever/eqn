@@ -2,6 +2,7 @@
 //! rationals, as a field with exact arithmetic. A number is held by its
 //! real and imaginary parts, which are real algebraic numbers.
 
+use std::fmt;
 use std::ops::{Add, Mul, Neg};
 
 use eqn_algebra::field::Field;
@@ -11,6 +12,7 @@ use eqn_algebra::ring::{Ring, SemiRing};
 use eqn_core::op::BinaryOperator;
 use eqn_core::set::{Set, Z};
 use eqn_core::symbol::Symbol;
+use eqn_parser::{Ast, Grammar, ToAst};
 
 use crate::Polynomial;
 use crate::real_algebraic::RealAlgebraic;
@@ -289,6 +291,45 @@ impl Algebraic {
     }
 }
 
+/// The real number when the imaginary part is zero, and otherwise
+/// `a + b*i` with the parts as [`RealAlgebraic`] writes them.
+impl ToAst for Algebraic {
+    fn notation() -> anyhow::Result<Grammar> {
+        RealAlgebraic::notation()
+    }
+
+    fn to_ast(&self) -> Ast {
+        let unit = Ast::Ident("i".to_owned());
+        let negative = self.imaginary.sign().is_lt();
+        let magnitude = match negative {
+            true => self.imaginary.clone().negative(),
+            false => self.imaginary.clone(),
+        };
+        let unscaled = magnitude == RealAlgebraic::one();
+        let term = match unscaled {
+            true => unit.clone(),
+            false => Ast::infix("*", magnitude.to_ast(), unit.clone()),
+        };
+        // NOTE: the negation binds tighter than the product, so a negative
+        // multiple carries its sign on the coefficient: `-1/2*i`.
+        match (self.is_real(), self.real == RealAlgebraic::zero(), negative) {
+            (true, _, _) => self.real.to_ast(),
+            (false, true, true) if unscaled => Ast::prefixed("-", unit),
+            (false, true, true) => Ast::infix("*", self.imaginary.to_ast(), unit),
+            (false, true, false) => term,
+            (false, false, true) => Ast::infix("-", self.real.to_ast(), term),
+            (false, false, false) => Ast::infix("+", self.real.to_ast(), term),
+        }
+    }
+}
+
+/// The syntax of [`ToAst`]: `sqrt(2)`, `-i`, `-1/2 + 1/2*sqrt(3)*i`.
+impl fmt::Display for Algebraic {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.write_source(f)
+    }
+}
+
 impl Add for Algebraic {
     type Output = Self;
 
@@ -515,5 +556,32 @@ mod tests {
                 assert_ne!(value(&derived, root), Algebraic::zero(), "{src}");
             }
         }
+    }
+
+    #[test]
+    fn algebraic_numbers_print_with_the_imaginary_unit() {
+        let printed = |src: &str| {
+            Algebraic::roots_of(&over_q(src))
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(printed("x^2 - 2"), ["-sqrt(2)", "sqrt(2)"]);
+        assert_eq!(printed("x^2 + 1"), ["-i", "i"]);
+        assert_eq!(printed("4 x^2 + 1"), ["-1/2*i", "1/2*i"]);
+        assert_eq!(printed("x^2 + 2"), ["-sqrt(2)*i", "sqrt(2)*i"]);
+        assert_eq!(
+            printed("x^2 + x + 1"),
+            ["-1/2 - 1/2*sqrt(3)*i", "-1/2 + 1/2*sqrt(3)*i"]
+        );
+        assert_eq!(printed("x^2 - 2 x + 2"), ["1 - i", "1 + i"]);
+        assert_eq!(
+            printed("x^4 - 2 x^2 + 9"),
+            ["-sqrt(2) - i", "-sqrt(2) + i", "sqrt(2) - i", "sqrt(2) + i"]
+        );
+        assert_eq!(
+            printed("x^3 - 2")[0],
+            "RootOf(x^3 + 1/4, 0) - RootOf(x^6 - 27/16, 1)*i"
+        );
     }
 }
