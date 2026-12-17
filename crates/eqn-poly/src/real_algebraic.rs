@@ -349,6 +349,29 @@ impl RealAlgebraic {
         (enclosure.lower, enclosure.upper)
     }
 
+    /// The nonnegative square root, or `None` for a negative number.
+    pub fn square_root(&self) -> Option<Self> {
+        if self.sign().is_lt() {
+            return None;
+        }
+        // NOTE: a square root of a root of `m` is a root of `m(x^2)`.
+        let spread: Vec<Q> = self
+            .minimal
+            .coefficients()
+            .iter()
+            .enumerate()
+            .flat_map(|(k, c)| match k {
+                0 => vec![c.clone()],
+                _ => vec![Rationals::zero(), c.clone()],
+            })
+            .collect();
+        let root = Self::roots_of(&Univariate::new(spread))
+            .into_iter()
+            .find(|w| w.sign().is_ge() && w.clone() * w.clone() == *self)
+            .expect("a nonnegative real algebraic number has a square root");
+        Some(root)
+    }
+
     /// The sign, as the order against zero.
     pub fn sign(&self) -> Ordering {
         if let Some(q) = self.as_rational() {
@@ -898,5 +921,25 @@ mod tests {
             ["1/2 - 1/2*sqrt(5)", "1/2 + 1/2*sqrt(5)"]
         );
         assert_eq!(printed("x^3 - 2"), ["RootOf(x^3 - 2, 0)"]);
+    }
+
+    #[test]
+    fn the_square_root_of_a_nonnegative_number_squares_back_to_it() {
+        let numbers = [rational(0, 1), rational(9, 4), rational(2, 1)]
+            .into_iter()
+            .chain(RealAlgebraic::roots_of(&over_q("x^2 - x - 1")).pop())
+            .chain(RealAlgebraic::roots_of(&over_q("x^3 - 2")));
+        for a in numbers {
+            let root = a.square_root().unwrap();
+            assert!(root.sign().is_ge(), "{a}");
+            assert_eq!(root.clone() * root, a, "{a}");
+        }
+    }
+
+    #[test]
+    fn a_negative_number_has_no_real_square_root() {
+        assert_eq!(rational(-1, 1).square_root(), None);
+        let negative = RealAlgebraic::roots_of(&over_q("x^2 - 2")).remove(0);
+        assert_eq!(negative.square_root(), None);
     }
 }
