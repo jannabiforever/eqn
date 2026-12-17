@@ -2,6 +2,8 @@
 //! polynomial part termwise, the rational part by Hermite reduction, and
 //! the logarithms whose coefficients are rational numbers.
 
+use std::fmt;
+
 use eqn_algebra::differential::DifferentialRing;
 use eqn_algebra::field::Field;
 use eqn_algebra::field::fraction::{Frac, Fraction, FractionField};
@@ -9,6 +11,7 @@ use eqn_algebra::number::{Q, QAdd, QMul};
 use eqn_algebra::ring::SemiRing;
 use eqn_algebra::ring::domain::{GcdDomain, UniqueFactorizationDomain};
 use eqn_core::quotient::Quotient;
+use eqn_parser::{Assoc, Ast, Grammar, Role, ToAst};
 
 use crate::algebraic::Algebraic;
 use crate::univariate::{Univariate, UnivariateRing};
@@ -195,6 +198,97 @@ impl RationalIntegral {
     }
 }
 
+impl RationalIntegral {
+    /// `f` as a syntax tree: the numerator over the denominator, or the
+    /// numerator alone over the denominator one.
+    fn function_ast(f: &Function) -> Ast {
+        let fraction = f.representative();
+        match fraction.denominator() == &Polynomials::one() {
+            true => fraction.numerator().to_ast(),
+            false => Ast::infix(
+                "/",
+                fraction.numerator().to_ast(),
+                fraction.denominator().to_ast(),
+            ),
+        }
+    }
+
+    /// `x - a` as a syntax tree, written `x + b` when `a = -b` prints
+    /// with a leading minus sign.
+    fn shifted_ast(a: &Algebraic) -> Ast {
+        let x = Ast::Ident("x".to_owned());
+        if a == &Algebraic::zero() {
+            return x;
+        }
+        match a.to_string().starts_with('-') {
+            true => Ast::infix("+", x, a.clone().negative().to_ast()),
+            false => Ast::infix("-", x, a.to_ast()),
+        }
+    }
+
+    /// The terms `c \log(argument)` of the antiderivative after the
+    /// rational part: those of `logarithms`, then those of
+    /// `algebraic_logarithms`.
+    fn logarithm_terms(&self) -> Vec<(Algebraic, Ast)> {
+        let rational = self
+            .logarithms
+            .iter()
+            .map(|(c, v)| (Algebraic::from(c.clone()), v.to_ast()));
+        let algebraic = self
+            .algebraic_logarithms()
+            .into_iter()
+            .map(|(c, a)| (c, Self::shifted_ast(&a)));
+        rational.chain(algebraic).collect()
+    }
+}
+
+/// The whole antiderivative as a sum: the rational part, then the terms
+/// `c*log(v)`, with what `remainder` leaves integrated by
+/// [`algebraic_logarithms`](RationalIntegral::algebraic_logarithms).
+impl ToAst for RationalIntegral {
+    fn notation() -> anyhow::Result<Grammar> {
+        Algebraic::notation()?
+            .infix("/", 2, Assoc::Left)?
+            .role("/", Role::Quotient)
+    }
+
+    fn to_ast(&self) -> Ast {
+        let mut sum = match self.rational == Functions::zero() {
+            true => None,
+            false => Some(Self::function_ast(&self.rational)),
+        };
+        for (coefficient, argument) in self.logarithm_terms() {
+            let logarithm = Ast::Call("log".to_owned(), vec![argument]);
+            // NOTE: a coefficient that prints with a leading minus sign is
+            // subtracted with the sign flipped: `x - 1/2*log(x)`.
+            let negative = coefficient.to_string().starts_with('-');
+            let magnitude = match negative {
+                true => coefficient.clone().negative(),
+                false => coefficient.clone(),
+            };
+            let term = match magnitude == Algebraic::one() {
+                true => logarithm.clone(),
+                false => Ast::infix("*", magnitude.to_ast(), logarithm.clone()),
+            };
+            sum = Some(match (sum, negative) {
+                (Some(sum), true) => Ast::infix("-", sum, term),
+                (Some(sum), false) => Ast::infix("+", sum, term),
+                (None, false) => term,
+                (None, true) if magnitude == Algebraic::one() => Ast::prefixed("-", logarithm),
+                (None, true) => Ast::infix("*", coefficient.to_ast(), logarithm),
+            });
+        }
+        sum.unwrap_or_else(|| Ast::Number("0".to_owned()))
+    }
+}
+
+/// The syntax of [`ToAst`]: `-1/x + 2*log(x - 1) + 1/2*i*log(x + i)`.
+impl fmt::Display for RationalIntegral {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.write_source(f)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -369,5 +463,34 @@ mod tests {
         let integral = RationalIntegral::of(function("2 x + 1", "x^2 + x + 1"));
         assert!(integral.is_complete());
         assert!(integral.algebraic_logarithms().is_empty());
+    }
+
+    #[test]
+    fn integrals_print_as_a_rational_part_and_logarithms() {
+        let printed = |numerator: &str, denominator: &str| {
+            RationalIntegral::of(function(numerator, denominator)).to_string()
+        };
+        assert_eq!(printed("0", "1"), "0");
+        assert_eq!(
+            printed("1", "x^2 - 2 x + 2"),
+            "1/2*i*log(x - (1 - i)) - 1/2*i*log(x - (1 + i))"
+        );
+        assert_eq!(
+            printed("x^3", "x^2 + x + 1"),
+            "1/2*x^2 - x + 1/3*sqrt(3)*i*log(x + (1/2 + 1/2*sqrt(3)*i)) - 1/3*sqrt(3)*i*log(x + (1/2 - 1/2*sqrt(3)*i))"
+        );
+        assert_eq!(printed("3 x^2 + 1", "1"), "x^3 + x");
+        assert_eq!(printed("1", "x"), "log(x)");
+        assert_eq!(printed("1", "x^2"), "-1/x");
+        assert_eq!(printed("2 x + 1", "x^2 + x + 1"), "log(x^2 + x + 1)");
+        assert_eq!(printed("2", "x^2 - 1"), "log(x - 1) - log(x + 1)");
+        assert_eq!(
+            printed("1", "x^2 + 1"),
+            "1/2*i*log(x + i) - 1/2*i*log(x - i)"
+        );
+        assert_eq!(
+            printed("1", "x^2 - 2"),
+            "-1/4*sqrt(2)*log(x + sqrt(2)) + 1/4*sqrt(2)*log(x - sqrt(2))"
+        );
     }
 }
