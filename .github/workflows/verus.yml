@@ -1,0 +1,56 @@
+name: Verus
+
+# The proofs in `verified/` are checked only when they, or this file,
+# change. The package is outside the workspace, so the jobs of `ci.yml`
+# never build it.
+
+on:
+  push:
+    branches: [main]
+    paths: ["verified/**", ".github/workflows/verus.yml"]
+  pull_request:
+    paths: ["verified/**", ".github/workflows/verus.yml"]
+
+env:
+  CARGO_TERM_COLOR: always
+  # A Verus release and the Rust toolchain it is built against. The `vstd`
+  # version in `verified/Cargo.toml` belongs to the same release.
+  VERUS_VERSION: 0.2026.12.13.c2ee748
+  VERUS_TOOLCHAIN: 1.100.1
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Verus
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/verus.zip" \
+            "https://github.com/verus-lang/verus/releases/download/release/$VERUS_VERSION/verus-$VERUS_VERSION-x86-linux.zip"
+          unzip -q "$RUNNER_TEMP/verus.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/verus-x86-linux" >> "$GITHUB_PATH"
+          rustup toolchain install "$VERUS_TOOLCHAIN-x86_64-unknown-linux-gnu" --profile minimal
+      - name: Check the proofs
+        working-directory: verified
+        run: verus --crate-type=lib src/lib.rs
+
+  erased:
+    # With the proofs erased, the package is ordinary Rust: it builds on the
+    # toolchain range `eqn` supports and its executable code is tested.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read rust-version from Cargo.toml
+        id: msrv
+        run: echo "version=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.msrv.outputs.version }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: verified
+      - working-directory: verified
+        run: cargo +${{ steps.msrv.outputs.version }} check --all-targets --locked
+      - working-directory: verified
+        run: cargo +stable test --locked
