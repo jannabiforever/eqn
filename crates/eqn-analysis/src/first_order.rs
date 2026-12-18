@@ -1,8 +1,10 @@
-//! First-order ordinary differential equations `y' = f(x, y)` over the
-//! rationals, solved by reduction to integrals: linear equations by an
-//! integrating factor, separable equations by separating the variables,
-//! Bernoulli equations through `v = y^{1 - n}` and homogeneous equations
-//! through `u = y / x`. Integrals that do not close stay unevaluated.
+//! First-order ordinary differential equations over the rationals, solved
+//! by reduction to integrals. An equation `y' = f(x, y)` is solved when it
+//! is linear, by an integrating factor; separable, by separating the
+//! variables; a Bernoulli equation, through `v = y^{1 - n}`; or
+//! homogeneous, through `u = y / x`. An equation `M \, dx + N \, dy = 0`
+//! is solved when it is exact, by a potential of the differential form.
+//! Integrals that do not close stay unevaluated.
 
 use std::fmt;
 
@@ -32,8 +34,24 @@ pub struct FirstOrderEquation {
     pub slope: Expr,
 }
 
-/// The general solution of a [`FirstOrderEquation`], with one arbitrary
-/// constant.
+/// The equation `M \, dx + N \, dy = 0` between the variables `x` and
+/// `y`: its solutions are the curves along which the differential form
+/// vanishes. Where `N` is not zero they are the graphs of the solutions
+/// of `y' = -M / N`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PfaffianEquation {
+    /// The independent variable `x`.
+    pub independent: Variable,
+    /// The unknown function `y`, written as a symbol.
+    pub dependent: Variable,
+    /// The coefficient `M(x, y)` of `dx`.
+    pub m: Expr,
+    /// The coefficient `N(x, y)` of `dy`.
+    pub n: Expr,
+}
+
+/// The general solution of a [`FirstOrderEquation`] or of a
+/// [`PfaffianEquation`], with one arbitrary constant.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum FirstOrderSolution {
     /// `y` equals the expression, which is free of `y`.
@@ -197,6 +215,40 @@ impl FirstOrderEquation {
         (!profile.contains_symbol(&self.independent)).then_some(profile)
     }
 
+    /// Sorts the factors of `f`, as written, into those of a numerator
+    /// and those of a denominator.
+    fn quotient(f: &Expr, numerator: &mut Vec<Expr>, denominator: &mut Vec<Expr>) {
+        match f {
+            Expr::Mul(factors) => factors
+                .iter()
+                .for_each(|factor| Self::quotient(factor, numerator, denominator)),
+            Expr::Neg(inner) => {
+                numerator.push(Expr::Neg(Box::new(Expr::Const(Rationals::one()))));
+                Self::quotient(inner, numerator, denominator);
+            }
+            Expr::Pow { base, exponent } if *exponent < 0 => {
+                denominator.push((**base).clone().pow(-exponent));
+            }
+            factor => numerator.push(factor.clone()),
+        }
+    }
+
+    /// The equation `-P \, dx + Q \, dy = 0` for the slope `f = P / Q`.
+    ///
+    /// NOTE: `Q` is the product of the factors with a negative exponent
+    /// in the slope as written, so a sum of two quotients is all
+    /// numerator.
+    pub fn pfaffian(&self) -> PfaffianEquation {
+        let (mut numerator, mut denominator) = (Vec::new(), Vec::new());
+        Self::quotient(&self.slope, &mut numerator, &mut denominator);
+        PfaffianEquation::new(
+            self.independent.clone(),
+            self.dependent.clone(),
+            Expr::Neg(Box::new(Expr::Mul(numerator))),
+            Expr::Mul(denominator),
+        )
+    }
+
     /// The integrating factor `E = \exp \int b` of `y' = a + b y` and
     /// the integral `\int a / E`.
     fn integrating_factor(&self, a: Expr, b: Expr) -> (Expr, Expr) {
@@ -209,7 +261,8 @@ impl FirstOrderEquation {
         (factor, particular)
     }
 
-    /// The general solution with the arbitrary constant `parameter`:
+    /// The general solution with the arbitrary constant `parameter`, by
+    /// the first type that applies:
     ///
     /// - linear, `y' = a + b y`: `y = E (C + \int a / E)` with `E = \exp \int
     ///   b`;
@@ -218,10 +271,13 @@ impl FirstOrderEquation {
     /// - Bernoulli, `y' = b y + a y^n`: `y^{1 - n} / E - \int (1 - n) a / E - C
     ///   = 0` with `E = \exp \int (1 - n) b`;
     /// - homogeneous, `y' = \varphi(y / x)`: `G(y / x) - \log x - C = 0` with
-    ///   `G = \int 1 / (\varphi(u) - u) \, du`, when `G` closes.
+    ///   `G = \int 1 / (\varphi(u) - u) \, du`, when `G` closes;
+    /// - exact, `f = P / Q` with `-P \, dx + Q \, dy` the differential of a
+    ///   function `F`: `F - C = 0`, when [`PfaffianEquation::potential`] finds
+    ///   `F` for [`Self::pfaffian`].
     ///
-    /// Integrals of rational functions are evaluated as far as
-    /// [`ElementaryExpr::integrated`] goes.
+    /// Integrals are evaluated as far as [`ElementaryExpr::integrated`]
+    /// goes.
     ///
     /// # Panics
     ///
@@ -234,6 +290,18 @@ impl FirstOrderEquation {
                 && !self.slope.contains_symbol(parameter),
             "the arbitrary constant must be a fresh symbol"
         );
+        match self.solution_by_slope(parameter) {
+            FirstOrderSolution::Unknown => self
+                .pfaffian()
+                .level_curves(parameter)
+                .map_or(FirstOrderSolution::Unknown, FirstOrderSolution::Implicit),
+            solution => solution,
+        }
+    }
+
+    /// The general solution when the slope is of one of the types
+    /// linear, separable, Bernoulli and homogeneous.
+    fn solution_by_slope(&self, parameter: &Variable) -> FirstOrderSolution {
         let rewriter = ElementaryRewriter::new();
         let x = &self.independent;
         let constant = Expr::Symbol(parameter.clone());
@@ -294,6 +362,116 @@ impl FirstOrderEquation {
             }
         }
         FirstOrderSolution::Unknown
+    }
+}
+
+impl PfaffianEquation {
+    /// The equation `m \, dx + n \, dy = 0` in the variables
+    /// `independent`, for `x`, and `dependent`, for `y`.
+    pub fn new(independent: Variable, dependent: Variable, m: Expr, n: Expr) -> Self {
+        Self {
+            independent,
+            dependent,
+            m,
+            n,
+        }
+    }
+
+    /// Whether the differential form is closed,
+    /// `\partial M / \partial y = \partial N / \partial x`, as far as
+    /// the rewriter decides it.
+    pub fn is_exact(&self) -> bool {
+        let gap = Expr::Add(vec![
+            Expr::d(self.dependent.clone(), self.m.clone()),
+            Expr::Neg(Box::new(Expr::d(self.independent.clone(), self.n.clone()))),
+        ]);
+        ElementaryRewriter::new().rewritten_expr(gap) == Expr::Const(Rationals::zero())
+    }
+
+    /// A function `F` with `\partial F / \partial s = a` and
+    /// `\partial F / \partial t = b`, found by integrating `a` in `s`:
+    /// `F = A + \int (b - \partial A / \partial t) \, dt` with
+    /// `A = \int a \, ds`, when the integrand in `t` comes out free of
+    /// `s`.
+    fn potential_through(a: &Expr, s: &Variable, b: &Expr, t: &Variable) -> Option<Expr> {
+        let rewriter = ElementaryRewriter::new();
+        let partial = rewriter.rewritten_expr(a.clone()).integrated(s);
+        let rest = rewriter.rewritten_expr(Expr::Add(vec![
+            b.clone(),
+            Expr::Neg(Box::new(Expr::d(t.clone(), partial.clone()))),
+        ]));
+        (!rest.contains_symbol(s))
+            .then(|| rewriter.rewritten_expr(Expr::Add(vec![partial, rest.integrated(t)])))
+    }
+
+    /// A potential of the differential form: a function `F` with
+    /// `\partial F / \partial x = M` and `\partial F / \partial y = N`,
+    /// so that the solutions of the equation are the level curves of
+    /// `F`. `None` when the equation is not exact, or when neither the
+    /// integral of `M` in `x` nor that of `N` in `y` goes far enough to
+    /// tell what is left of the other coefficient.
+    ///
+    /// Integrals are evaluated as far as [`ElementaryExpr::integrated`]
+    /// goes.
+    pub fn potential(&self) -> Option<Expr> {
+        let (x, y) = (&self.independent, &self.dependent);
+        if !self.is_exact() {
+            return None;
+        }
+        Self::potential_through(&self.m, x, &self.n, y)
+            .or_else(|| Self::potential_through(&self.n, y, &self.m, x))
+    }
+
+    /// The relation `F - C = 0` for a potential `F` that is not a
+    /// constant.
+    fn level_curves(&self, parameter: &Variable) -> Option<Expr> {
+        let potential = self.potential()?;
+        let varies = potential.contains_symbol(&self.independent)
+            || potential.contains_symbol(&self.dependent);
+        varies.then(|| {
+            ElementaryRewriter::new().rewritten_expr(Expr::Add(vec![
+                potential,
+                Expr::Neg(Box::new(Expr::Symbol(parameter.clone()))),
+            ]))
+        })
+    }
+
+    /// The equation `y' = -M / N`, or `None` when `N` is zero.
+    pub fn slope_form(&self) -> Option<FirstOrderEquation> {
+        let zero = Expr::Const(Rationals::zero());
+        (ElementaryRewriter::new().rewritten_expr(self.n.clone()) != zero).then(|| {
+            let slope = Expr::Neg(Box::new(Expr::Mul(vec![
+                self.m.clone(),
+                self.n.clone().pow(-1),
+            ])));
+            FirstOrderEquation::new(self.independent.clone(), self.dependent.clone(), slope)
+        })
+    }
+
+    /// The general solution with the arbitrary constant `parameter`:
+    /// the level curves `F - C = 0` of a potential when
+    /// [`Self::potential`] finds one, and otherwise what
+    /// [`FirstOrderEquation::solution`] finds for [`Self::slope_form`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if `parameter` is one of the two variables or occurs in a
+    /// coefficient.
+    pub fn solution(&self, parameter: &Variable) -> FirstOrderSolution {
+        assert!(
+            *parameter != self.independent
+                && *parameter != self.dependent
+                && !self.m.contains_symbol(parameter)
+                && !self.n.contains_symbol(parameter),
+            "the arbitrary constant must be a fresh symbol"
+        );
+        if let Some(relation) = self.level_curves(parameter) {
+            return FirstOrderSolution::Implicit(relation);
+        }
+        self.slope_form()
+            .map_or(FirstOrderSolution::Unknown, |equation| {
+                equation.solution_by_slope(parameter)
+            })
     }
 }
 
@@ -460,11 +638,14 @@ mod tests {
     #[test]
     fn a_homogeneous_equation_whose_integral_does_not_close_is_unknown() {
         assert!(
-            equation("exp(y / x) + y / x")
+            equation("exp(y^2 / x^2) + y / x")
                 .homogeneous_profile()
                 .is_some()
         );
-        assert_eq!(solution("exp(y / x) + y / x"), FirstOrderSolution::Unknown);
+        assert_eq!(
+            solution("exp(y^2 / x^2) + y / x"),
+            FirstOrderSolution::Unknown
+        );
     }
 
     #[test]
@@ -478,6 +659,123 @@ mod tests {
         assert_eq!(solution("sin(x y)"), FirstOrderSolution::Unknown);
         assert_eq!(solution("x + y^2"), FirstOrderSolution::Unknown);
         assert_eq!(equation("x + y").homogeneous_profile(), None);
+    }
+
+    fn pfaffian(m: &str, n: &str) -> PfaffianEquation {
+        PfaffianEquation::new(Symbol::new("x"), Symbol::new("y"), expr(m), expr(n))
+    }
+
+    #[test]
+    fn a_potential_has_the_coefficients_of_the_form_as_partial_derivatives() {
+        for (m, n) in [
+            ("2 x y + 1", "x^2 + 3 y^2"),
+            ("y cos(x) + 2 x exp(y)", "sin(x) + x^2 exp(y) - 1"),
+            ("y cos(x y)", "x cos(x y)"),
+            ("exp(x) sin(y) + 1 / x", "exp(x) cos(y)"),
+            ("2 x / y", "0 - x^2 / y^2"),
+            ("2 x y exp(x^2 y)", "x^2 exp(x^2 y)"),
+            ("sin(x)^2", "cos(y)^2"),
+            ("1 / x^2 + 1 / (x - 1)", "1 / y"),
+        ] {
+            let equation = pfaffian(m, n);
+            assert!(equation.is_exact(), "{m}, {n}");
+            let potential = equation
+                .potential()
+                .unwrap_or_else(|| panic!("{m}, {n} has a potential"));
+            for (variable, coefficient) in [("x", m), ("y", n)] {
+                assert_eq!(
+                    rewrite(Expr::d(Symbol::new(variable), potential.clone())),
+                    rewrite(expr(coefficient)),
+                    "{m}, {n}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn an_exact_equation_is_solved_by_the_level_curves_of_its_potential() {
+        assert_eq!(
+            pfaffian("2 x y + 1", "x^2 + 3 y^2").solution(&Symbol::new("C")),
+            FirstOrderSolution::Implicit(rewrite(expr("x^2 y + x + y^3 - C")))
+        );
+        assert_eq!(
+            pfaffian("y cos(x y)", "x cos(x y)").solution(&Symbol::new("C")),
+            FirstOrderSolution::Implicit(rewrite(expr("sin(x y) - C")))
+        );
+    }
+
+    #[test]
+    fn a_form_that_is_not_closed_has_no_potential() {
+        for (m, n) in [("y", "0 - x"), ("x y", "x^2"), ("sin(y)", "cos(x)")] {
+            assert!(!pfaffian(m, n).is_exact(), "{m}, {n}");
+            assert_eq!(pfaffian(m, n).potential(), None, "{m}, {n}");
+        }
+    }
+
+    #[test]
+    fn an_equation_that_is_not_exact_is_solved_through_its_slope() {
+        let FirstOrderSolution::Explicit(value) =
+            pfaffian("y", "0 - x").solution(&Symbol::new("C"))
+        else {
+            panic!("y' = y / x is linear");
+        };
+
+        assert_eq!(defect("y / x", &value), expr("0"));
+        assert_eq!(
+            pfaffian("x + y^2", "1").solution(&Symbol::new("C")),
+            FirstOrderSolution::Unknown
+        );
+    }
+
+    #[test]
+    fn the_zero_form_and_a_form_without_dy_have_no_family_of_solutions() {
+        assert_eq!(
+            pfaffian("0", "0").solution(&Symbol::new("C")),
+            FirstOrderSolution::Unknown
+        );
+        assert_eq!(pfaffian("x y", "y - y").slope_form(), None);
+        assert_eq!(
+            pfaffian("x y", "y - y").solution(&Symbol::new("C")),
+            FirstOrderSolution::Unknown
+        );
+    }
+
+    #[test]
+    fn a_slope_written_as_a_quotient_is_solved_when_its_form_is_exact() {
+        // NOTE: `F = 0` along the solutions of `y' = P / Q` exactly when
+        // `F_x Q + F_y P = 0`, which holds no sum in a denominator.
+        for (p, q) in [
+            ("0 - 2 x y - 1", "x^2 + 3 y^2"),
+            ("0 - y cos(x) - 2 x exp(y)", "sin(x) + x^2 exp(y) - 1"),
+            ("3 x^2 + y", "2 y - x"),
+        ] {
+            let slope = format!("({p}) / ({q})");
+            let FirstOrderSolution::Implicit(relation) = solution(&slope) else {
+                panic!("{slope} is exact");
+            };
+            assert!(relation.contains_symbol(&Symbol::new("C")), "{slope}");
+            let along = Expr::Add(vec![
+                Expr::Mul(vec![Expr::d(Symbol::new("x"), relation.clone()), expr(q)]),
+                Expr::Mul(vec![Expr::d(Symbol::new("y"), relation), expr(p)]),
+            ]);
+            assert_eq!(rewrite(along), expr("0"), "{slope}");
+        }
+    }
+
+    #[test]
+    fn the_pfaffian_form_of_a_slope_reads_the_quotient_as_written() {
+        let form = equation("(x + y) / (x - y)").pfaffian();
+        let back = equation("x y").pfaffian().slope_form().unwrap();
+
+        assert_eq!(rewrite(form.m), rewrite(expr("0 - x - y")));
+        assert_eq!(rewrite(form.n), rewrite(expr("x - y")));
+        assert_eq!(rewrite(back.slope), rewrite(expr("x y")));
+    }
+
+    #[test]
+    #[should_panic(expected = "fresh symbol")]
+    fn the_arbitrary_constant_cannot_be_a_coefficient_symbol_of_the_form() {
+        pfaffian("C y", "x").solution(&Symbol::new("C"));
     }
 
     #[test]
