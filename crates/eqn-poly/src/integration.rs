@@ -11,7 +11,7 @@ use eqn_algebra::number::{Q, QAdd, QMul};
 use eqn_algebra::ring::SemiRing;
 use eqn_algebra::ring::domain::{GcdDomain, UniqueFactorizationDomain};
 use eqn_core::quotient::Quotient;
-use eqn_parser::{Assoc, Ast, Grammar, Role, ToAst};
+use eqn_parser::{Ast, Grammar, ToAst};
 
 use crate::algebraic::Algebraic;
 use crate::univariate::{Univariate, UnivariateRing};
@@ -247,9 +247,7 @@ impl RationalIntegral {
 /// [`algebraic_logarithms`](RationalIntegral::algebraic_logarithms).
 impl ToAst for RationalIntegral {
     fn notation() -> anyhow::Result<Grammar> {
-        Algebraic::notation()?
-            .infix("/", 2, Assoc::Left)?
-            .role("/", Role::Quotient)
+        Algebraic::notation()
     }
 
     fn to_ast(&self) -> Ast {
