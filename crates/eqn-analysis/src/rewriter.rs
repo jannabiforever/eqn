@@ -83,9 +83,9 @@ impl<F: Field> Term<F> {
 }
 
 impl<F: Field> ElementaryExpr<F> {
-    /// Structural order used for canonical sorting. Never compares domain
-    /// elements: constants tie (at most one constant survives folding within a
-    /// term, so the tie is harmless), which keeps `Ord` off the domain.
+    /// Structural order used for canonical sorting: a total order up to
+    /// `==`. Constants that differ are ordered by their `Debug` text, which
+    /// is arbitrary but total and keeps `Ord` off the domain.
     fn cmp_structural(&self, b: &Self) -> std::cmp::Ordering {
         use std::cmp::Ordering;
 
@@ -106,7 +106,8 @@ impl<F: Field> ElementaryExpr<F> {
         }
 
         match (self, b) {
-            (Const(_), Const(_)) => Ordering::Equal,
+            (Const(s), Const(o)) if s == o => Ordering::Equal,
+            (Const(s), Const(o)) => format!("{s:?}").cmp(&format!("{o:?}")),
             (Symbol(s), Symbol(o)) => s.cmp(o),
             (
                 Pow {
@@ -348,9 +349,10 @@ impl<F: Field> ElementaryExpr<F> {
 
 impl<F: Field> Atom<F> {
     /// Structural order over atoms: symbols by name, functions by kind then
-    /// argument, sums structurally. Ties (e.g. two `Sum`s whose constants
-    /// happen to be at the same structural position) are broken by insertion
-    /// order in [`Term::canonical`]; merging uses `==`, never this comparator.
+    /// argument, sums structurally. Atoms that are not `==` tie only when
+    /// constants in them share their `Debug` text; [`Term::canonical`] then
+    /// keeps their insertion order, and merges by `==`, never by this
+    /// comparator.
     fn cmp_structural(&self, b: &Self) -> std::cmp::Ordering {
         const fn rank<F: Field>(a: &Atom<F>) -> u8 {
             match a {
@@ -387,11 +389,12 @@ impl<F: Field> Term<F> {
             .unwrap_or(self.factors.len().cmp(&b.factors.len()))
     }
 
-    /// Sorts each term's factors by [`Atom::cmp_structural`] and merges
-    /// adjacent factors whose atoms are `==` (not merely comparator-equal --
-    /// see [`Atom::cmp_structural`]), dropping exponent zero. Then sorts terms
-    /// by [`Self::cmp_structural`] and merges adjacent terms whose factor lists
-    /// are `==`, dropping coefficient zero.
+    /// Sorts each term's factors by [`Atom::cmp_structural`] and merges the
+    /// factors whose atoms are `==`, dropping exponent zero. Then sorts
+    /// terms by [`Self::cmp_structural`] and merges the terms whose factor
+    /// lists are `==`, dropping coefficient zero. A factor or a term is
+    /// looked for among all those the comparator ties with it, so two that
+    /// are `==` merge even with one that only ties in between.
     fn canonical(ts: Vec<Self>) -> Vec<Self> {
         let mut ts: Vec<Self> = ts
             .into_iter()
@@ -399,9 +402,14 @@ impl<F: Field> Term<F> {
                 t.factors.sort_by(|(a, _), (b, _)| a.cmp_structural(b));
                 let mut merged: Vec<(Atom<F>, isize)> = Vec::new();
                 for (atom, exp) in t.factors {
-                    match merged.last_mut() {
-                        Some((last_atom, last_exp)) if *last_atom == atom => *last_exp += exp,
-                        _ => merged.push((atom, exp)),
+                    let like = merged
+                        .iter_mut()
+                        .rev()
+                        .take_while(|(last, _)| last.cmp_structural(&atom).is_eq())
+                        .find(|(last, _)| *last == atom);
+                    match like {
+                        Some((_, last_exp)) => *last_exp += exp,
+                        None => merged.push((atom, exp)),
                     }
                 }
                 merged.retain(|(_, e)| *e != 0);
@@ -413,11 +421,14 @@ impl<F: Field> Term<F> {
         ts.sort_by(Self::cmp_structural);
         let mut out: Vec<Self> = Vec::new();
         for t in ts {
-            match out.last_mut() {
-                Some(last) if last.factors == t.factors => {
-                    last.coeff = F::add(last.coeff.clone(), t.coeff);
-                }
-                _ => out.push(t),
+            let like = out
+                .iter_mut()
+                .rev()
+                .take_while(|last| last.cmp_structural(&t).is_eq())
+                .find(|last| last.factors == t.factors);
+            match like {
+                Some(last) => last.coeff = F::add(last.coeff.clone(), t.coeff),
+                None => out.push(t),
             }
         }
         out.retain(|t| t.coeff != F::zero());
@@ -494,6 +505,43 @@ mod tests {
             rewrite("(x + 1)^-1 (x + 2)^-1"),
             expr("(1 + x)^-1 (2 + x)^-1")
         );
+    }
+
+    #[test]
+    fn like_terms_merge_across_terms_that_differ_in_a_constant_only() {
+        for (src, normal) in [
+            ("exp(2 x) + exp(3 x) - exp(2 x)", "exp(3 x)"),
+            (
+                "sin(2 x) - sin(3 x) + sin(5 x) + sin(3 x)",
+                "sin(2 x) + sin(5 x)",
+            ),
+            ("exp(2 x) * exp(3 x) / exp(2 x)", "exp(3 x)"),
+            ("exp(2 x) * exp(3 x) - exp(3 x) * exp(2 x)", "0"),
+            ("1 / (x + 2) + 1 / (x + 3) - 1 / (x + 2)", "1 / (x + 3)"),
+            (
+                "Int(exp(2 x^2), x) + Int(exp(3 x^2), x) - Int(exp(2 x^2), x)",
+                "Int(exp(3 x^2), x)",
+            ),
+        ] {
+            assert_eq!(rewrite(src), rewrite(normal), "{src}");
+        }
+    }
+
+    #[test]
+    fn the_normal_form_does_not_depend_on_the_order_of_terms_and_factors() {
+        for (one, other) in [
+            ("exp(2 x) + exp(3 x)", "exp(3 x) + exp(2 x)"),
+            ("exp(2 x) * exp(3 x)", "exp(3 x) * exp(2 x)"),
+            (
+                "sin(x / 2) cos(2 x) + cos(x / 2)",
+                "cos(x / 2) + cos(2 x) sin(x / 2)",
+            ),
+            ("1 / (x + 2) + 1 / (x - 2)", "1 / (x - 2) + 1 / (x + 2)"),
+            ("1 / ((x + 2) * (x + 3))", "1 / ((x + 3) * (x + 2))"),
+            ("log(x + 10) log(x + 9)", "log(x + 9) log(x + 10)"),
+        ] {
+            assert_eq!(rewrite(one), rewrite(other), "{one}");
+        }
     }
 
     #[test]
