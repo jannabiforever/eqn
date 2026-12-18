@@ -97,6 +97,17 @@ pub enum ExtendedInteger {
 
 impl Set for ExtendedInteger {}
 
+/// The integer, or `-oo` and `+oo` for the two infinities.
+impl std::fmt::Display for ExtendedInteger {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NegativeInfinity => f.write_str("-oo"),
+            Self::Finite(n) => n.fmt(f),
+            Self::PositiveInfinity => f.write_str("+oo"),
+        }
+    }
+}
+
 impl ExtendedInteger {
     /// The sum, with `-\infty` absorbing: `-\infty + a = -\infty` for
     /// every `a`, and `+\infty + a = +\infty` for every other `a`.
@@ -154,6 +165,24 @@ mod tests {
 
     fn finite(n: i32) -> ExtendedInteger {
         ExtendedInteger::Finite(Z::from(n))
+    }
+
+    #[test]
+    fn extended_integers_print_the_infinities_as_oo() {
+        let printed: Vec<_> = [
+            ExtendedInteger::NegativeInfinity,
+            finite(-3),
+            finite(0),
+            ExtendedInteger::PositiveInfinity,
+        ]
+        .iter()
+        .map(ExtendedInteger::to_string)
+        .collect();
+
+        assert_eq!(printed, ["-oo", "-3", "0", "+oo"]);
+        let matrix =
+            Matrix::<MaxPlus>::from_rows(vec![vec![finite(1), ExtendedInteger::NegativeInfinity]]);
+        assert_eq!(matrix.to_string(), "[[1, -oo]]");
     }
 
     fn samples() -> Vec<ExtendedInteger> {

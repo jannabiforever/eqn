@@ -1,3 +1,5 @@
+use std::fmt;
+
 use crate::field::Field;
 use crate::ring::domain::EuclideanDomain;
 use crate::ring::{RingElem, SemiRing};
@@ -10,6 +12,28 @@ use crate::ring::{RingElem, SemiRing};
 pub struct Matrix<R: SemiRing> {
     cols: usize,
     rows: Vec<Vec<RingElem<R>>>,
+}
+
+/// The rows in brackets, in brackets: `[[1, 2], [3, 4]]`, and `[]` for a
+/// matrix without rows.
+impl<R: SemiRing> fmt::Display for Matrix<R>
+where
+    RingElem<R>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("[")?;
+        for (i, row) in self.rows.iter().enumerate() {
+            f.write_str(if i > 0 { ", [" } else { "[" })?;
+            for (j, entry) in row.iter().enumerate() {
+                if j > 0 {
+                    f.write_str(", ")?;
+                }
+                entry.fmt(f)?;
+            }
+            f.write_str("]")?;
+        }
+        f.write_str("]")
+    }
 }
 
 impl<R: SemiRing> Matrix<R> {
@@ -305,6 +329,14 @@ mod tests {
 
     type Integers = (ZAdd, ZMul);
     type M = Matrix<Integers>;
+
+    #[test]
+    fn a_matrix_prints_its_rows_in_brackets() {
+        assert_eq!(matrix(&[[1, 2], [3, -4]]).to_string(), "[[1, 2], [3, -4]]");
+        assert_eq!(matrix(&[[1, 2, 3]]).to_string(), "[[1, 2, 3]]");
+        assert_eq!(M::zero(2, 0).to_string(), "[[], []]");
+        assert_eq!(M::zero(0, 0).to_string(), "[]");
+    }
 
     fn matrix<const C: usize>(rows: &[[i64; C]]) -> M {
         M::from_rows(
