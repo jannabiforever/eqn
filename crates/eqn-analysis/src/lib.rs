@@ -26,6 +26,7 @@ use eqn_core::symbol::Symbol;
 
 pub mod first_order;
 mod integral;
+pub mod linear;
 /// Solutions of linear differential equations as elementary functions.
 pub mod ode;
 mod ops;
