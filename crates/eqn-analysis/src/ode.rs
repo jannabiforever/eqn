@@ -1,6 +1,7 @@
 use eqn_algebra::field::Field;
 use eqn_core::symbol::Symbol;
 use eqn_poly::constant_coefficients::ExponentialMonomial;
+use eqn_poly::constant_coefficients::inhomogeneous::ExponentialPolynomial;
 
 use crate::{Elementary, ElementaryExpr};
 
@@ -16,6 +17,28 @@ impl<F: Field> ElementaryExpr<F> {
         let power = variable.pow(monomial.degree as isize);
         Self::Mul(vec![power, Self::elementary(Elementary::Exp, exponent)])
     }
+
+    /// The function `\sum_r p_r(x) e^{r x}` of `x` that the exponential
+    /// polynomial stands for: the sum of its exponential monomials with
+    /// their coefficients.
+    pub fn exponential_polynomial(sum: &ExponentialPolynomial<F>, x: &Symbol<F::Domain>) -> Self {
+        let terms = sum.terms().iter().flat_map(|(rate, p)| {
+            let coefficients = p.coefficients().iter().enumerate();
+            coefficients.map(move |(degree, c)| {
+                let rate = rate.clone();
+                let monomial = ExponentialMonomial { degree, rate };
+                Self::Mul(vec![
+                    Self::Const(c.clone()),
+                    Self::exponential_monomial(&monomial, x),
+                ])
+            })
+        });
+        Self::Add(
+            std::iter::once(Self::Const(F::zero()))
+                .chain(terms)
+                .collect(),
+        )
+    }
 }
 
 #[cfg(test)]
@@ -23,7 +46,7 @@ mod tests {
     use eqn_algebra::field::fraction::{Fraction, FractionField};
     use eqn_algebra::number::{QAdd, QMul};
     use eqn_core::quotient::Quotient;
-    use eqn_core::rewriter::Rewriter;
+    use eqn_core::rewriter::{Expression, Rewriter};
     use eqn_poly::Polynomial;
     use eqn_poly::ore::{Differentiation, OrePolynomial};
     use eqn_poly::univariate::{Univariate, UnivariateRing};
@@ -87,6 +110,32 @@ mod tests {
                     "{src}: {monomial:?}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn the_solution_of_an_initial_value_problem_satisfies_it_as_an_expression() {
+        let x = Symbol::new("x");
+        let rewriter = ElementaryRewriter::new();
+        let one = || characteristic("1").eval(<Rationals as eqn_algebra::ring::SemiRing>::zero());
+        let forcing = ExponentialPolynomial::term(one(), characteristic("x"));
+        for src in ["x - 2", "x^2 - 3 x + 2", "x^2 - 2 x + 1", "x^2 (x - 1)"] {
+            let p = characteristic(src);
+            let operator = operator(&p);
+            let solutions = operator.exponential_solutions().unwrap();
+            let particular = operator.particular_solution(&forcing).unwrap();
+            let values = vec![one(); solutions.dimension];
+            let solution = solutions
+                .function_with_initial_values(&particular, &values)
+                .unwrap();
+            let y = Expr::exponential_polynomial(&solution, &x);
+            assert_eq!(
+                image(&p, y.clone(), &x),
+                rewriter.rewritten_expr("x exp(x)".parse().unwrap()),
+                "{src}"
+            );
+            let at_zero = rewriter.rewritten_expr(y.substituted(x.clone(), &"0".parse().unwrap()));
+            assert_eq!(at_zero, "1".parse().unwrap(), "{src}");
         }
     }
 
