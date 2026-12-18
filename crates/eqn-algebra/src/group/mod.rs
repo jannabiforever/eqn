@@ -12,6 +12,8 @@ pub mod normal;
 mod parse;
 /// Symmetric groups and conjugacy in them.
 pub mod permutation;
+/// Subgroups of symmetric groups, by a base and a strong generating set.
+pub mod permutation_group;
 mod print;
 /// Quotient groups by a normal subgroup.
 pub mod quotient;
