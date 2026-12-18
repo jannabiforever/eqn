@@ -1,0 +1,20 @@
+[package]
+name = "eqn-physics"
+description = "Experimental: Minkowski space, Dirac matrices and spinors for eqn."
+keywords = ["physics", "dirac", "lorentz", "symbolic", "cas"]
+version.workspace = true
+edition.workspace = true
+categories.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+derive-where.workspace = true
+eqn-algebra.workspace = true
+eqn-clifford = { path = "../eqn-clifford" }
+eqn-core.workspace = true

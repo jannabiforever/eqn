@@ -115,6 +115,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "eqn-physics"
+version = "0.1.1"
+dependencies = [
+ "derive-where",
+ "eqn-algebra",
+ "eqn-clifford",
+ "eqn-core",
+]
+
+[[package]]
 name = "eqn-poly"
 version = "0.1.1"
 dependencies = [
