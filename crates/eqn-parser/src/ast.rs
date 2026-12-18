@@ -5,8 +5,8 @@ use std::fmt;
 /// decides what they mean.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Ast {
-    /// A numeric literal, kept as written so the lowering decides how to
-    /// read it.
+    /// A literal, a numeral or text in braces, kept as written so the
+    /// lowering decides how to read it.
     Number(String),
     /// An identifier, such as `x` or `\theta`.
     Ident(String),
@@ -35,14 +35,14 @@ impl Ast {
     }
 
     /// Whether `text` holds a space or a sign outside parentheses and
-    /// after its first character: the mark of a sum, which is more than
-    /// one token.
+    /// braces and after its first character: the mark of a sum, which is
+    /// more than one token.
     fn is_sum(text: &str) -> bool {
-        let mut depth = 0usize;
+        let mut depth = usize::from(text.starts_with('{'));
         text.chars().skip(1).any(|c| {
             match c {
-                '(' => depth += 1,
-                ')' => depth = depth.saturating_sub(1),
+                '(' | '{' => depth += 1,
+                ')' | '}' => depth = depth.saturating_sub(1),
                 _ => {}
             }
             depth == 0 && matches!(c, ' ' | '+' | '-')
@@ -166,7 +166,15 @@ mod tests {
 
     #[test]
     fn a_literal_that_is_one_token_or_a_product_is_not_grouped() {
-        for text in ["3", "3/2", "2*sqrt(3)", "RootOf(x^3 - 2, 0)", "sqrt(2)"] {
+        for text in [
+            "3",
+            "3/2",
+            "2*sqrt(3)",
+            "RootOf(x^3 - 2, 0)",
+            "sqrt(2)",
+            "{0, 2}",
+            "{}",
+        ] {
             assert_eq!(Ast::literal_of(&text, "-"), Ast::Number(text.to_owned()));
         }
         assert_eq!(

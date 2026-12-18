@@ -52,6 +52,8 @@ mod parse;
 pub mod polynomial_solutions;
 pub mod polynomial_system;
 mod print;
+/// Rational solutions of linear differential and recurrence equations.
+pub mod rational_solutions;
 /// The ordered field of real algebraic numbers.
 pub mod real_algebraic;
 /// Differential elimination: radical differential ideals and their

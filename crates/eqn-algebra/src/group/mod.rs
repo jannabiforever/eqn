@@ -7,11 +7,15 @@ use crate::monoid::{Monoid, MonoidElem};
 
 /// Cyclic subgroups and discrete logarithms.
 pub mod cyclic;
+/// Free groups and equations with one unknown in them.
+pub mod free;
 /// Normal subgroups.
 pub mod normal;
 mod parse;
 /// Symmetric groups and conjugacy in them.
 pub mod permutation;
+/// Subgroups of symmetric groups, by a base and a strong generating set.
+pub mod permutation_group;
 mod print;
 /// Quotient groups by a normal subgroup.
 pub mod quotient;

@@ -9,7 +9,7 @@ use num_integer::Integer;
 
 use crate::field::fraction::{Frac, FracAdd, FracMul};
 use crate::ring::domain::{
-    EuclideanDomain, Factorization, IntegralDomain, UniqueFactorizationDomain,
+    EuclideanDomain, Factorization, IntegralDomain, ResidueSystem, UniqueFactorizationDomain,
 };
 use crate::ring::ideal::Ideal;
 use crate::ring::quotient::QuotientRing;
@@ -64,6 +64,16 @@ impl EuclideanDomain for (ZAdd, ZMul) {
     fn div_rem(a: Z, b: &Z) -> (Z, Z) {
         let remainder = &a % b;
         (a / b, remainder)
+    }
+}
+
+/// The chosen residues of the integers modulo `b` are `0, 1, \dots,
+/// |b| - 1`.
+impl ResidueSystem for (ZAdd, ZMul) {
+    fn div_residue(a: Z, b: &Z) -> (Z, Z) {
+        let unit = Self::normal_unit(b);
+        let (quotient, residue) = a.div_mod_floor(&(&unit * b));
+        (unit * quotient, residue)
     }
 }
 
