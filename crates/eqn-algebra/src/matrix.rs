@@ -6,6 +6,8 @@ use crate::ring::{RingElem, SemiRing};
 
 /// The Hermite and Smith normal forms of a matrix over a Euclidean domain.
 pub mod normal_form;
+/// The ring `M_N(R)` of square matrices of one size.
+pub mod square;
 
 /// The matrices over a semiring, of every shape:
 /// `\bigcup_{m, n} R^{m \times n}`. Sum and product are defined between

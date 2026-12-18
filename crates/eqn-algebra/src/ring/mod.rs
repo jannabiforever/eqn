@@ -5,6 +5,9 @@ use eqn_core::rewriter::Expression;
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
+/// The ring `R[i]` of a commutative ring `R` with a square root of `-1`
+/// adjoined.
+pub mod complex;
 /// Integral domains, and the GCD, unique factorization and Euclidean
 /// domains between them and fields.
 pub mod domain;
