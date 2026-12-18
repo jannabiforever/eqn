@@ -4,6 +4,7 @@
 
 use std::fmt;
 use std::ops::{Add, Mul, Neg};
+use std::str::FromStr;
 
 use eqn_algebra::field::Field;
 use eqn_algebra::number::{Q, QAdd, QMul};
@@ -12,10 +13,11 @@ use eqn_algebra::ring::{Ring, SemiRing};
 use eqn_core::op::BinaryOperator;
 use eqn_core::set::{Set, Z};
 use eqn_core::symbol::Symbol;
-use eqn_parser::{Ast, Grammar, ToAst};
+use eqn_parser::{Ast, FromAst, Grammar, ParseError, ToAst};
 
 use crate::Polynomial;
-use crate::real_algebraic::RealAlgebraic;
+use crate::arithmetic::Arithmetic;
+use crate::real_algebraic::{RealAlgebraic, RealAlgebraicNumbers};
 use crate::univariate::{Univariate, UnivariateRing};
 
 type Rationals = (QAdd, QMul);
@@ -353,6 +355,44 @@ impl fmt::Display for Algebraic {
     }
 }
 
+/// The constants are the imaginary unit `i`, the principal square root
+/// `sqrt(z)` of any number `z`, and the constants of the real algebraic
+/// numbers.
+impl Arithmetic for AlgebraicNumbers {
+    fn constant(ast: Ast) -> Result<Algebraic, ParseError> {
+        match ast {
+            Ast::Ident(name) if name == "i" => Ok(Algebraic::i()),
+            Ast::Call(name, arguments) if name == "sqrt" => {
+                let radicand = Self::value(Self::sole_argument(&name, arguments)?)?;
+                Ok(radicand.square_root())
+            }
+            ast => RealAlgebraicNumbers::constant(ast).map(Algebraic::from),
+        }
+    }
+}
+
+/// The notation of [`ToAst`] read as arithmetic: the notation of
+/// [`RealAlgebraic`] with the imaginary unit `i`, and with `sqrt(z)` the
+/// principal square root of any number `z`.
+impl FromAst for Algebraic {
+    fn grammar() -> anyhow::Result<Grammar> {
+        Self::notation()
+    }
+
+    fn from_ast(ast: Ast) -> Result<Self, ParseError> {
+        AlgebraicNumbers::value(ast)
+    }
+}
+
+/// Reads what [`Display`](fmt::Display) writes back to the same number.
+impl FromStr for Algebraic {
+    type Err = anyhow::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::parse(s)
+    }
+}
+
 impl Add for Algebraic {
     type Output = Self;
 
@@ -606,6 +646,74 @@ mod tests {
             printed("x^3 - 2")[0],
             "RootOf(x^3 + 1/4, 0) - RootOf(x^6 - 27/16, 1)*i"
         );
+    }
+
+    fn read(src: &str) -> Algebraic {
+        src.parse().unwrap()
+    }
+
+    #[test]
+    fn a_printed_number_is_read_back_as_the_same_number() {
+        let numbers = samples().into_iter().chain(Algebraic::roots_of(&over_q(
+            "(x^3 - 2) * (x^4 + 1) * (x^4 - 2 x^2 + 9) * (4 x^2 + 1) * (x^2 + 2)",
+        )));
+        for z in numbers {
+            assert_eq!(read(&z.to_string()), z, "{z}");
+            assert_eq!(Algebraic::from_ast(z.to_ast()), Ok(z));
+        }
+    }
+
+    #[test]
+    fn a_real_number_is_read_as_its_image_in_the_algebraic_numbers() {
+        for src in [
+            "-3/4",
+            "1/2 + 1/2*sqrt(5)",
+            "RootOf(x^3 - 2, 0)",
+            "sqrt(2)^3 - 1/sqrt(3)",
+        ] {
+            let real: RealAlgebraic = src.parse().unwrap();
+            assert_eq!(read(src), Algebraic::from(real), "{src}");
+        }
+    }
+
+    #[test]
+    fn arithmetic_with_the_imaginary_unit_is_read_by_the_field_operations() {
+        for (src, number) in [
+            ("i^2", rational(-1, 1)),
+            ("i^-3", Algebraic::i()),
+            ("1/i", -Algebraic::i()),
+            ("2i", rational(2, 1) * Algebraic::i()),
+            ("(1 + i)^2", rational(2, 1) * Algebraic::i()),
+            ("(1 + i)/(1 - i)", Algebraic::i()),
+            ("3 - -2*i", rational(3, 1) + rational(2, 1) * Algebraic::i()),
+        ] {
+            assert_eq!(read(src), number, "{src}");
+        }
+    }
+
+    #[test]
+    fn a_square_root_is_read_as_the_principal_root() {
+        assert_eq!(read("sqrt(-1)"), Algebraic::i());
+        assert_eq!(read("sqrt(-4)"), rational(2, 1) * Algebraic::i());
+        assert_eq!(read("sqrt(2*i)"), rational(1, 1) + Algebraic::i());
+        assert_eq!(read("sqrt(-2*i)"), rational(1, 1) + -Algebraic::i());
+    }
+
+    #[test]
+    fn notation_for_no_algebraic_number_is_rejected() {
+        for (src, message) in [
+            ("j", "unknown constant `j`"),
+            ("exp(i)", "unknown function `exp`"),
+            ("1/(i^2 + 1)", "division by zero"),
+            ("sqrt()", "`sqrt` takes one argument"),
+            (
+                "RootOf(x^2 + 1, 0)",
+                "`x^2 + 1` has no real root of index 0",
+            ),
+        ] {
+            let error: ParseError = src.parse::<Algebraic>().unwrap_err().downcast().unwrap();
+            assert_eq!(error, ParseError::new(message), "{src}");
+        }
     }
 
     #[test]

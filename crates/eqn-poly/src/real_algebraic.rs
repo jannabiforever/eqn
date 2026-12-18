@@ -6,9 +6,10 @@
 use std::cmp::Ordering;
 use std::fmt;
 use std::ops::{Add, Mul, Neg};
+use std::str::FromStr;
 
 use eqn_algebra::field::Field;
-use eqn_algebra::field::fraction::Fraction;
+use eqn_algebra::field::fraction::{Frac, Fraction, FractionField};
 use eqn_algebra::number::{Q, QAdd, QMul, ZAdd, ZMul};
 use eqn_algebra::ring::domain::UniqueFactorizationDomain;
 use eqn_algebra::ring::{Ring, SemiRing};
@@ -16,14 +17,16 @@ use eqn_core::op::BinaryOperator;
 use eqn_core::quotient::Quotient;
 use eqn_core::set::{Set, Z};
 use eqn_core::symbol::Symbol;
-use eqn_parser::{Ast, Grammar, ToAst};
+use eqn_parser::{Assoc, Ast, FromAst, FromLiteral, Grammar, ParseError, Role, ToAst};
 
 use crate::Polynomial;
+use crate::arithmetic::Arithmetic;
 use crate::univariate::{Univariate, UnivariateRing};
 
 type Rationals = (QAdd, QMul);
 type Integers = (ZAdd, ZMul);
 type Polynomials = UnivariateRing<Rationals>;
+type Functions = FractionField<Polynomials>;
 
 // ================================================================================
 // Rational intervals
@@ -576,7 +579,9 @@ impl RealAlgebraic {
 /// index `k`, from zero in increasing order, of its minimal polynomial `f`.
 impl ToAst for RealAlgebraic {
     fn notation() -> anyhow::Result<Grammar> {
-        Univariate::<Rationals>::notation()
+        Univariate::<Rationals>::notation()?
+            .infix(Rationals::DIV_SYMBOL, 2, Assoc::Left)?
+            .role(Rationals::DIV_SYMBOL, Role::Quotient)
     }
 
     fn to_ast(&self) -> Ast {
@@ -616,6 +621,115 @@ impl ToAst for RealAlgebraic {
 impl fmt::Display for RealAlgebraic {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.write_source(f)
+    }
+}
+
+// ================================================================================
+// Reading
+// ================================================================================
+
+/// The rational functions in `x` over the rationals, written as
+/// arithmetic of rational literals and `x`.
+impl Arithmetic for Functions {
+    fn constant(ast: Ast) -> Result<Frac<Polynomials>, ParseError> {
+        let polynomial = match ast {
+            Ast::Number(text) => Univariate::constant(Q::from_literal(&text)?),
+            Ast::Ident(name) if name == "x" => {
+                Univariate::new(vec![Rationals::zero(), Rationals::one()])
+            }
+            ast => {
+                return Err(ParseError::new(format!(
+                    "`{ast}` is not part of a polynomial in `x`"
+                )));
+            }
+        };
+        Ok(Quotient::new(Fraction::integral(polynomial)))
+    }
+}
+
+impl RealAlgebraic {
+    /// The polynomial in `x` over the rationals that `ast` evaluates to.
+    fn polynomial(ast: Ast) -> Result<Univariate<Rationals>, ParseError> {
+        let source = ast.to_string();
+        let function = Functions::value(ast)?;
+        let fraction = function.representative();
+        match fraction.denominator() == &Univariate::one() {
+            true => Ok(fraction.numerator().clone()),
+            false => Err(ParseError::new(format!("`{source}` is not a polynomial"))),
+        }
+    }
+
+    /// `RootOf(f, k)`: the real root of index `k`, from zero in increasing
+    /// order, among the distinct real roots of the nonzero polynomial `f`.
+    fn indexed_root(arguments: Vec<Ast>) -> Result<Self, ParseError> {
+        let [polynomial, index] = <[Ast; 2]>::try_from(arguments)
+            .map_err(|_| ParseError::new("`RootOf` takes a polynomial and an index"))?;
+        let index = index
+            .integer(Rationals::SUB_SYMBOL)
+            .and_then(|k| usize::try_from(k).ok())
+            .ok_or_else(|| {
+                ParseError::new(format!(
+                    "the index of a root must be a natural number literal, found `{index}`"
+                ))
+            })?;
+        let polynomial = Self::polynomial(polynomial)?;
+        if polynomial.is_zero() {
+            return Err(ParseError::new(
+                "every number is a root of the zero polynomial",
+            ));
+        }
+        let mut roots = Self::roots_of(&polynomial);
+        match index < roots.len() {
+            true => Ok(roots.swap_remove(index)),
+            false => Err(ParseError::new(format!(
+                "`{polynomial}` has no real root of index {index}"
+            ))),
+        }
+    }
+}
+
+/// The constants are the rational literals, `sqrt(a)` for a nonnegative
+/// number `a`, and `RootOf(f, k)`.
+impl Arithmetic for RealAlgebraicNumbers {
+    fn constant(ast: Ast) -> Result<RealAlgebraic, ParseError> {
+        match ast {
+            Ast::Number(text) => Q::from_literal(&text).map(RealAlgebraic::from),
+            Ast::Call(name, arguments) if name == "RootOf" => {
+                RealAlgebraic::indexed_root(arguments)
+            }
+            Ast::Call(name, arguments) if name == "sqrt" => {
+                let radicand = Self::value(Self::sole_argument(&name, arguments)?)?;
+                radicand
+                    .square_root()
+                    .ok_or_else(|| ParseError::new("a negative number has no real square root"))
+            }
+            Ast::Call(name, _) => Err(ParseError::new(format!("unknown function `{name}`"))),
+            ast => Err(ParseError::new(format!("unknown constant `{ast}`"))),
+        }
+    }
+}
+
+/// The notation of [`ToAst`] read as arithmetic: rational literals,
+/// `sqrt(a)` and `RootOf(f, k)`, combined by sums, differences, products,
+/// quotients and integer powers. The polynomial `f` of `RootOf` is any
+/// nonzero polynomial in `x` over the rationals, and `k` counts its
+/// distinct real roots from zero in increasing order.
+impl FromAst for RealAlgebraic {
+    fn grammar() -> anyhow::Result<Grammar> {
+        Self::notation()
+    }
+
+    fn from_ast(ast: Ast) -> Result<Self, ParseError> {
+        RealAlgebraicNumbers::value(ast)
+    }
+}
+
+/// Reads what [`Display`](fmt::Display) writes back to the same number.
+impl FromStr for RealAlgebraic {
+    type Err = anyhow::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        Self::parse(s)
     }
 }
 
@@ -933,6 +1047,115 @@ mod tests {
             let root = a.square_root().unwrap();
             assert!(root.sign().is_ge(), "{a}");
             assert_eq!(root.clone() * root, a, "{a}");
+        }
+    }
+
+    fn read(src: &str) -> RealAlgebraic {
+        src.parse().unwrap()
+    }
+
+    fn error(src: &str) -> ParseError {
+        src.parse::<RealAlgebraic>()
+            .unwrap_err()
+            .downcast()
+            .unwrap()
+    }
+
+    #[test]
+    fn a_printed_number_is_read_back_as_the_same_number() {
+        let numbers = samples()
+            .into_iter()
+            .chain(RealAlgebraic::roots_of(&over_q(
+                "(x^3 - 2) * (2 x^3 - 1) * (9 x^2 - 6 x - 1) * (x^5 - x - 1)",
+            )))
+            .chain([greatest_root("x^2 - 2") + greatest_root("x^2 - 3")]);
+        for a in numbers {
+            assert_eq!(read(&a.to_string()), a, "{a}");
+            assert_eq!(RealAlgebraic::from_ast(a.to_ast()), Ok(a));
+        }
+    }
+
+    #[test]
+    fn arithmetic_notation_is_read_by_the_field_operations() {
+        let two = || greatest_root("x^2 - 2");
+        let three = || greatest_root("x^2 - 3");
+        for (src, number) in [
+            ("sqrt(2) + sqrt(3)", two() + three()),
+            ("sqrt(2) - sqrt(3)", two() + -three()),
+            ("sqrt(2) * sqrt(3)", two() * three()),
+            ("sqrt(2) / sqrt(3)", two() * three().reciprocal()),
+            ("-sqrt(2)", -two()),
+            ("2 sqrt(3)", rational(2, 1) * three()),
+            ("(1 + sqrt(2))^2", rational(3, 1) + rational(2, 1) * two()),
+            ("sqrt(2)^-3", rational(1, 4) * two()),
+            ("sqrt(3)^0", rational(1, 1)),
+            ("1 - 2 - 3/4/3", rational(-5, 4)),
+        ] {
+            assert_eq!(read(src), number, "{src}");
+        }
+    }
+
+    #[test]
+    fn a_square_root_is_read_as_the_nonnegative_root() {
+        assert_eq!(read("sqrt(9/4)"), rational(3, 2));
+        assert_eq!(read("sqrt(8)"), rational(2, 1) * greatest_root("x^2 - 2"));
+        let nested = read("sqrt(1 + sqrt(2))");
+        assert!(nested.sign().is_gt());
+        assert_eq!(
+            nested.clone() * nested,
+            rational(1, 1) + greatest_root("x^2 - 2")
+        );
+    }
+
+    #[test]
+    fn an_indexed_root_counts_the_distinct_real_roots_in_increasing_order() {
+        let f = "(x^2 - 2)^2 * (2 x - 1) * (x^2 + 1) * (x^3 - 2)";
+        let roots = RealAlgebraic::roots_of(&over_q(f));
+        for (index, root) in roots.iter().enumerate() {
+            assert_eq!(&read(&format!("RootOf({f}, {index})")), root);
+        }
+        assert_eq!(
+            error("RootOf(x^2 - 2, 2)"),
+            ParseError::new("`x^2 - 2` has no real root of index 2")
+        );
+    }
+
+    #[test]
+    fn notation_for_no_real_number_is_rejected() {
+        for (src, message) in [
+            ("i", "unknown constant `i`"),
+            ("sqrt(-1)", "a negative number has no real square root"),
+            ("1/(sqrt(2)^2 - 2)", "division by zero"),
+            ("0^-1", "division by zero"),
+            (
+                "2^sqrt(2)",
+                "exponent must be an integer literal, found `sqrt(2)`",
+            ),
+            ("log(2)", "unknown function `log`"),
+            ("sqrt(2, 3)", "`sqrt` takes one argument"),
+            (
+                "RootOf(x^3 - 2)",
+                "`RootOf` takes a polynomial and an index",
+            ),
+            (
+                "RootOf(x^3 - 2, -1)",
+                "the index of a root must be a natural number literal, found `-1`",
+            ),
+            (
+                "RootOf(x^2 + 1, 0)",
+                "`x^2 + 1` has no real root of index 0",
+            ),
+            (
+                "RootOf(x - x, 0)",
+                "every number is a root of the zero polynomial",
+            ),
+            (
+                "RootOf(x*y - 1, 0)",
+                "`y` is not part of a polynomial in `x`",
+            ),
+            ("RootOf(1/x, 0)", "`1 / x` is not a polynomial"),
+        ] {
+            assert_eq!(error(src), ParseError::new(message), "{src}");
         }
     }
 
