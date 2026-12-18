@@ -23,11 +23,12 @@
 //!
 //! # Syntax
 //!
-//! Always available: numeric literals (`3`, `2.5`), identifiers (`x`, `x_1`,
-//! `\theta`; a letter or `_` followed by letters, digits or `_`), calls
-//! `f(a, b)` and parentheses. An identifier directly followed by `(` is
-//! always a call. What a literal means is up to the lowering: the [`Ast`]
-//! keeps its text and each expression type reads it through [`FromLiteral`].
+//! Always available: numeric literals (`3`, `2.5`), literals in braces
+//! (`{0, 2}`), identifiers (`x`, `x_1`, `\theta`; a letter or `_` followed
+//! by letters, digits or `_`), calls `f(a, b)` and parentheses. An
+//! identifier directly followed by `(` is always a call. What a literal
+//! means is up to the lowering: the [`Ast`] keeps its text and each
+//! expression type reads it through [`FromLiteral`].
 //!
 //! Declared by the grammar: prefix, infix and postfix operators, and
 //! optionally which infix operator juxtaposition (`2 x`, `2(x + 1)`) stands
@@ -105,8 +106,8 @@ pub trait ToAst {
     }
 }
 
-/// A domain element readable from a numeric literal such as `3`, `-3` or
-/// `2.5`.
+/// A domain element readable from a literal such as `3`, `-3`, `2.5` or
+/// `{0, 2}`.
 ///
 /// Every [`FromStr`] type whose error can be displayed is a literal for
 /// free; anything else may implement this directly.

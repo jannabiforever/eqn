@@ -1,7 +1,7 @@
 //! Lattices: two idempotent operations, a join and a meet, that absorb
 //! each other, with the distributive, bounded and Boolean refinements,
 //! the expressions over a lattice with their rewriters, and the usual
-//! instances on truth values, integers and naturals.
+//! instances on truth values, integers, naturals and power sets.
 
 use std::fmt;
 use std::str::FromStr;
@@ -15,6 +15,8 @@ use eqn_core::symbol::Symbol;
 use num_integer::Integer;
 
 mod parse;
+/// Power sets of finite sets.
+pub mod power_set;
 mod print;
 /// Rewriters that normalize lattice expressions.
 pub mod rewriter;
@@ -323,7 +325,7 @@ mod tests {
         [0u32, 1, 2, 3, 4, 6, 12, 18, 35].map(N::from).to_vec()
     }
 
-    fn the_lattice_laws_hold<L: Lattice>(samples: &[LatticeElem<L>]) {
+    pub(super) fn the_lattice_laws_hold<L: Lattice>(samples: &[LatticeElem<L>]) {
         for a in samples {
             assert_eq!(L::join(a.clone(), a.clone()), *a);
             assert_eq!(L::meet(a.clone(), a.clone()), *a);
@@ -348,7 +350,7 @@ mod tests {
         }
     }
 
-    fn join_and_meet_distribute_over_each_other<L: DistributiveLattice>(
+    pub(super) fn join_and_meet_distribute_over_each_other<L: DistributiveLattice>(
         samples: &[LatticeElem<L>],
     ) {
         for a in samples {
@@ -367,7 +369,7 @@ mod tests {
         }
     }
 
-    fn the_bounds_are_the_least_and_greatest_elements<L: BoundedLattice>(
+    pub(super) fn the_bounds_are_the_least_and_greatest_elements<L: BoundedLattice>(
         samples: &[LatticeElem<L>],
     ) {
         for a in samples {

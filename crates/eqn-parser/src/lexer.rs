@@ -5,7 +5,7 @@ use crate::{Grammar, ParseError};
 /// A lexical unit of source text.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Token {
-    /// A numeric literal, as written.
+    /// A literal, as written: a numeral, or text in braces.
     Number(String),
     /// An identifier, as written.
     Ident(String),
@@ -55,6 +55,22 @@ impl Token {
         (Self::Number(s[..len].to_owned()), len)
     }
 
+    /// The literal in braces at the start of `s`, which opens with `{`, and
+    /// its byte length: the text up to the brace that closes the first one,
+    /// both included. `None` when that brace is missing.
+    fn braced(s: &str) -> Option<(Self, usize)> {
+        let mut depth = 0usize;
+        let end = s.char_indices().find_map(|(at, c)| {
+            match c {
+                '{' => depth += 1,
+                '}' => depth -= 1,
+                _ => {}
+            }
+            (depth == 0).then_some(at + 1)
+        })?;
+        Some((Self::Number(s[..end].to_owned()), end))
+    }
+
     /// The identifier at the start of `s`, letters, digits and `_`, and its
     /// byte length.
     fn ident(s: &str) -> (Self, usize) {
@@ -68,7 +84,8 @@ impl Grammar {
     /// is skipped; a literal is digits with an optional fraction (`2.5`); an
     /// identifier is a letter or `_` followed by letters, digits or `_`; and
     /// anything else must be one of the grammar's operator symbols, matched
-    /// longest first.
+    /// longest first. Where no operator matches, text in balanced braces
+    /// (`{0, 2}`) is one literal, kept whole.
     pub(crate) fn tokenize(&self, src: &str) -> Result<Vec<(Token, usize)>, ParseError> {
         let symbols = self.symbols();
         let mut tokens = Vec::new();
@@ -88,6 +105,9 @@ impl Grammar {
                 c if Token::opens_ident(c) => Token::ident(rest),
                 c => match symbols.iter().find(|symbol| rest.starts_with(*symbol)) {
                     Some(symbol) => (Token::Op((*symbol).to_owned()), symbol.len()),
+                    None if c == '{' => {
+                        Token::braced(rest).ok_or_else(|| ParseError::at(at, "unclosed `{`"))?
+                    }
                     None => return Err(ParseError::at(at, format!("unexpected `{c}`"))),
                 },
             };
@@ -192,6 +212,45 @@ mod tests {
         assert_eq!(
             grammar()?.tokenize("1.x").unwrap_err(),
             ParseError::at(1, "unexpected `.`")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn text_in_braces_is_one_literal_up_to_the_matching_brace() {
+        assert_eq!(
+            tokens("x + {0, {1}} * {}"),
+            vec![
+                Token::Ident("x".into()),
+                op("+"),
+                Token::Number("{0, {1}}".into()),
+                op("*"),
+                Token::Number("{}".into()),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_declared_operator_wins_over_an_opening_brace() -> anyhow::Result<()> {
+        let grammar = Grammar::new().prefix("{|", 1)?;
+        let tokens: Vec<Token> = grammar
+            .tokenize("{| {1}")?
+            .into_iter()
+            .map(|(t, _)| t)
+            .collect();
+        assert_eq!(tokens, vec![op("{|"), Token::Number("{1}".into())]);
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_a_brace_that_is_never_closed() -> anyhow::Result<()> {
+        assert_eq!(
+            grammar()?.tokenize("x + {0, {1}").unwrap_err(),
+            ParseError::at(4, "unclosed `{`")
+        );
+        assert_eq!(
+            grammar()?.tokenize("x }").unwrap_err(),
+            ParseError::at(2, "unexpected `}`")
         );
         Ok(())
     }
