@@ -11,7 +11,7 @@ use std::ops::{Add, Mul, Neg, Rem, Sub};
 
 use eqn_algebra::differential::{Additive, Commuting, Derivation, DifferentialRing, Leibniz};
 use eqn_algebra::field::Field;
-use eqn_algebra::ring::domain::{EuclideanDomain, IntegralDomain};
+use eqn_algebra::ring::domain::{EuclideanDomain, IntegralDomain, ResidueSystem};
 use eqn_algebra::ring::{CommutativeRing, RingElem, SemiRing};
 use eqn_core::op::BinaryOperator;
 use eqn_core::set::{N, Set};
@@ -347,6 +347,14 @@ impl<F: Field> EuclideanDomain for UnivariateRing<F> {
     }
 }
 
+/// The chosen residues of `F[x]` modulo `b` are the polynomials of degree
+/// less than that of `b`, one in each class.
+impl<F: Field> ResidueSystem for UnivariateRing<F> {
+    fn div_residue(a: Univariate<F>, b: &Univariate<F>) -> (Univariate<F>, Univariate<F>) {
+        a.div_rem(b)
+    }
+}
+
 /// The same polynomial, in the symbol `x`.
 impl<R: CommutativeRing> From<Univariate<R>> for Polynomial<R> {
     fn from(univariate: Univariate<R>) -> Self {
@@ -505,6 +513,32 @@ mod tests {
                     a
                 );
                 assert!(remainder.is_zero() || Poly::norm(&remainder) < Poly::norm(b));
+            }
+        }
+    }
+
+    #[test]
+    fn the_residue_of_a_polynomial_is_the_same_throughout_its_class() {
+        let divisors: Vec<_> = below_degree(3)
+            .into_iter()
+            .filter(|b| !b.is_zero())
+            .collect();
+        for a in below_degree(3) {
+            for b in &divisors {
+                let (quotient, residue) = Poly::div_residue(a.clone(), b);
+                assert_eq!(
+                    Poly::add(Poly::multiply(quotient, b.clone()), residue.clone()),
+                    a
+                );
+                assert!(residue.is_zero() || Poly::norm(&residue) < Poly::norm(b));
+                assert_eq!(
+                    Poly::div_residue(a.clone(), &Poly::normalize(b.clone())).1,
+                    residue
+                );
+                for c in below_degree(2) {
+                    let shifted = Poly::add(a.clone(), Poly::multiply(c, b.clone()));
+                    assert_eq!(Poly::div_residue(shifted, b).1, residue);
+                }
             }
         }
     }
