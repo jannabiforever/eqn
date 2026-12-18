@@ -1,0 +1,51 @@
+# The crate layering that `scripts/check-modularity.py` enforces in CI.
+#
+# A crate may depend (normal dependencies only) on crates in a strictly lower
+# layer. A `stable` crate may not depend on an `experimental` one, so what is
+# marked experimental can break without breaking the stable crates. The
+# facade `eqn` re-exports everything and is exempt from the tier rule.
+#
+# `waiver` records a known debt: the crate is skipped by the registration
+# check until the reason no longer holds. Delete the waiver when it is paid.
+
+[crates.eqn-parser]
+layer = 0
+tier = "stable"
+
+[crates.eqn-macros]
+layer = 0
+tier = "stable"
+
+[crates.eqn-core]
+layer = 1
+tier = "stable"
+
+[crates.eqn-algebra]
+layer = 2
+tier = "stable"
+
+[crates.eqn-poly]
+layer = 3
+tier = "stable"
+
+[crates.eqn-clifford]
+layer = 3
+tier = "experimental"
+waiver = "not yet in knope.toml, workspace dependencies or check-fresh-consumers.sh"
+
+[crates.eqn-analysis]
+layer = 4
+tier = "experimental"
+
+[crates.eqn-diffgeom]
+layer = 4
+tier = "experimental"
+
+[crates.eqn-physics]
+layer = 4
+tier = "experimental"
+waiver = "publish = false, not registered anywhere yet"
+
+[crates.eqn]
+layer = 5
+tier = "facade"

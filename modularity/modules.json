@@ -1,0 +1,128 @@
+{
+  "eqn": {
+    "cyclic": [],
+    "edges": []
+  },
+  "eqn-algebra": {
+    "cyclic": [
+      "algebra",
+      "field",
+      "module",
+      "ring"
+    ],
+    "edges": [
+      "algebra -> module",
+      "algebra -> ring",
+      "differential -> field",
+      "differential -> ring",
+      "field -> algebra",
+      "field -> ring",
+      "group -> monoid",
+      "matrix -> field",
+      "matrix -> module",
+      "matrix -> ring",
+      "module -> ring",
+      "number -> field",
+      "number -> ring",
+      "ring -> field",
+      "ring -> group",
+      "tropical -> matrix",
+      "tropical -> ring"
+    ]
+  },
+  "eqn-analysis": {
+    "cyclic": [],
+    "edges": [
+      "differential_equation -> first_order",
+      "differential_equation -> rewriter",
+      "first_order -> rewriter",
+      "integral -> rewriter",
+      "linear -> rewriter"
+    ]
+  },
+  "eqn-clifford": {
+    "cyclic": [],
+    "edges": [
+      "algebra -> blade",
+      "algebra -> form",
+      "exterior -> blade"
+    ]
+  },
+  "eqn-core": {
+    "cyclic": [
+      "map",
+      "set"
+    ],
+    "edges": [
+      "map -> set",
+      "op -> set",
+      "quotient -> op",
+      "quotient -> set",
+      "rewriter -> set",
+      "rewriter -> symbol",
+      "set -> map",
+      "solver -> rewriter",
+      "solver -> symbol",
+      "symbol -> set"
+    ]
+  },
+  "eqn-diffgeom": {
+    "cyclic": [],
+    "edges": []
+  },
+  "eqn-macros": {
+    "cyclic": [],
+    "edges": []
+  },
+  "eqn-parser": {
+    "cyclic": [],
+    "edges": [
+      "parser -> ast",
+      "parser -> grammar",
+      "parser -> lexer",
+      "unparser -> ast",
+      "unparser -> grammar"
+    ]
+  },
+  "eqn-physics": {
+    "cyclic": [],
+    "edges": [
+      "dirac -> lorentz",
+      "spinor -> dirac"
+    ]
+  },
+  "eqn-poly": {
+    "cyclic": [],
+    "edges": [
+      "algebraic -> arithmetic",
+      "algebraic -> real_algebraic",
+      "algebraic -> univariate",
+      "constant_coefficients -> algebraic",
+      "constant_coefficients -> factor",
+      "constant_coefficients -> ore",
+      "constant_coefficients -> univariate",
+      "differential -> univariate",
+      "domain -> univariate",
+      "factor -> finite_field",
+      "factor -> univariate",
+      "finite_field -> univariate",
+      "integration -> algebraic",
+      "integration -> univariate",
+      "kovacic -> algebraic",
+      "kovacic -> ore",
+      "kovacic -> univariate",
+      "ore -> univariate",
+      "polynomial_solutions -> ore",
+      "polynomial_solutions -> univariate",
+      "polynomial_system -> groebner",
+      "polynomial_system -> solver",
+      "print -> univariate",
+      "rational_solutions -> ore",
+      "rational_solutions -> univariate",
+      "real_algebraic -> arithmetic",
+      "real_algebraic -> univariate",
+      "rosenfeld_groebner -> differential",
+      "rosenfeld_groebner -> groebner"
+    ]
+  }
+}
