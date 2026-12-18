@@ -7,6 +7,8 @@ use crate::monoid::{Monoid, MonoidElem};
 
 /// Cyclic subgroups and discrete logarithms.
 pub mod cyclic;
+/// Free groups and equations with one unknown in them.
+pub mod free;
 /// Normal subgroups.
 pub mod normal;
 mod parse;
