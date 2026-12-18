@@ -119,7 +119,37 @@ impl<E: fmt::Display> fmt::Display for ParseFractionError<E> {
 
 impl<E: fmt::Debug + fmt::Display> std::error::Error for ParseFractionError<E> {}
 
-/// `n/d`, or `n` when the denominator is one: the syntax [`FromStr`] reads.
+impl<R> Fraction<R>
+where
+    R: IntegralDomain,
+    RingElem<R>: fmt::Display,
+{
+    /// `element` as an operand of `/`, in parentheses when it is written
+    /// with an operator outside parentheses that `/` would capture: a
+    /// sum, a difference or a quotient, and for the `divisor` also a
+    /// product or a leading minus sign.
+    fn operand(element: &RingElem<R>, divisor: bool) -> String {
+        let text = element.to_string();
+        let mut depth = 0usize;
+        let loose = text.chars().enumerate().any(|(index, c)| {
+            match c {
+                '(' => depth += 1,
+                ')' => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            let sign = matches!(c, ' ' | '+' | '-') && (divisor || index > 0);
+            depth == 0 && (sign || c == '/' || (divisor && c == '*'))
+        });
+        match loose {
+            true => format!("({text})"),
+            false => text,
+        }
+    }
+}
+
+/// `n/d`, or `n` when the denominator is one: the syntax [`FromStr`]
+/// reads. A numerator or a denominator that is written with operators
+/// is in parentheses: `(x + 1)/x^2` and `x/(2*x + 1)`.
 impl<R> fmt::Display for Fraction<R>
 where
     R: IntegralDomain,
@@ -129,7 +159,9 @@ where
         if self.denominator == R::one() {
             self.numerator.fmt(f)
         } else {
-            write!(f, "{}/{}", self.numerator, self.denominator)
+            let numerator = Self::operand(&self.numerator, false);
+            let denominator = Self::operand(&self.denominator, true);
+            write!(f, "{numerator}/{denominator}")
         }
     }
 }
