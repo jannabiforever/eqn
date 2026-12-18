@@ -1,6 +1,6 @@
 [package]
 name = "eqn-clifford"
-description = "Experimental: free algebras, bilinear forms, Clifford and exterior algebras as quotients for eqn."
+description = "Experimental: Clifford algebras of quadratic forms and exterior algebras for eqn."
 keywords = ["clifford", "exterior", "noncommutative", "algebra", "cas"]
 version.workspace = true
 edition.workspace = true

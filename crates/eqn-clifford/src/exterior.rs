@@ -1,14 +1,10 @@
-use std::collections::BTreeSet;
-
-use derive_where::derive_where;
-use eqn_algebra::module::free::{FreeModule, Vector, VectorAdd};
+use eqn_algebra::module::free::{FreeModule, Vector};
 use eqn_algebra::module::{Module, ModuleElem, ModuleScalar};
 use eqn_algebra::ring::{CommutativeRing, RingElem, SemiRing};
 use eqn_core::op::BinaryOperator;
-use eqn_core::set::Set;
-use eqn_core::symbol::Symbol;
 
 use crate::Clifford;
+use crate::blade::{Blade, Multivector, MultivectorAdd};
 
 /// The exterior algebra over the commutative ring `R` of the free module on
 /// the symbols of `R`'s domain.
@@ -40,52 +36,12 @@ impl<R: CommutativeRing> ExteriorAlgebra<R> {
     }
 }
 
-/// A set of generators, standing for the product
-/// `e_{i_1} \wedge \dots \wedge e_{i_k}` of its members in increasing order.
-/// The empty blade stands for `1`.
-#[derive_where(Clone, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
-pub struct Blade<D: Set>(BTreeSet<Symbol<D>>);
-
-impl<D: Set> Blade<D> {
-    /// The product `self \wedge other` of two blades, as the sign and the
-    /// blade it is `\pm` of: `true` when the sign is negative. `None` when the
-    /// blades share a generator, since then the product is zero.
-    ///
-    /// The sign is the parity of the number of pairs `(s, t)` with `s` in
-    /// `self`, `t` in `other` and `s > t`, which is the number of swaps that
-    /// sort the generators of `self` followed by those of `other`.
-    fn wedge(&self, other: &Self) -> Option<(bool, Self)> {
-        if !self.0.is_disjoint(&other.0) {
-            return None;
-        }
-
-        let mut smaller = other.0.iter().peekable();
-        let (mut passed, mut inversions) = (0usize, 0usize);
-        for s in &self.0 {
-            while smaller.next_if(|t| *t < s).is_some() {
-                passed += 1;
-            }
-            inversions += passed;
-        }
-
-        let mut merged = self.0.clone();
-        merged.extend(other.0.iter().cloned());
-        Some((inversions % 2 == 1, Self(merged)))
-    }
-}
-
-impl<D: Set> From<Symbol<D>> for Blade<D> {
-    fn from(value: Symbol<D>) -> Self {
-        Self(BTreeSet::from([value]))
-    }
-}
-
 /// An element of the exterior algebra: a finite sum of blades with
 /// coefficients in `R`.
-pub type Exterior<R> = Vector<R, Blade<RingElem<R>>>;
+pub type Exterior<R> = Multivector<R>;
 
 /// Addition of the exterior algebra.
-pub type ExteriorAdd<R> = VectorAdd<R, Blade<RingElem<R>>>;
+pub type ExteriorAdd<R> = MultivectorAdd<R>;
 
 #[derive(BinaryOperator)]
 #[operator(domain = Exterior<R>, symbol = R::MUL_SYMBOL,
@@ -127,6 +83,7 @@ mod tests {
     use eqn_algebra::algebra::Algebra;
     use eqn_algebra::number::{ZAdd, ZMul};
     use eqn_core::set::Z;
+    use eqn_core::symbol::Symbol;
 
     use super::*;
 
@@ -144,7 +101,7 @@ mod tests {
         }
 
         fn blade(names: &[&str]) -> Blade<Z> {
-            Blade(names.iter().copied().map(Self::generator).collect())
+            names.iter().copied().map(Self::generator).collect()
         }
 
         fn term(coefficient: i32, names: &[&str]) -> Element {
@@ -219,36 +176,6 @@ mod tests {
         assert_eq!(Samples::product(&["b", "a", "c"]), -abc.clone());
         assert_eq!(Samples::product(&["b", "c", "a"]), abc.clone());
         assert_eq!(Samples::product(&["c", "a", "b"]), abc);
-    }
-
-    #[test]
-    fn blade_products_count_inversions_over_every_pair_of_subsets_of_five_generators() {
-        let names = ["a", "b", "c", "d", "e"];
-        let blade = |mask: u32| {
-            Samples::blade(
-                &(0..5)
-                    .filter(|i| mask >> i & 1 == 1)
-                    .map(|i| names[i])
-                    .collect::<Vec<_>>(),
-            )
-        };
-
-        for left in 0..32u32 {
-            for right in 0..32u32 {
-                let product = blade(left).wedge(&blade(right));
-
-                if left & right != 0 {
-                    assert!(product.is_none());
-                    continue;
-                }
-                let inversions = (0..5)
-                    .flat_map(|i| (0..i).map(move |j| (i, j)))
-                    .filter(|(i, j)| left >> i & 1 == 1 && right >> j & 1 == 1)
-                    .count();
-
-                assert_eq!(product, Some((inversions % 2 == 1, blade(left | right))));
-            }
-        }
     }
 
     #[test]
