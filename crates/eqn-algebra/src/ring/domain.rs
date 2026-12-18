@@ -146,7 +146,7 @@ impl<E: EuclideanDomain> GcdDomain for E {
         while b != E::zero() {
             let (_, remainder) = E::div_rem(a, &b);
             a = b;
-            b = remainder;
+            b = E::normalize(remainder);
         }
         E::normalize(a)
     }
