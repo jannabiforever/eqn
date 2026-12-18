@@ -29,14 +29,15 @@ pub enum Precedence {
 }
 
 impl Precedence {
-    /// The precedence of a leaf printed as `text`. A name or a numeral is an
-    /// atom and a negated one is a prefix application; any other text is
-    /// grouped wherever it is an operand.
+    /// The precedence of a leaf printed as `text`. A name, a numeral or
+    /// text in braces is an atom and a negated one is a prefix application;
+    /// any other text is grouped wherever it is an operand.
     pub fn of_leaf(text: &str) -> Self {
         let is_atom = |s: &str| {
-            !s.is_empty()
+            let is_word = !s.is_empty()
                 && s.chars()
-                    .all(|c| c.is_alphanumeric() || c == '_' || c == '.')
+                    .all(|c| c.is_alphanumeric() || c == '_' || c == '.');
+            is_word || Math::braced(s).is_some()
         };
         if is_atom(text) {
             Self::Atom
@@ -101,9 +102,27 @@ pub enum Math {
     Wedge(Vec<Math>),
     /// The equation `a = b`.
     Equation(Box<Math>, Box<Math>),
+    /// The join `a_1 \vee ... \vee a_n` of a lattice.
+    Join(Vec<Math>),
+    /// The meet `a_1 \wedge ... \wedge a_n` of a lattice.
+    Meet(Vec<Math>),
+    /// The complement `\neg a` in a lattice.
+    Complement(Box<Math>),
 }
 
 impl Math {
+    /// What the braces of `text` enclose, when it is text in one pair of
+    /// braces, as a set is written by its elements.
+    pub(crate) fn braced(text: &str) -> Option<&str> {
+        let inner = text.strip_prefix('{')?.strip_suffix('}')?;
+        let depth = inner.chars().try_fold(0usize, |depth, c| match c {
+            '{' => Some(depth + 1),
+            '}' => depth.checked_sub(1),
+            _ => Some(depth),
+        });
+        (depth == Some(0)).then_some(inner)
+    }
+
     /// Writes the tree with `printer`, dispatching each node to the
     /// printer method of its kind.
     pub fn write(&self, printer: &dyn Printer, out: &mut dyn fmt::Write) -> fmt::Result {
@@ -129,6 +148,9 @@ impl Math {
             Self::Differential(inner) => p.differential(p, inner, out),
             Self::Wedge(factors) => p.wedge(p, factors, out),
             Self::Equation(lhs, rhs) => p.equation(p, lhs, rhs, out),
+            Self::Join(operands) => p.join(p, operands, out),
+            Self::Meet(operands) => p.meet(p, operands, out),
+            Self::Complement(inner) => p.complement(p, inner, out),
         }
     }
 
@@ -197,6 +219,7 @@ impl Lowering<'_> {
             Ast::Prefix(op, inner) => match role(op) {
                 Some(Role::Difference) => Math::Neg(boxed(inner)),
                 Some(Role::Quotient) => Math::Inverse(boxed(inner)),
+                Some(Role::Complement) => Math::Complement(boxed(inner)),
                 _ => Math::Apply(op.clone(), vec![lower(inner)]),
             },
             Ast::Postfix(op, inner) => Math::Apply(op.clone(), vec![lower(inner)]),
@@ -256,6 +279,17 @@ impl Lowering<'_> {
                         .collect(),
                 ),
                 Some(Role::Equation) => Math::Equation(boxed(lhs), boxed(rhs)),
+                Some(kind @ (Role::Join | Role::Meet)) => {
+                    let operands = self
+                        .chain(ast, |_, role| (role == Some(kind)).then_some(false))
+                        .into_iter()
+                        .map(|(_, operand)| lower(operand))
+                        .collect();
+                    match kind {
+                        Role::Join => Math::Join(operands),
+                        _ => Math::Meet(operands),
+                    }
+                }
                 _ => Math::Operation(
                     op.clone(),
                     self.chain(ast, |other, _| (other == op).then_some(false))
@@ -524,6 +558,21 @@ pub trait Printer {
         out: &mut dyn fmt::Write,
     ) -> fmt::Result {
         self.fallback().equation(p, lhs, rhs, out)
+    }
+
+    /// See [`Math::Join`].
+    fn join(&self, p: &dyn Printer, operands: &[Math], out: &mut dyn fmt::Write) -> fmt::Result {
+        self.fallback().join(p, operands, out)
+    }
+
+    /// See [`Math::Meet`].
+    fn meet(&self, p: &dyn Printer, operands: &[Math], out: &mut dyn fmt::Write) -> fmt::Result {
+        self.fallback().meet(p, operands, out)
+    }
+
+    /// See [`Math::Complement`].
+    fn complement(&self, p: &dyn Printer, inner: &Math, out: &mut dyn fmt::Write) -> fmt::Result {
+        self.fallback().complement(p, inner, out)
     }
 }
 

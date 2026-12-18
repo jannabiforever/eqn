@@ -28,6 +28,11 @@ pub struct LatexPrinter {
     pub fold_fractions: bool,
     /// Whether `exp(x)` is written `e^{x}` rather than `\exp\left(x\right)`.
     pub exp_as_power: bool,
+    /// Whether a join, a meet and a complement are written as the union,
+    /// the intersection and the complement of sets, `a \cup b`,
+    /// `a \cap b` and `a^{c}`, rather than `a \vee b`, `a \wedge b` and
+    /// `\neg a`.
+    pub joins_as_unions: bool,
 }
 
 impl Default for LatexPrinter {
@@ -37,11 +42,13 @@ impl Default for LatexPrinter {
 }
 
 impl LatexPrinter {
-    /// Juxtaposed products, folded fractions and `e^{x}`.
+    /// Juxtaposed products, folded fractions, `e^{x}`, and joins as
+    /// `a \vee b`.
     pub const DEFAULT: Self = Self {
         multiplication: LatexMultiplication::Juxtaposition,
         fold_fractions: true,
         exp_as_power: true,
+        joins_as_unions: false,
     };
 
     /// The Greek letters LaTeX has commands for, lowercase and the capitals
@@ -172,6 +179,24 @@ impl LatexPrinter {
                 .any(|f| Self::denominator_factor(f).is_some())
     }
 
+    /// The operands joined by `symbol`, each grouped when it binds looser
+    /// than `needed`.
+    fn joined(
+        p: &dyn Printer,
+        operands: &[Math],
+        symbol: &str,
+        needed: Precedence,
+        out: &mut dyn fmt::Write,
+    ) -> fmt::Result {
+        for (i, operand) in operands.iter().enumerate() {
+            if i > 0 {
+                write!(out, " {symbol} ")?;
+            }
+            p.operand(p, operand, needed, out)?;
+        }
+        Ok(())
+    }
+
     /// `\frac{numerator}{denominator}`, with a leading sign of the numerator
     /// put in front of the bar.
     fn fraction(numerator: &str, denominator: &str, out: &mut dyn fmt::Write) -> fmt::Result {
@@ -196,11 +221,19 @@ impl Printer for LatexPrinter {
             Math::Apply(name, _) if name == "exp" && self.exp_as_power => Precedence::Power,
             Math::Apply(..) => Precedence::Atom,
             Math::Neg(_) => Precedence::Prefix,
-            Math::Sum(v) | Math::Operation(_, v) | Math::Wedge(v) if v.len() == 1 => {
+            Math::Sum(v)
+            | Math::Operation(_, v)
+            | Math::Wedge(v)
+            | Math::Join(v)
+            | Math::Meet(v)
+                if v.len() == 1 =>
+            {
                 p.precedence(p, &v[0])
             }
             Math::Product { factors, .. } if factors.len() == 1 => p.precedence(p, &factors[0]),
-            Math::Sum(_) | Math::Equation(..) => Precedence::Sum,
+            Math::Sum(_) | Math::Equation(..) | Math::Join(_) => Precedence::Sum,
+            Math::Complement(_) if self.joins_as_unions => Precedence::Power,
+            Math::Complement(_) => Precedence::Prefix,
             Math::Operation(symbol, _) if symbol != "*" => Precedence::Sum,
             Math::Ratio(numerator, _) if matches!(**numerator, Math::Neg(_)) => Precedence::Prefix,
             Math::Reciprocal(_) if !self.fold_fractions => Precedence::Power,
@@ -211,7 +244,8 @@ impl Printer for LatexPrinter {
             | Math::Multiple(..)
             | Math::Derivative(..)
             | Math::Integral(..)
-            | Math::Wedge(_) => Precedence::Product,
+            | Math::Wedge(_)
+            | Math::Meet(_) => Precedence::Product,
             Math::Power(..) | Math::Inverse(_) => Precedence::Power,
         }
     }
@@ -222,8 +256,15 @@ impl Printer for LatexPrinter {
         out.write_str("\\right)")
     }
 
+    /// The text, with the braces of a set written by its elements as
+    /// `\left\{` and `\right\}`, and `\emptyset` for the set without
+    /// elements.
     fn number(&self, _: &dyn Printer, text: &str, out: &mut dyn fmt::Write) -> fmt::Result {
-        out.write_str(text)
+        match Math::braced(text).map(str::trim) {
+            Some("") => out.write_str("\\emptyset"),
+            Some(elements) => write!(out, "\\left\\{{{elements}\\right\\}}"),
+            None => out.write_str(text),
+        }
     }
 
     /// The name, with a Greek letter's name as its command (`theta` is
@@ -420,13 +461,7 @@ impl Printer for LatexPrinter {
     }
 
     fn wedge(&self, p: &dyn Printer, factors: &[Math], out: &mut dyn fmt::Write) -> fmt::Result {
-        for (i, factor) in factors.iter().enumerate() {
-            if i > 0 {
-                out.write_str(" \\wedge ")?;
-            }
-            p.operand(p, factor, Precedence::Product, out)?;
-        }
-        Ok(())
+        Self::joined(p, factors, "\\wedge", Precedence::Product, out)
     }
 
     fn equation(
@@ -439,5 +474,40 @@ impl Printer for LatexPrinter {
         lhs.write(p, out)?;
         out.write_str(" = ")?;
         rhs.write(p, out)
+    }
+
+    /// `a \vee b`, or `a \cup b` when
+    /// [`LatexPrinter::joins_as_unions`] is set. A meet among the operands
+    /// is grouped, since no convention on which of the two binds tighter
+    /// is shared by all readers.
+    fn join(&self, p: &dyn Printer, operands: &[Math], out: &mut dyn fmt::Write) -> fmt::Result {
+        let symbol = if self.joins_as_unions {
+            "\\cup"
+        } else {
+            "\\vee"
+        };
+        Self::joined(p, operands, symbol, Precedence::Prefix, out)
+    }
+
+    /// `a \wedge b`, or `a \cap b` when
+    /// [`LatexPrinter::joins_as_unions`] is set.
+    fn meet(&self, p: &dyn Printer, operands: &[Math], out: &mut dyn fmt::Write) -> fmt::Result {
+        let symbol = if self.joins_as_unions {
+            "\\cap"
+        } else {
+            "\\wedge"
+        };
+        Self::joined(p, operands, symbol, Precedence::Prefix, out)
+    }
+
+    /// `\neg a`, or `a^{c}` when [`LatexPrinter::joins_as_unions`] is set.
+    fn complement(&self, p: &dyn Printer, inner: &Math, out: &mut dyn fmt::Write) -> fmt::Result {
+        if self.joins_as_unions {
+            p.operand(p, inner, Precedence::Atom, out)?;
+            out.write_str("^{c}")
+        } else {
+            out.write_str("\\neg ")?;
+            p.operand(p, inner, Precedence::Prefix, out)
+        }
     }
 }

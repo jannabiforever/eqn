@@ -60,6 +60,12 @@ pub enum Role {
     Integral,
     /// The function `d(a)`: the exterior derivative of `a`.
     Differential,
+    /// Infix `a \vee b`, the join of a lattice.
+    Join,
+    /// Infix `a \wedge b`, the meet of a lattice.
+    Meet,
+    /// Prefix `\neg a`, the complement in a lattice.
+    Complement,
 }
 
 /// What a symbol does after a complete operand: continues it as an infix
