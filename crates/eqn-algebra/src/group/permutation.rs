@@ -1,6 +1,8 @@
 //! The symmetric groups `S_n` and the conjugacy equation
 //! `x a x^{-1} = b` in them.
 
+use std::fmt;
+
 use eqn_core::op::BinaryOperator;
 use eqn_core::set::{N as Naturals, Set};
 
@@ -177,6 +179,22 @@ impl<const N: usize> Permutation<N> {
     }
 }
 
+/// The product of the cycles of length above one, each from its least
+/// point: `(0 1 2)(3 4)`, and `()` for the identity.
+impl<const N: usize> fmt::Display for Permutation<N> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let cycles: Vec<_> = self.cycles().into_iter().filter(|c| c.len() > 1).collect();
+        if cycles.is_empty() {
+            return f.write_str("()");
+        }
+        for cycle in cycles {
+            let points: Vec<_> = cycle.iter().map(usize::to_string).collect();
+            write!(f, "({})", points.join(" "))?;
+        }
+        Ok(())
+    }
+}
+
 /// The left coset `x_0 \cdot C(a)` of the centralizer of `a`: the set of
 /// all `x` with `x a x^{-1} = b`, for one such `x_0`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -185,6 +203,14 @@ pub struct Conjugators<const N: usize> {
     pub particular: Permutation<N>,
     /// The permutation `a` that is conjugated.
     pub of: Permutation<N>,
+}
+
+/// The coset as a product: `(0 1) C((0 1 2))` for the particular
+/// solution `(0 1)` and the centralizer of `(0 1 2)`.
+impl<const N: usize> fmt::Display for Conjugators<N> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} C({})", self.particular, self.of)
+    }
 }
 
 impl<const N: usize> Conjugators<N> {
@@ -221,6 +247,44 @@ mod tests {
     use super::*;
     use crate::group::Group;
     use crate::monoid::Monoid;
+
+    #[test]
+    fn a_permutation_prints_its_cycles_of_length_above_one() {
+        type P = Permutation<5>;
+
+        assert_eq!(P::identity().to_string(), "()");
+        assert_eq!(P::new([1, 2, 0, 4, 3]).to_string(), "(0 1 2)(3 4)");
+        assert_eq!(P::new([0, 3, 2, 1, 4]).to_string(), "(1 3)");
+        for p in all() {
+            let cycles = p.cycles();
+            let slices: Vec<&[usize]> = cycles.iter().map(Vec::as_slice).collect();
+            let written = p.to_string();
+            let read: Vec<Vec<usize>> = written
+                .split(['(', ')'])
+                .filter(|cycle| !cycle.is_empty())
+                .map(|cycle| {
+                    cycle
+                        .split(' ')
+                        .map(|point| point.parse().unwrap())
+                        .collect()
+                })
+                .collect();
+            let read: Vec<&[usize]> = read.iter().map(Vec::as_slice).collect();
+            assert_eq!(P::from_cycles(&read), P::from_cycles(&slices), "{written}");
+        }
+    }
+
+    #[test]
+    fn a_coset_of_conjugators_prints_its_particular_solution_and_its_centralizer() {
+        let a = Permutation::<5>::from_cycles(&[&[0, 1, 2]]);
+        let b = Permutation::<5>::from_cycles(&[&[1, 2, 3]]);
+        let coset = a.conjugators_to(&b).unwrap();
+
+        assert_eq!(
+            coset.to_string(),
+            format!("{} C((0 1 2))", coset.particular)
+        );
+    }
 
     /// Every permutation of five points.
     fn all() -> Vec<Permutation<5>> {

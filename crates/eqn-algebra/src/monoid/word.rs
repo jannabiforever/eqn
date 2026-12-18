@@ -59,6 +59,21 @@ impl PeriodicWords {
     }
 }
 
+/// `(ab)^k a for k >= 2`: the period in parentheses unless it is one
+/// letter, then the tail unless it is empty.
+impl fmt::Display for PeriodicWords {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.period.chars().count() {
+            1 => write!(f, "{}^k", self.period)?,
+            _ => write!(f, "({})^k", self.period)?,
+        }
+        if !self.tail.is_empty() {
+            write!(f, " {}", self.tail)?;
+        }
+        write!(f, " for k >= {}", self.from)
+    }
+}
+
 /// The set of words that solve a [`WordEquation`], described exactly.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum WordSolutionSet {
@@ -72,6 +87,27 @@ pub enum WordSolutionSet {
         /// The infinite families of solutions.
         families: Vec<PeriodicWords>,
     },
+}
+
+/// `all`, or the words and then the families in braces:
+/// `{ab, (ab)^k a for k >= 2}`, with the empty word written `""` and the
+/// empty set `{}`.
+impl fmt::Display for WordSolutionSet {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self::Described { words, families } = self else {
+            return f.write_str("all");
+        };
+        let word = |w: &String| match w.is_empty() {
+            true => "\"\"".to_owned(),
+            false => w.clone(),
+        };
+        let members: Vec<_> = words
+            .iter()
+            .map(word)
+            .chain(families.iter().map(PeriodicWords::to_string))
+            .collect();
+        write!(f, "{{{}}}", members.join(", "))
+    }
 }
 
 impl WordSolutionSet {
@@ -283,6 +319,28 @@ mod tests {
 
     fn solve(src: &str) -> WordSolutionSet {
         src.parse::<WordEquation>().unwrap().solve_for('X')
+    }
+
+    #[test]
+    fn solution_sets_of_word_equations_print_in_braces() {
+        for (src, printed) in [
+            ("aX = Xa", "{a^k for k >= 0}"),
+            ("abX = Xba", "{(ab)^k a for k >= 0}"),
+            ("X = X", "all"),
+            ("aX = bX", "{}"),
+            ("X = ", "{\"\"}"),
+        ] {
+            assert_eq!(solve(src).to_string(), printed, "{src}");
+        }
+        let mixed = WordSolutionSet::Described {
+            words: vec![String::new(), "ab".to_owned()],
+            families: vec![PeriodicWords {
+                period: "ab".to_owned(),
+                tail: "a".to_owned(),
+                from: 2,
+            }],
+        };
+        assert_eq!(mixed.to_string(), "{\"\", ab, (ab)^k a for k >= 2}");
     }
 
     /// Every word over `alphabet` of length at most `max`.
