@@ -62,6 +62,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "eqn-clifford"
+version = "0.1.1"
+dependencies = [
+ "anyhow",
+ "derive-where",
+ "eqn-algebra",
+ "eqn-core",
+ "eqn-parser",
+]
+
+[[package]]
 name = "eqn-core"
 version = "0.1.1"
 dependencies = [
