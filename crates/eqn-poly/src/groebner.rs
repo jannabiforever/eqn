@@ -3,6 +3,7 @@
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
+use std::fmt;
 use std::marker::PhantomData;
 
 use eqn_algebra::field::Field;
@@ -153,6 +154,22 @@ pub struct PolynomialIdeal<F: Field, O: MonomialOrder> {
     basis: Vec<Polynomial<F>>,
     #[derive_where(skip)]
     _order: PhantomData<O>,
+}
+
+/// The reduced basis between angle brackets, `<x^2 - y, y^2 - 1>`, and
+/// `<0>` for the zero ideal.
+impl<F: Field, O: MonomialOrder> fmt::Display for PolynomialIdeal<F, O>
+where
+    RingElem<F>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let basis: Vec<String> = self.basis.iter().map(Polynomial::to_string).collect();
+        if basis.is_empty() {
+            f.write_str("<0>")
+        } else {
+            write!(f, "<{}>", basis.join(", "))
+        }
+    }
 }
 
 impl<F: Field, O: MonomialOrder> PolynomialIdeal<F, O> {
@@ -306,6 +323,20 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn an_ideal_prints_as_its_reduced_basis() {
+        assert_eq!(
+            ideal::<Lex>(&CYCLIC_3).to_string(),
+            "<z^3 - 1, y^2 + y*z + z^2, x + y + z>"
+        );
+        assert_eq!(
+            ideal::<DegRevLex>(&["x^2 - y", "x*y - 1"]).to_string(),
+            "<y^2 - x, x*y - 1, x^2 - y>"
+        );
+        assert_eq!(ideal::<Lex>(&["x", "x + 1"]).to_string(), "<1>");
+        assert_eq!(ideal::<Lex>(&[]).to_string(), "<0>");
     }
 
     #[test]
