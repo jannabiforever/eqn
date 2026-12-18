@@ -285,8 +285,8 @@ pub enum SystemSolutionSet<E: Expression> {
     },
     /// The union of the listed sets.
     Union(Vec<Self>),
-    /// The solutions of a system equivalent to the input, when the solver
-    /// can say no more about it.
+    /// The solutions of the system it holds, when the solver can say no
+    /// more about them.
     Condition(System<E>),
 }
 

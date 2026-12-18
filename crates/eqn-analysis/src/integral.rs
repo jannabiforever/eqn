@@ -58,7 +58,7 @@ impl ElementaryExpr<Rationals> {
     }
 
     /// The polynomial `p` in the variable `x`.
-    fn of_polynomial(p: &Univariate<Rationals>, x: &Variable) -> Self {
+    pub(crate) fn of_polynomial(p: &Univariate<Rationals>, x: &Variable) -> Self {
         Self::Add(
             p.coefficients()
                 .iter()

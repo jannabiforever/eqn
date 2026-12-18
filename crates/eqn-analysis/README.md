@@ -14,8 +14,11 @@ expression tree, and rewriting replaces it by the derivative it denotes.
 
 Experimental: expect larger changes here than in the rest of eqn, in any
 release. The rewriter applies the identities `exp(log(x)) = x` and
-`x x^-1 = 1` without stating the domain on which they hold. Integration
-and series are outside the crate. The crate compiles on stable Rust.
+`x x^-1 = 1` without stating the domain on which they hold. Integrals
+are evaluated for rational functions over the rationals and stay
+unevaluated otherwise, a differential equation outside the classes with
+a closed form here comes back as `unknown`, and series are outside the
+crate. The crate compiles on stable Rust.
 
 ## Install
 
@@ -84,6 +87,25 @@ assert_eq!(
     Functions::derive(f, &Symbol::new("x")).rewritten(&rewriter),
     "cos(x)^2 - sin(x)^2".parse::<Expr>().unwrap().rewritten(&rewriter)
 );
+```
+
+A differential equation is an equation between such expressions in
+which `D(y, x)` names the unknown function and its variable. It is
+classified by its order and by how the derivatives enter, and solved by
+the method for its class, with a fresh symbol for each arbitrary
+constant.
+
+```rust
+use eqn_analysis::differential_equation::DifferentialEquation;
+
+let solve = |src: &str| src.parse::<DifferentialEquation>().unwrap().solution().to_string();
+
+assert_eq!(
+    solve("D(D(y, x), x) - 3 D(y, x) + 2 y = 0"),
+    "{C1*exp(x) + C2*exp(2*x) : C1, C2}"
+);
+assert_eq!(solve("D(D(y, x), x) + y = 0"), "{C1*cos(x) + C2*sin(x) : C1, C2}");
+assert_eq!(solve("x D(y, x) = y + x^2"), "{C1*x + x^2 : C1}");
 ```
 
 ## Where to go next

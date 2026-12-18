@@ -333,6 +333,15 @@ mod tests {
     }
 
     #[test]
+    fn a_literal_in_braces_is_an_operand() {
+        assert_eq!(
+            parse("x + {0, 2} y"),
+            infix("+", id("x"), infix("*", num("{0, 2}"), id("y")))
+        );
+        assert_eq!(parse("{}").literal("-").as_deref(), Some("{}"));
+    }
+
+    #[test]
     fn a_literal_is_a_number_or_its_negation() {
         assert_eq!(parse("-3").literal("-").as_deref(), Some("-3"));
         assert_eq!(parse("2.5").literal("-").as_deref(), Some("2.5"));

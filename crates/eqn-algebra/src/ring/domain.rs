@@ -146,7 +146,7 @@ impl<E: EuclideanDomain> GcdDomain for E {
         while b != E::zero() {
             let (_, remainder) = E::div_rem(a, &b);
             a = b;
-            b = remainder;
+            b = E::normalize(remainder);
         }
         E::normalize(a)
     }
@@ -164,6 +164,33 @@ impl<F: Field> EuclideanDomain for F {
 
     fn div_rem(a: RingElem<Self>, b: &RingElem<Self>) -> (RingElem<Self>, RingElem<Self>) {
         (F::multiply(a, F::invert(b.clone())), F::zero())
+    }
+}
+
+/// A Euclidean domain with a chosen residue in each class modulo a nonzero
+/// element. For `b != 0`, `div_residue(a, b)` is a division with remainder
+/// `(q, r)`, so `a = q * b + r` and either `r = 0` or `norm(r) < norm(b)`,
+/// and `r` depends only on the class of `a` in `R / (b)`: it is the same
+/// for `a + c * b`, and the same modulo any associate of `b`.
+///
+/// NOTE: like the choice of associates, the choice of residues is data, not
+/// a law. A matrix has many echelon forms over a Euclidean domain, and one
+/// of them becomes canonical only once both choices are made.
+pub trait ResidueSystem: EuclideanDomain {
+    /// The quotient of `a` by nonzero `b`, and the chosen residue of `a`
+    /// modulo `b`.
+    ///
+    /// # Panics
+    ///
+    /// May panic if `b` is zero.
+    fn div_residue(a: RingElem<Self>, b: &RingElem<Self>) -> (RingElem<Self>, RingElem<Self>);
+}
+
+/// Modulo a nonzero element of a field there is one class, and its chosen
+/// residue is zero.
+impl<F: Field> ResidueSystem for F {
+    fn div_residue(a: RingElem<Self>, b: &RingElem<Self>) -> (RingElem<Self>, RingElem<Self>) {
+        F::div_rem(a, b)
     }
 }
 
@@ -230,6 +257,30 @@ mod tests {
         }
     }
 
+    /// Checks that `div_residue` divides with remainder and that its
+    /// residue is the same for every element of a class modulo `b`, and
+    /// modulo the chosen associate of `b`.
+    fn assert_one_residue_per_class<E: ResidueSystem>(elements: &[RingElem<E>]) {
+        for a in elements {
+            for b in elements.iter().filter(|b| **b != E::zero()) {
+                let (quotient, residue) = E::div_residue(a.clone(), b);
+                assert_eq!(
+                    E::add(E::multiply(quotient, b.clone()), residue.clone()),
+                    *a
+                );
+                assert!(residue == E::zero() || E::norm(&residue) < E::norm(b));
+                assert_eq!(
+                    E::div_residue(a.clone(), &E::normalize(b.clone())).1,
+                    residue
+                );
+                for c in elements {
+                    let shifted = E::add(a.clone(), E::multiply(c.clone(), b.clone()));
+                    assert_eq!(E::div_residue(shifted, b).1, residue);
+                }
+            }
+        }
+    }
+
     /// Checks that `gcd(a, b)` is normalized, divides `a` and `b`, and is
     /// divided by every common divisor drawn from `elements`.
     fn assert_gcd_is_greatest<E: EuclideanDomain>(elements: &[RingElem<E>]) {
@@ -269,6 +320,18 @@ mod tests {
     }
 
     #[test]
+    fn integer_residues_are_the_nonnegative_remainders() {
+        let small: Vec<_> = (-12..=12).map(Z::from).collect();
+        assert_one_residue_per_class::<Integers>(&small);
+        for (a, b, residue) in [(7, 5, 2), (-7, 5, 3), (7, -5, 2), (-7, -5, 3), (-10, 5, 0)] {
+            assert_eq!(
+                Integers::div_residue(Z::from(a), &Z::from(b)).1,
+                Z::from(residue)
+            );
+        }
+    }
+
+    #[test]
     fn integer_gcd_is_the_greatest_common_divisor() {
         let small: Vec<_> = (-12..=12).map(Z::from).collect();
         assert_gcd_is_greatest::<Integers>(&small);
@@ -298,6 +361,7 @@ mod tests {
         assert_integral_domain_laws::<F5>(&residues());
         assert_division_with_remainder::<F5>(&residues());
         assert_gcd_is_greatest::<F5>(&residues());
+        assert_one_residue_per_class::<F5>(&residues());
         for a in residues() {
             assert_eq!(F5::div_rem(a, &Fp::new(3)).1, Fp::zero());
         }

@@ -1,7 +1,7 @@
 use std::str::FromStr;
 
 use eqn_core::symbol::Symbol;
-use eqn_parser::{Assoc, Ast, FromAst, FromLiteral, Grammar, ParseError};
+use eqn_parser::{Assoc, Ast, FromAst, FromLiteral, Grammar, ParseError, Role};
 
 use super::{Lattice, LatticeElem, LatticeExpr};
 
@@ -64,7 +64,11 @@ impl<L: Lattice> LatticeExpr<L> {
             .infix(Self::JOIN, 1, Assoc::Left)?
             .infix(Self::MEET, 2, Assoc::Left)?
             .prefix(Self::COMPLEMENT, 3)?
-            .prefix("-", 3)
+            .prefix("-", 3)?
+            .role(Self::JOIN, Role::Join)?
+            .role(Self::MEET, Role::Meet)?
+            .role(Self::COMPLEMENT, Role::Complement)?
+            .role("-", Role::Difference)
     }
 }
 

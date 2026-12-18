@@ -1,23 +1,35 @@
 //! Linear differential and recurrence equations with constant
 //! coefficients, solved from the roots of the characteristic polynomial.
 
+use std::fmt;
+
 use eqn_algebra::field::Field;
-use eqn_algebra::field::fraction::{Frac, FractionField};
+use eqn_algebra::field::fraction::{Frac, Fraction, FractionField};
 use eqn_algebra::number::{QAdd, QMul};
-use eqn_algebra::ring::RingElem;
 use eqn_algebra::ring::domain::UniqueFactorizationDomain;
+use eqn_algebra::ring::{RingElem, SemiRing};
+use eqn_core::quotient::Quotient;
 
 use crate::algebraic::{Algebraic, AlgebraicNumbers};
 use crate::factor::FactorableField;
 use crate::ore::{Differentiation, OrePolynomial, Shift, SkewDerivation};
 use crate::univariate::{Univariate, UnivariateRing};
 
+/// Right-hand sides that are exponential polynomials: particular solutions
+/// by undetermined coefficients, and the solution with given initial
+/// values.
+pub mod inhomogeneous;
+/// Systems `y' = A y` of linear differential equations with a constant
+/// matrix `A`.
+pub mod system;
+
 /// The rational functions `F(x)`, the coefficients of the operators.
 type Functions<F> = FractionField<UnivariateRing<F>>;
 
 /// An exponential monomial with the rate `r` and the degree `j`: the
-/// function `x^j e^{r x}` as a solution of a differential equation, and
-/// the sequence `k^j r^k` as a solution of a recurrence.
+/// function `x^j e^{r x}` as a solution of a differential equation, the
+/// sequence `k^j r^k` as a solution of a recurrence, and the function
+/// `x^r \log(x)^j` as a solution of an Euler-Cauchy equation.
 #[derive_where::derive_where(Clone, Debug, Eq, PartialEq; RingElem<F>)]
 pub struct ExponentialMonomial<F: Field> {
     /// The exponent `j` of the variable.
@@ -61,6 +73,235 @@ impl<F: Field> ExponentialSolutions<F> {
     }
 }
 
+/// The basis of an [`ExponentialSolutions`] read as functions of a
+/// variable `x`: the set of the `x^j e^{r x}`, written `{exp(2*x),
+/// x*exp(2*x)}`, with `...` in the place of the solutions that are left
+/// undetermined.
+#[derive_where::derive_where(Clone, Debug; RingElem<F>)]
+pub struct ExponentialFunctions<'a, F: Field> {
+    solutions: &'a ExponentialSolutions<F>,
+    variable: &'a str,
+}
+
+/// The basis of an [`ExponentialSolutions`] read as sequences in an index
+/// `k`: the set of the `k^j r^k`, written `{2^k, k*2^k}`, with `...` in
+/// the place of the solutions that are left undetermined.
+#[derive_where::derive_where(Clone, Debug; RingElem<F>)]
+pub struct ExponentialSequences<'a, F: Field> {
+    solutions: &'a ExponentialSolutions<F>,
+    index: &'a str,
+}
+
+/// The basis of an [`ExponentialSolutions`] read as functions of a
+/// variable `x` that solve an Euler-Cauchy equation: the set of the
+/// `x^r \log(x)^j`, written `{x^2, x^2*log(x)}`, with `...` in the place of
+/// the solutions that are left undetermined.
+#[derive_where::derive_where(Clone, Debug; RingElem<F>)]
+pub struct ExponentialPowers<'a, F: Field> {
+    solutions: &'a ExponentialSolutions<F>,
+    variable: &'a str,
+}
+
+impl<F: Field> ExponentialMonomial<F>
+where
+    RingElem<F>: fmt::Display,
+{
+    /// The power `base^degree`, which is nothing for the degree zero.
+    fn power(&self, base: &str) -> Option<String> {
+        match self.degree {
+            0 => None,
+            1 => Some(base.to_owned()),
+            j => Some(format!("{base}^{j}")),
+        }
+    }
+
+    /// The product of the factors that are present, which is `1` when
+    /// there is none.
+    fn product(factors: [Option<String>; 2]) -> String {
+        let factors: Vec<String> = factors.into_iter().flatten().collect();
+        if factors.is_empty() {
+            "1".to_owned()
+        } else {
+            factors.join("*")
+        }
+    }
+
+    /// `x^j e^{r x}` in the variable `x`, without the factors that are one.
+    fn function(&self, variable: &str) -> String {
+        let rate = self.rate.to_string();
+        let exponential = if self.rate == F::zero() {
+            None
+        } else if self.rate == F::one() {
+            Some(format!("exp({variable})"))
+        } else if self.rate == F::negate(F::one()) {
+            Some(format!("exp(-{variable})"))
+        } else if rate.contains(' ') {
+            Some(format!("exp(({rate})*{variable})"))
+        } else {
+            Some(format!("exp({rate}*{variable})"))
+        };
+        Self::product([self.power(variable), exponential])
+    }
+
+    /// `k^j r^k` in the index `k`, without the factors that are one.
+    fn sequence(&self, index: &str) -> String {
+        let rate = self.rate.to_string();
+        let geometric = if self.rate == F::one() {
+            None
+        } else if rate.contains([' ', '+', '-', '*', '/']) {
+            Some(format!("({rate})^{index}"))
+        } else {
+            Some(format!("{rate}^{index}"))
+        };
+        Self::product([self.power(index), geometric])
+    }
+
+    /// `x^r \log(x)^j` in the variable `x`, without the factors that are
+    /// one.
+    fn logarithmic(&self, variable: &str) -> String {
+        let rate = self.rate.to_string();
+        let power = if self.rate == F::zero() {
+            None
+        } else if self.rate == F::one() {
+            Some(variable.to_owned())
+        } else if rate.contains([' ', '+', '-', '*', '/']) {
+            Some(format!("{variable}^({rate})"))
+        } else {
+            Some(format!("{variable}^{rate}"))
+        };
+        Self::product([power, self.power(&format!("log({variable})"))])
+    }
+
+    /// The sum of the `coefficient \cdot factor`, written without the
+    /// coefficients and the factors that are one and with a compound
+    /// coefficient in parentheses; `0` for the empty sum.
+    fn sum(terms: impl IntoIterator<Item = (RingElem<F>, String)>) -> String {
+        let mut sum = String::new();
+        for (coefficient, factor) in terms {
+            let coefficient = coefficient.to_string();
+            let (negative, magnitude) = match coefficient.strip_prefix('-') {
+                _ if coefficient.contains(' ') => (false, format!("({coefficient})")),
+                Some(magnitude) => (true, magnitude.to_owned()),
+                None => (false, coefficient),
+            };
+            let term = match (magnitude.as_str(), factor.as_str()) {
+                (_, "1") => magnitude,
+                ("1", _) => factor,
+                _ => format!("{magnitude}*{factor}"),
+            };
+            sum += match (sum.is_empty(), negative) {
+                (true, true) => "-",
+                (true, false) => "",
+                (false, true) => " - ",
+                (false, false) => " + ",
+            };
+            sum += &term;
+        }
+        if sum.is_empty() { "0".to_owned() } else { sum }
+    }
+}
+
+impl<F: Field> Univariate<F> {
+    /// `self(inner)`, by Horner's rule.
+    fn composed(&self, inner: &Self) -> Self {
+        self.coefficients()
+            .iter()
+            .rev()
+            .fold(Self::zero(), |composed, c| {
+                composed * inner.clone() + Self::constant(c.clone())
+            })
+    }
+
+    /// The inverse of `n \cdot 1` in `F`, or `None` when it is zero.
+    fn reciprocal_of_integer(n: usize) -> Option<RingElem<F>> {
+        let integer = F::from_usize(n);
+        (integer != F::zero()).then(|| F::invert(integer))
+    }
+
+    /// The polynomial in the variable `variable`, lowest term first.
+    fn written_in(&self, variable: &str) -> String
+    where
+        RingElem<F>: fmt::Display,
+    {
+        let terms = self.coefficients().iter().enumerate();
+        ExponentialMonomial::<F>::sum(terms.filter(|(_, c)| **c != F::zero()).map(|(degree, c)| {
+            let monomial = ExponentialMonomial::<F> {
+                degree,
+                rate: F::zero(),
+            };
+            (c.clone(), monomial.function(variable))
+        }))
+    }
+}
+
+impl<F: Field> ExponentialSolutions<F> {
+    /// The basis as functions of `variable`, for a differential equation.
+    pub fn functions<'a>(&'a self, variable: &'a str) -> ExponentialFunctions<'a, F> {
+        ExponentialFunctions {
+            solutions: self,
+            variable,
+        }
+    }
+
+    /// The basis as sequences in `index`, for a recurrence.
+    pub fn sequences<'a>(&'a self, index: &'a str) -> ExponentialSequences<'a, F> {
+        ExponentialSequences {
+            solutions: self,
+            index,
+        }
+    }
+
+    /// The basis as functions of `variable` that solve an Euler-Cauchy
+    /// equation: the monomials in `t = \log x`, so `x^r \log(x)^j`.
+    pub fn powers<'a>(&'a self, variable: &'a str) -> ExponentialPowers<'a, F> {
+        ExponentialPowers {
+            solutions: self,
+            variable,
+        }
+    }
+
+    /// The set of `elements`, with `...` after them when the basis does
+    /// not span every solution.
+    fn write(&self, elements: Vec<String>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let rest = (!self.is_complete()).then(|| "...".to_owned());
+        let elements: Vec<String> = elements.into_iter().chain(rest).collect();
+        write!(f, "{{{}}}", elements.join(", "))
+    }
+}
+
+impl<F: Field> fmt::Display for ExponentialFunctions<'_, F>
+where
+    RingElem<F>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let elements = self.solutions.basis.iter();
+        self.solutions
+            .write(elements.map(|m| m.function(self.variable)).collect(), f)
+    }
+}
+
+impl<F: Field> fmt::Display for ExponentialSequences<'_, F>
+where
+    RingElem<F>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let elements = self.solutions.basis.iter();
+        self.solutions
+            .write(elements.map(|m| m.sequence(self.index)).collect(), f)
+    }
+}
+
+impl<F: Field> fmt::Display for ExponentialPowers<'_, F>
+where
+    RingElem<F>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let elements = self.solutions.basis.iter();
+        self.solutions
+            .write(elements.map(|m| m.logarithmic(self.variable)).collect(), f)
+    }
+}
+
 impl<F, S> OrePolynomial<S>
 where
     F: Field,
@@ -93,6 +334,81 @@ where
     }
 }
 
+impl<F: Field> OrePolynomial<Differentiation<Functions<F>>>
+where
+    Differentiation<Functions<F>>: SkewDerivation<Coefficients = Functions<F>>,
+{
+    /// The `(e, c)` with `a = c x^e`, when `a` is a nonzero constant times
+    /// a power of `x`.
+    fn monomial(a: &Frac<UnivariateRing<F>>) -> Option<(isize, RingElem<F>)> {
+        let fraction = a.clone().into_representative();
+        let single = |p: &Univariate<F>| {
+            let mut terms = p.coefficients().iter().enumerate();
+            let mut nonzero = terms.by_ref().filter(|(_, c)| **c != F::zero());
+            match (nonzero.next(), nonzero.next()) {
+                (Some((exponent, c)), None) => Some((isize::try_from(exponent).ok()?, c.clone())),
+                _ => None,
+            }
+        };
+        let (raised, numerator) = single(fraction.numerator())?;
+        let (lowered, denominator) = single(fraction.denominator())?;
+        Some((
+            raised - lowered,
+            F::multiply(numerator, F::invert(denominator)),
+        ))
+    }
+
+    /// For an Euler-Cauchy operator `x^s \sum_i c_i x^i \partial^i`, with
+    /// constants `c_i` and an integer `s`: the weight `s` and the operator
+    /// `P(\partial)` with the constant coefficients of
+    /// `P(\lambda) = \sum_i c_i \lambda (\lambda - 1) \cdots (\lambda - i +
+    /// 1)`, so that `self = x^s P(x \partial)`. `None` for zero and for
+    /// every other operator.
+    ///
+    /// In `t = \log x` the operator `x \partial` is the derivative by `t`,
+    /// so `y(x)` solves `self \cdot y = f(x)` exactly when `z(t) = y(e^t)`
+    /// solves `P \cdot z = e^{-s t} f(e^t)`: a solution `t^j e^{r t}` of
+    /// `P` is the solution `x^r \log(x)^j` of `self`.
+    pub fn euler_cauchy_form(&self) -> Option<(isize, Self)> {
+        let mut weight = None;
+        let mut indicial = Univariate::<F>::zero();
+        let mut falling = Univariate::<F>::one();
+        for (i, a) in self.coefficients().iter().enumerate() {
+            if *a != Functions::<F>::zero() {
+                let (exponent, c) = Self::monomial(a)?;
+                let excess = exponent - isize::try_from(i).ok()?;
+                if *weight.get_or_insert(excess) != excess {
+                    return None;
+                }
+                indicial = indicial + Univariate::constant(c) * falling.clone();
+            }
+            falling = falling * (Univariate::x() - Univariate::constant(F::from_usize(i)));
+        }
+        let constants = indicial
+            .into_coefficients()
+            .into_iter()
+            .map(|c| Quotient::new(Fraction::integral(Univariate::constant(c))))
+            .collect();
+        Some((weight?, Self::new(constants)))
+    }
+}
+
+impl<F: FactorableField> Univariate<F> {
+    /// The roots in `F` of a nonzero polynomial, with their
+    /// multiplicities.
+    fn roots_in_the_field(self) -> Vec<(RingElem<F>, usize)> {
+        UnivariateRing::<F>::factor(self)
+            .factors
+            .into_iter()
+            .filter_map(|(factor, multiplicity)| match factor.coefficients() {
+                // NOTE: the irreducible factors are monic.
+                [b, _] => Some((F::negate(b.clone()), multiplicity.get())),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
 impl<F, S> OrePolynomial<S>
 where
     F: FactorableField,
@@ -106,16 +422,7 @@ where
         if characteristic.is_zero() {
             return None;
         }
-        let roots = UnivariateRing::<F>::factor(characteristic)
-            .factors
-            .into_iter()
-            .filter_map(|(factor, multiplicity)| match factor.coefficients() {
-                // NOTE: the irreducible factors are monic.
-                [b, _] => Some((F::negate(b.clone()), multiplicity.get())),
-                _ => None,
-            })
-            .collect();
-        Some(roots)
+        Some(characteristic.roots_in_the_field())
     }
 
     /// The monomials `(j, r)` for `j` below the multiplicity of each of
@@ -310,6 +617,47 @@ mod tests {
     }
 
     #[test]
+    fn solutions_print_as_functions_and_as_sequences() {
+        let double = operator::<D>("x^2 - 4*x + 4")
+            .exponential_solutions()
+            .unwrap();
+        assert_eq!(double.functions("x").to_string(), "{exp(2*x), x*exp(2*x)}");
+        assert_eq!(double.sequences("k").to_string(), "{2^k, k*2^k}");
+        let mixed = operator::<D>("x^3 * (x - 1) * (x + 1) * (2*x - 1)")
+            .exponential_solutions()
+            .unwrap();
+        assert_eq!(
+            mixed.functions("t").to_string(),
+            "{exp(t), exp(1/2*t), exp(-t), 1, t, t^2}"
+        );
+        let shifted = operator::<S>("(x - 1)^2 * (x + 2) * (2*x - 1)")
+            .exponential_solutions()
+            .unwrap();
+        assert_eq!(
+            shifted.sequences("n").to_string(),
+            "{(-2)^n, (1/2)^n, 1, n}"
+        );
+        let partial = operator::<D>("(x^2 - 2) * (x - 3)")
+            .exponential_solutions()
+            .unwrap();
+        assert_eq!(partial.functions("x").to_string(), "{exp(3*x), ...}");
+        let algebraic = operator::<D>("(x^2 - 2) * (x^2 + 1)")
+            .algebraic_exponential_solutions()
+            .unwrap();
+        assert_eq!(
+            algebraic.functions("x").to_string(),
+            "{exp(-sqrt(2)*x), exp(-i*x), exp(i*x), exp(sqrt(2)*x)}"
+        );
+        let golden = operator::<S>("x^2 - x - 1")
+            .algebraic_exponential_solutions()
+            .unwrap();
+        assert_eq!(
+            golden.sequences("n").to_string(),
+            "{(1/2 - 1/2*sqrt(5))^n, (1/2 + 1/2*sqrt(5))^n}"
+        );
+    }
+
+    #[test]
     fn every_exponential_solution_of_a_differential_equation_is_annihilated() {
         for src in characteristics() {
             let operator = operator::<D>(src);
@@ -473,6 +821,116 @@ mod tests {
             .unwrap();
         assert_eq!(solutions.basis.len(), 2);
         assert!(!solutions.is_complete());
+    }
+
+    /// Euler-Cauchy operators, by their coefficients from the lowest.
+    fn euler_cauchy_operators() -> Vec<OrePolynomial<D>> {
+        [
+            vec![("0 - 2", "1"), ("0", "1"), ("x^2", "1")],
+            vec![("1", "1"), ("x", "1"), ("x^2", "1")],
+            vec![("0 - 1", "x^2"), ("1", "x"), ("1", "1")],
+            vec![("4", "1"), ("0 - 3 x", "1"), ("x^2", "1")],
+            vec![("0", "1"), ("x^2", "1"), ("3 x^3", "1"), ("x^4", "1")],
+            vec![("0", "1"), ("0", "1"), ("1", "2")],
+        ]
+        .into_iter()
+        .map(|coefficients| {
+            let coefficients = coefficients.into_iter();
+            OrePolynomial::new(coefficients.map(|(n, d)| function(n, d)).collect())
+        })
+        .collect()
+    }
+
+    #[test]
+    fn an_euler_cauchy_operator_is_a_power_of_x_times_its_form_in_x_times_the_derivative() {
+        let theta = OrePolynomial::<D>::coefficient(function("x", "1"))
+            * OrePolynomial::<D>::indeterminate();
+        for operator in euler_cauchy_operators() {
+            let (weight, form) = operator.euler_cauchy_form().unwrap();
+            assert!(form.characteristic().is_some(), "{operator:?}");
+            let mut power = OrePolynomial::<D>::one();
+            let mut rebuilt = OrePolynomial::<D>::zero();
+            for c in form.coefficients() {
+                rebuilt = rebuilt + OrePolynomial::coefficient(c.clone()) * power.clone();
+                power = theta.clone() * power;
+            }
+            let scale = match weight {
+                0.. => (0..weight).fold(function("1", "1"), |p, _| {
+                    Functions::<Rationals>::multiply(p, function("x", "1"))
+                }),
+                _ => (weight..0).fold(function("1", "1"), |p, _| {
+                    Functions::<Rationals>::multiply(p, function("1", "x"))
+                }),
+            };
+            assert_eq!(OrePolynomial::coefficient(scale) * rebuilt, operator);
+        }
+    }
+
+    #[test]
+    fn a_power_of_x_with_a_root_of_the_euler_cauchy_form_as_exponent_is_annihilated() {
+        for operator in euler_cauchy_operators() {
+            let (_, form) = operator.euler_cauchy_form().unwrap();
+            for solution in form.exponential_solutions().unwrap().basis {
+                // NOTE: the powers with a logarithm are no rational
+                // functions.
+                let exponent: Vec<usize> = (0..6)
+                    .filter(|&n| Rationals::from_usize(n) == solution.rate)
+                    .collect();
+                if let ([exponent], 0) = (exponent.as_slice(), solution.degree) {
+                    let power = (0..*exponent).fold(function("1", "1"), |p, _| {
+                        Functions::<Rationals>::multiply(p, function("x", "1"))
+                    });
+                    assert_eq!(operator.apply(power), function("0", "1"), "{operator:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn euler_cauchy_solutions_print_as_powers_and_logarithms() {
+        let printed = |index: usize| {
+            let (_, form) = euler_cauchy_operators()[index].euler_cauchy_form().unwrap();
+            form.exponential_solutions()
+                .unwrap()
+                .powers("x")
+                .to_string()
+        };
+        assert_eq!(printed(0), "{x^2, x^(-1)}");
+        assert_eq!(printed(1), "{...}");
+        assert_eq!(printed(2), "{x, x^(-1)}");
+        assert_eq!(printed(3), "{x^2, x^2*log(x)}");
+        assert_eq!(printed(4), "{1, log(x), log(x)^2}");
+        assert_eq!(printed(5), "{1, x}");
+        let (_, oscillating) = euler_cauchy_operators()[1].euler_cauchy_form().unwrap();
+        assert_eq!(
+            oscillating
+                .algebraic_exponential_solutions()
+                .unwrap()
+                .powers("x")
+                .to_string(),
+            "{x^(-i), x^i}"
+        );
+    }
+
+    #[test]
+    fn the_weight_of_an_euler_cauchy_operator_is_the_common_excess_of_its_exponents() {
+        let weights: Vec<isize> = euler_cauchy_operators()
+            .iter()
+            .map(|operator| operator.euler_cauchy_form().unwrap().0)
+            .collect();
+        assert_eq!(weights, [0, 0, -2, 0, 1, -2]);
+    }
+
+    #[test]
+    fn an_operator_whose_exponents_do_not_follow_the_orders_has_no_euler_cauchy_form() {
+        let harmonic = operator::<D>("x^2 + 1");
+        let shifted = OrePolynomial::<D>::new(vec![function("1", "1"), function("x + 1", "1")]);
+        let mixed = OrePolynomial::<D>::new(vec![function("1", "1"), function("x^2", "1")]);
+
+        assert_eq!(harmonic.euler_cauchy_form(), None);
+        assert_eq!(shifted.euler_cauchy_form(), None);
+        assert_eq!(mixed.euler_cauchy_form(), None);
+        assert_eq!(OrePolynomial::<D>::zero().euler_cauchy_form(), None);
     }
 
     #[test]

@@ -26,7 +26,10 @@ fn names_and_numerals_are_atoms_and_only_their_negations_are_prefix() {
         assert_eq!(Precedence::of_leaf(atom), Precedence::Atom);
         assert_eq!(Precedence::of_leaf(&format!("-{atom}")), Precedence::Prefix);
     }
-    for composite in ["3/4", "x + 1", "-x + 1", "", "-"] {
+    for set in ["{0, 2}", "{}", "{{0}, {}}"] {
+        assert_eq!(Precedence::of_leaf(set), Precedence::Atom);
+    }
+    for composite in ["3/4", "x + 1", "-x + 1", "", "-", "{0} + {1}"] {
         assert_eq!(Precedence::of_leaf(composite), Precedence::Sum);
     }
 }
@@ -74,6 +77,26 @@ fn lowering_gives_each_operator_the_node_of_its_role() -> anyhow::Result<()> {
                 product(vec![n("3"), Math::Reciprocal(Box::new(n("4")))]),
             ]
         )
+    );
+    Ok(())
+}
+
+#[test]
+fn lowering_gives_joins_meets_and_complements_their_own_nodes() -> anyhow::Result<()> {
+    let grammar = Grammar::new()
+        .infix("|", 1, Assoc::Left)?
+        .infix("&", 2, Assoc::Left)?
+        .prefix("~", 3)?
+        .role("|", Role::Join)?
+        .role("&", Role::Meet)?
+        .role("~", Role::Complement)?;
+    assert_eq!(
+        Math::from_ast(&grammar.parse("x | y & ~z & {0} | (x | y)")?, &grammar),
+        Math::Join(vec![
+            s("x"),
+            Math::Meet(vec![s("y"), Math::Complement(Box::new(s("z"))), n("{0}")]),
+            Math::Join(vec![s("x"), s("y")]),
+        ])
     );
     Ok(())
 }
@@ -199,6 +222,11 @@ fn every_node_prints_in_latex() {
             "dx \\wedge dy",
         ),
         (Math::Equation(x(), Box::new(n("1"))), "x = 1"),
+        (Math::Join(vec![s("x"), s("y")]), "x \\vee y"),
+        (Math::Meet(vec![s("x"), s("y")]), "x \\wedge y"),
+        (Math::Complement(x()), "\\neg x"),
+        (n("{0, 2}"), "\\left\\{0, 2\\right\\}"),
+        (n("{}"), "\\emptyset"),
         (Math::Apply("exp".to_owned(), vec![s("x")]), "e^{x}"),
         (
             Math::Apply("f".to_owned(), vec![s("x")]),
@@ -208,4 +236,25 @@ fn every_node_prints_in_latex() {
     for (math, latex) in nodes {
         assert_eq!(math.printed(&LatexPrinter::DEFAULT), latex);
     }
+}
+
+#[test]
+fn joins_print_as_unions_when_the_printer_is_set_to() {
+    let sets = LatexPrinter {
+        joins_as_unions: true,
+        ..LatexPrinter::DEFAULT
+    };
+    let complement = |m: Math| Math::Complement(Box::new(m));
+    let math = Math::Join(vec![
+        Math::Meet(vec![s("x"), complement(s("y"))]),
+        complement(complement(Math::Join(vec![s("x"), n("{1}")]))),
+    ]);
+    assert_eq!(
+        math.printed(&sets),
+        "\\left(x \\cap y^{c}\\right) \\cup \\left(\\left(x \\cup \\left\\{1\\right\\}\\right)^{c}\\right)^{c}"
+    );
+    assert_eq!(
+        math.printed(&LatexPrinter::DEFAULT),
+        "\\left(x \\wedge \\neg y\\right) \\vee \\neg \\neg \\left(x \\vee \\left\\{1\\right\\}\\right)"
+    );
 }

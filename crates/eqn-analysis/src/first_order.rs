@@ -6,6 +6,8 @@
 //! is solved when it is exact, by a potential of the differential form.
 //! Integrals that do not close stay unevaluated.
 
+use std::fmt;
+
 use eqn_algebra::field::fraction::Fraction;
 use eqn_algebra::number::{Q, QAdd, QMul};
 use eqn_algebra::ring::SemiRing;
@@ -62,6 +64,19 @@ pub enum FirstOrderSolution {
     Implicit(Expr),
     /// The equation is of none of the supported types.
     Unknown,
+}
+
+/// An explicit solution is written as the expression that `y` equals, an
+/// implicit one as the equation `e = 0` of its first integral, and an
+/// equation of no supported type as `unknown`.
+impl fmt::Display for FirstOrderSolution {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Explicit(value) => write!(f, "{value}"),
+            Self::Implicit(integral) => write!(f, "{integral} = 0"),
+            Self::Unknown => f.write_str("unknown"),
+        }
+    }
 }
 
 impl FirstOrderEquation {
@@ -487,6 +502,21 @@ mod tests {
             Expr::d(Symbol::new("x"), value.clone()),
             Expr::Neg(Box::new(slope)),
         ]))
+    }
+
+    #[test]
+    fn solutions_print_as_a_value_or_a_first_integral() {
+        assert_eq!(solution("2").to_string(), "C + 2*x");
+        assert_eq!(solution("x * y").to_string(), "C*exp(1/2*x^2)");
+        assert_eq!(solution("x + y^3").to_string(), "unknown");
+        assert_eq!(
+            solution("x * y^2").to_string(),
+            "-1*C + -1/2*x^2 + -1/y = 0"
+        );
+        assert_eq!(
+            solution("x / y").to_string(),
+            "-1*C + -1/2*x^2 + 1/2*y^2 = 0"
+        );
     }
 
     #[test]

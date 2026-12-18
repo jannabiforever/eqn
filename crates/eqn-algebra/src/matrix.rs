@@ -4,6 +4,9 @@ use crate::field::Field;
 use crate::ring::domain::EuclideanDomain;
 use crate::ring::{RingElem, SemiRing};
 
+/// The Hermite and Smith normal forms of a matrix over a Euclidean domain.
+pub mod normal_form;
+
 /// The matrices over a semiring, of every shape:
 /// `\bigcup_{m, n} R^{m \times n}`. Sum and product are defined between
 /// matrices whose shapes agree, and the elementary row operations are the

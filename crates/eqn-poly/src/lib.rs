@@ -26,7 +26,9 @@ use eqn_core::symbol::Symbol;
 
 /// The field of algebraic numbers.
 pub mod algebraic;
-/// Polynomial congruences in the integers modulo `n`.
+mod arithmetic;
+/// Polynomial congruences modulo `n`, and systems of congruences to
+/// several moduli.
 pub mod congruence;
 pub mod constant_coefficients;
 /// Rings of ordinary differential polynomials and Ritt's reduction.
@@ -50,6 +52,8 @@ mod parse;
 pub mod polynomial_solutions;
 pub mod polynomial_system;
 mod print;
+/// Rational solutions of linear differential and recurrence equations.
+pub mod rational_solutions;
 /// The ordered field of real algebraic numbers.
 pub mod real_algebraic;
 /// Differential elimination: radical differential ideals and their

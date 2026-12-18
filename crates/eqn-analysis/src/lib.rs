@@ -5,6 +5,9 @@
 //! differentiation. [`ElementaryFunctionRing`] is the differential ring
 //! they form, with one derivation per symbol, and
 //! [`rewriter::ElementaryRewriter`] brings them to a canonical form.
+//! [`differential_equation::DifferentialEquation`] is an ordinary
+//! differential equation written in them, solved by the method for its
+//! class.
 //!
 //! **Experimental.** This crate ships so that it can be tried, but its API is
 //! not settled and may break in 0.2. It is expected to change more than the
@@ -24,6 +27,7 @@ use eqn_core::rewriter::Expression;
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
+pub mod differential_equation;
 pub mod first_order;
 mod integral;
 pub mod linear;
