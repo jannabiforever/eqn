@@ -1,6 +1,8 @@
 //! Linear differential and recurrence equations with constant
 //! coefficients, solved from the roots of the characteristic polynomial.
 
+use std::fmt;
+
 use eqn_algebra::field::Field;
 use eqn_algebra::field::fraction::{Frac, FractionField};
 use eqn_algebra::number::{QAdd, QMul};
@@ -58,6 +60,128 @@ impl<F: Field> ExponentialSolutions<F> {
     /// Whether `basis` spans every solution.
     pub fn is_complete(&self) -> bool {
         self.basis.len() == self.dimension
+    }
+}
+
+/// The basis of an [`ExponentialSolutions`] read as functions of a
+/// variable `x`: the set of the `x^j e^{r x}`, written `{exp(2*x),
+/// x*exp(2*x)}`, with `...` in the place of the solutions that are left
+/// undetermined.
+#[derive_where::derive_where(Clone, Debug; RingElem<F>)]
+pub struct ExponentialFunctions<'a, F: Field> {
+    solutions: &'a ExponentialSolutions<F>,
+    variable: &'a str,
+}
+
+/// The basis of an [`ExponentialSolutions`] read as sequences in an index
+/// `k`: the set of the `k^j r^k`, written `{2^k, k*2^k}`, with `...` in
+/// the place of the solutions that are left undetermined.
+#[derive_where::derive_where(Clone, Debug; RingElem<F>)]
+pub struct ExponentialSequences<'a, F: Field> {
+    solutions: &'a ExponentialSolutions<F>,
+    index: &'a str,
+}
+
+impl<F: Field> ExponentialMonomial<F>
+where
+    RingElem<F>: fmt::Display,
+{
+    /// The power `variable^degree`, which is nothing for the degree zero.
+    fn power(&self, variable: &str) -> Option<String> {
+        match self.degree {
+            0 => None,
+            1 => Some(variable.to_owned()),
+            j => Some(format!("{variable}^{j}")),
+        }
+    }
+
+    /// The product of the factors that are present, which is `1` when
+    /// there is none.
+    fn product(factors: [Option<String>; 2]) -> String {
+        let factors: Vec<String> = factors.into_iter().flatten().collect();
+        if factors.is_empty() {
+            "1".to_owned()
+        } else {
+            factors.join("*")
+        }
+    }
+
+    /// `x^j e^{r x}` in the variable `x`, without the factors that are one.
+    fn function(&self, variable: &str) -> String {
+        let rate = self.rate.to_string();
+        let exponential = if self.rate == F::zero() {
+            None
+        } else if self.rate == F::one() {
+            Some(format!("exp({variable})"))
+        } else if self.rate == F::negate(F::one()) {
+            Some(format!("exp(-{variable})"))
+        } else if rate.contains(' ') {
+            Some(format!("exp(({rate})*{variable})"))
+        } else {
+            Some(format!("exp({rate}*{variable})"))
+        };
+        Self::product([self.power(variable), exponential])
+    }
+
+    /// `k^j r^k` in the index `k`, without the factors that are one.
+    fn sequence(&self, index: &str) -> String {
+        let rate = self.rate.to_string();
+        let geometric = if self.rate == F::one() {
+            None
+        } else if rate.contains([' ', '+', '-', '*', '/']) {
+            Some(format!("({rate})^{index}"))
+        } else {
+            Some(format!("{rate}^{index}"))
+        };
+        Self::product([self.power(index), geometric])
+    }
+}
+
+impl<F: Field> ExponentialSolutions<F> {
+    /// The basis as functions of `variable`, for a differential equation.
+    pub fn functions<'a>(&'a self, variable: &'a str) -> ExponentialFunctions<'a, F> {
+        ExponentialFunctions {
+            solutions: self,
+            variable,
+        }
+    }
+
+    /// The basis as sequences in `index`, for a recurrence.
+    pub fn sequences<'a>(&'a self, index: &'a str) -> ExponentialSequences<'a, F> {
+        ExponentialSequences {
+            solutions: self,
+            index,
+        }
+    }
+
+    /// The set of `elements`, with `...` after them when the basis does
+    /// not span every solution.
+    fn write(&self, elements: Vec<String>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let rest = (!self.is_complete()).then(|| "...".to_owned());
+        let elements: Vec<String> = elements.into_iter().chain(rest).collect();
+        write!(f, "{{{}}}", elements.join(", "))
+    }
+}
+
+impl<F: Field> fmt::Display for ExponentialFunctions<'_, F>
+where
+    RingElem<F>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let elements = self.solutions.basis.iter();
+        self.solutions
+            .write(elements.map(|m| m.function(self.variable)).collect(), f)
+    }
+}
+
+impl<F: Field> fmt::Display for ExponentialSequences<'_, F>
+where
+    RingElem<F>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let elements = self.solutions.basis.iter();
+        self.solutions
+            .write(elements.map(|m| m.sequence(self.index)).collect(), f)
     }
 }
 
@@ -307,6 +431,47 @@ mod tests {
             power(Rationals::from_usize(k), solution.degree),
             power(solution.rate.clone(), k),
         )
+    }
+
+    #[test]
+    fn solutions_print_as_functions_and_as_sequences() {
+        let double = operator::<D>("x^2 - 4*x + 4")
+            .exponential_solutions()
+            .unwrap();
+        assert_eq!(double.functions("x").to_string(), "{exp(2*x), x*exp(2*x)}");
+        assert_eq!(double.sequences("k").to_string(), "{2^k, k*2^k}");
+        let mixed = operator::<D>("x^3 * (x - 1) * (x + 1) * (2*x - 1)")
+            .exponential_solutions()
+            .unwrap();
+        assert_eq!(
+            mixed.functions("t").to_string(),
+            "{exp(t), exp(1/2*t), exp(-t), 1, t, t^2}"
+        );
+        let shifted = operator::<S>("(x - 1)^2 * (x + 2) * (2*x - 1)")
+            .exponential_solutions()
+            .unwrap();
+        assert_eq!(
+            shifted.sequences("n").to_string(),
+            "{(-2)^n, (1/2)^n, 1, n}"
+        );
+        let partial = operator::<D>("(x^2 - 2) * (x - 3)")
+            .exponential_solutions()
+            .unwrap();
+        assert_eq!(partial.functions("x").to_string(), "{exp(3*x), ...}");
+        let algebraic = operator::<D>("(x^2 - 2) * (x^2 + 1)")
+            .algebraic_exponential_solutions()
+            .unwrap();
+        assert_eq!(
+            algebraic.functions("x").to_string(),
+            "{exp(-sqrt(2)*x), exp(-i*x), exp(i*x), exp(sqrt(2)*x)}"
+        );
+        let golden = operator::<S>("x^2 - x - 1")
+            .algebraic_exponential_solutions()
+            .unwrap();
+        assert_eq!(
+            golden.sequences("n").to_string(),
+            "{(1/2 - 1/2*sqrt(5))^n, (1/2 + 1/2*sqrt(5))^n}"
+        );
     }
 
     #[test]
