@@ -6,7 +6,7 @@
 use eqn_algebra::field::fraction::{Frac, Fraction, FractionField};
 use eqn_algebra::matrix::Matrix;
 use eqn_algebra::number::{Q, QAdd, QMul};
-use eqn_algebra::ring::domain::UniqueFactorizationDomain;
+use eqn_algebra::ring::domain::{GcdDomain, UniqueFactorizationDomain};
 use eqn_algebra::ring::{Ring, SemiRing};
 use eqn_core::quotient::Quotient;
 
@@ -19,19 +19,21 @@ type Functions = FractionField<Polynomials>;
 
 impl<S: SkewDerivation<Coefficients = Functions>> OrePolynomial<S> {
     /// The polynomial `p` as a coefficient.
-    fn integral(p: Univariate<Rationals>) -> Frac<Polynomials> {
+    pub(crate) fn integral(p: Univariate<Rationals>) -> Frac<Polynomials> {
         Quotient::new(Fraction::integral(p))
     }
 
     /// The coefficients of a left multiple of `self` by a nonzero
     /// polynomial, chosen so that all of them are polynomials. The
     /// multiple has the same solutions.
-    fn cleared(&self) -> Vec<Univariate<Rationals>> {
+    pub(crate) fn cleared(&self) -> Vec<Univariate<Rationals>> {
         let denominators = self
             .coefficients()
             .iter()
-            .fold(Univariate::one(), |product, a| {
-                product * a.clone().into_representative().denominator().clone()
+            .fold(Univariate::one(), |multiple, a| {
+                let denominator = a.clone().into_representative().denominator().clone();
+                let common = Polynomials::gcd(multiple.clone(), denominator.clone());
+                multiple * Polynomials::divide_exactly(denominator, &common)
             });
         self.coefficients()
             .iter()
