@@ -26,7 +26,8 @@ use eqn_core::symbol::Symbol;
 
 /// The field of algebraic numbers.
 pub mod algebraic;
-/// Polynomial congruences in the integers modulo `n`.
+/// Polynomial congruences modulo `n`, and systems of congruences to
+/// several moduli.
 pub mod congruence;
 pub mod constant_coefficients;
 /// Rings of ordinary differential polynomials and Ritt's reduction.
