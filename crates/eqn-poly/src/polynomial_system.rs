@@ -10,13 +10,17 @@ use eqn_core::rewriter::Expression;
 use eqn_core::solver::{Equation, SolutionSet, Solver, System, SystemSolutionSet, SystemSolver};
 use eqn_core::symbol::Symbol;
 
-use crate::groebner::{Lex, PolynomialIdeal};
+use crate::groebner::{DegRevLex, Lex, PolynomialIdeal};
 use crate::solver::PolynomialSolver;
 use crate::{Polynomial, PolynomialRing};
 
-/// A partial point: the values of the unknowns a branch of the solution
-/// determines. The unknowns it leaves out are free.
-type Assignment<F> = BTreeMap<Symbol<<F as eqn_algebra::ring::SemiRing>::Domain>, RingExpr<F>>;
+/// A part of the common zeros of a system: the points at which each
+/// unknown in `values` takes its value and every polynomial of `rest`
+/// vanishes. The unknowns that occur in neither are free.
+struct Branch<F: Field> {
+    values: BTreeMap<Symbol<F::Domain>, RingExpr<F>>,
+    rest: Vec<Polynomial<F>>,
+}
 
 /// Solves a system of polynomial equations over a field `F` whose
 /// polynomial ring factors, for the points with coordinates in `F`.
@@ -29,9 +33,12 @@ type Assignment<F> = BTreeMap<Symbol<<F as eqn_algebra::ring::SemiRing>::Domain>
 /// system is solved the same way. An unknown that no equation constrains
 /// on a branch becomes a parameter.
 ///
-/// When a branch has infinitely many solutions that are not of that form,
-/// or the coefficients depend on symbols that are not unknowns, the system
-/// is returned as a condition.
+/// A branch with infinitely many solutions that are not of that form is
+/// returned as a condition: the reduced lexicographic Groebner basis of
+/// the branch, whose elements in the least `k` variables generate, for
+/// each `k`, every consequence of the branch in those variables alone.
+/// When the coefficients depend on symbols that are not unknowns, the
+/// system itself is returned as a condition.
 #[derive_where::derive_where(Default)]
 pub struct PolynomialSystemSolver<F: Field> {
     _marker: std::marker::PhantomData<F>,
@@ -47,30 +54,40 @@ where
         Self::default()
     }
 
-    /// The partial points whose completions, by any values of the unknowns
-    /// they leave out, are exactly the common zeros of `polynomials`; or
-    /// `None` when the zeros are not a finite union of such sets that this
-    /// method finds.
-    fn assignments(polynomials: Vec<Polynomial<F>>) -> Option<Vec<Assignment<F>>> {
-        let ideal = PolynomialIdeal::<F, Lex>::generated_by(polynomials);
+    /// The ideal `polynomials` generate, in the lexicographic order.
+    fn ideal(polynomials: Vec<Polynomial<F>>) -> PolynomialIdeal<F, Lex> {
+        // NOTE: a basis in the degree order is the cheaper one to complete,
+        // and changing its order costs linear algebra alone when the zeros
+        // are finitely many.
+        PolynomialIdeal::<F, DegRevLex>::generated_by(polynomials).in_order()
+    }
+
+    /// Branches whose union is the set of common zeros of `polynomials`
+    /// with coordinates in `F`, no point lying on two of them.
+    fn branches(polynomials: Vec<Polynomial<F>>) -> Vec<Branch<F>> {
+        let ideal = Self::ideal(polynomials);
         if !ideal.is_proper() {
-            return Some(Vec::new());
+            return Vec::new();
         }
-        if ideal.basis().is_empty() {
-            return Some(vec![Assignment::<F>::new()]);
-        }
-        let (eliminant, unknown) = ideal.basis().iter().find_map(|g| {
+        let unsolved = || Branch {
+            values: BTreeMap::new(),
+            rest: ideal.basis().to_vec(),
+        };
+        let eliminant = ideal.basis().iter().find_map(|g| {
             let symbols = g.symbols();
             let unknown = symbols.first()?.clone();
             (symbols.len() == 1).then_some((g, unknown))
-        })?;
+        });
+        let Some((eliminant, unknown)) = eliminant else {
+            return vec![unsolved()];
+        };
         let equation = Equation::new(eliminant.clone().into_expr(), RingExpr::Const(F::zero()));
         let SolutionSet::Finite(roots) = PolynomialSolver::<F>::new().solve(equation, &unknown)
         else {
-            return None;
+            return vec![unsolved()];
         };
 
-        let mut assignments = Vec::new();
+        let mut branches = Vec::new();
         for root in roots {
             let at_root = ideal
                 .basis()
@@ -78,12 +95,59 @@ where
                 .cloned()
                 .map(|g| RingExpr::from(g).substituted(unknown.clone(), &root).into())
                 .collect();
-            for mut assignment in Self::assignments(at_root)? {
-                assignment.insert(unknown.clone(), root.clone());
-                assignments.push(assignment);
+            for mut branch in Self::branches(at_root) {
+                branch.values.insert(unknown.clone(), root.clone());
+                branches.push(branch);
             }
         }
-        Some(assignments)
+        branches
+    }
+}
+
+impl<F> Branch<F>
+where
+    F: Field,
+    PolynomialRing<F>: UniqueFactorizationDomain<Domain = Polynomial<F>>,
+{
+    /// The branch as a set of tuples of values of `unknowns`, its
+    /// parameters named apart from the symbols of `system`.
+    fn into_solution_set(
+        self,
+        system: &System<RingExpr<F>>,
+        unknowns: &[Symbol<F::Domain>],
+    ) -> SystemSolutionSet<RingExpr<F>> {
+        if !self.rest.is_empty() {
+            let determined = self
+                .values
+                .into_iter()
+                .map(|(unknown, value)| Polynomial::from(unknown) + -Polynomial::from(value));
+            let basis =
+                PolynomialIdeal::<F, Lex>::generated_by(self.rest.into_iter().chain(determined));
+            let zero = || RingExpr::Const(F::zero());
+            return SystemSolutionSet::Condition(System::new(
+                basis
+                    .basis()
+                    .iter()
+                    .cloned()
+                    .map(|g| Equation::new(g.into_expr(), zero()))
+                    .collect(),
+            ));
+        }
+        let free = unknowns
+            .iter()
+            .filter(|unknown| !self.values.contains_key(unknown))
+            .count();
+        let parameters = system.fresh_parameters(unknowns, free);
+        let mut unused = parameters.iter();
+        let values = unknowns
+            .iter()
+            .map(|unknown| match self.values.get(unknown) {
+                Some(value) => value.clone(),
+                None => Polynomial::from(unused.next().expect("one per free unknown").clone())
+                    .into_expr(),
+            })
+            .collect();
+        SystemSolutionSet::Family { values, parameters }
     }
 }
 
@@ -114,36 +178,15 @@ where
         {
             return SystemSolutionSet::Condition(system);
         }
-        let Some(assignments) = Self::assignments(polynomials) else {
-            return SystemSolutionSet::Condition(system);
-        };
 
-        let mut families: Vec<_> = assignments
+        let mut parts: Vec<_> = Self::branches(polynomials)
             .into_iter()
-            .map(|assignment| {
-                let free = unknowns
-                    .iter()
-                    .filter(|unknown| !assignment.contains_key(unknown))
-                    .count();
-                let parameters = system.fresh_parameters(unknowns, free);
-                let mut unused = parameters.iter();
-                let values = unknowns
-                    .iter()
-                    .map(|unknown| match assignment.get(unknown) {
-                        Some(value) => value.clone(),
-                        None => {
-                            Polynomial::from(unused.next().expect("one per free unknown").clone())
-                                .into_expr()
-                        }
-                    })
-                    .collect();
-                SystemSolutionSet::Family { values, parameters }
-            })
+            .map(|branch| branch.into_solution_set(&system, unknowns))
             .collect();
-        match families.len() {
+        match parts.len() {
             0 => SystemSolutionSet::Empty,
-            1 => families.remove(0),
-            _ => SystemSolutionSet::Union(families),
+            1 => parts.remove(0),
+            _ => SystemSolutionSet::Union(parts),
         }
     }
 }
@@ -217,8 +260,12 @@ mod tests {
         })
     }
 
-    /// The points of `F_5^n` in a solution set.
-    fn points(set: SystemSolutionSet<RingExpr<F5>>) -> Vec<Point<F5>> {
+    /// The points of `F_5^n` in a solution set, a condition contributing
+    /// the points that satisfy it.
+    fn points(
+        set: SystemSolutionSet<RingExpr<F5>>,
+        unknowns: &[Symbol<<F5 as eqn_algebra::ring::SemiRing>::Domain>],
+    ) -> Vec<Point<F5>> {
         match set {
             SystemSolutionSet::Empty => Vec::new(),
             SystemSolutionSet::Family { values, parameters } => tuples(parameters.len())
@@ -238,8 +285,14 @@ mod tests {
                         .collect()
                 })
                 .collect(),
-            SystemSolutionSet::Union(sets) => sets.into_iter().flat_map(points).collect(),
-            SystemSolutionSet::Condition(system) => panic!("`{system}` was not solved"),
+            SystemSolutionSet::Union(sets) => sets
+                .into_iter()
+                .flat_map(|set| points(set, unknowns))
+                .collect(),
+            SystemSolutionSet::Condition(condition) => tuples(unknowns.len())
+                .into_iter()
+                .filter(|point| satisfies(&condition, unknowns, point))
+                .collect(),
         }
     }
 
@@ -252,12 +305,29 @@ mod tests {
             .into_iter()
             .filter(|point| satisfies(&system, &unknowns, point))
             .collect();
-        let mut solved = points(system.solve_for(&unknowns, &PolynomialSystemSolver::<F5>::new()));
+        let solved = system.solve_for(&unknowns, &PolynomialSystemSolver::<F5>::new());
+        let mut solved = points(solved, &unknowns);
 
         let key = |point: &Point<F5>| format!("{point:?}");
         expected.sort_by_key(key);
         solved.sort_by_key(key);
         assert_eq!(solved, expected, "{src}");
+    }
+
+    /// The polynomials `lhs - rhs` of the equations of a condition.
+    fn condition<R: CommutativeRing>(set: SystemSolutionSet<RingExpr<R>>) -> Vec<Polynomial<R>> {
+        let SystemSolutionSet::Condition(system) = set else {
+            panic!("a condition was expected");
+        };
+        system
+            .equations
+            .into_iter()
+            .map(Polynomial::of_equation)
+            .collect()
+    }
+
+    fn polynomials<const N: usize>(sources: [&str; N]) -> [Polynomial<Rationals>; N] {
+        sources.map(|src| expr::<Rationals>(src).into())
     }
 
     #[test]
@@ -304,14 +374,110 @@ mod tests {
     }
 
     #[test]
-    fn a_curve_is_left_as_a_condition() {
-        let curve = system::<Rationals>("x^2 + y^2 = 1");
-        let solved = curve.clone().solve_for(
+    fn a_curve_is_left_as_the_condition_of_its_equation() {
+        let solved = system::<Rationals>("x^2 + y^2 = 1").solve_for(
             &symbols::<Rationals, 2>(["x", "y"]),
             &PolynomialSystemSolver::new(),
         );
 
-        assert_eq!(solved, SystemSolutionSet::Condition(curve));
+        assert_eq!(condition(solved), polynomials(["x^2 + y^2 - 1"]));
+    }
+
+    #[test]
+    fn the_condition_of_a_curve_is_its_lexicographic_basis() {
+        let curve = system::<Rationals>("x*z = y^2; x^3 = z^2");
+        let solved = curve.clone().solve_for(
+            &symbols::<Rationals, 3>(["x", "y", "z"]),
+            &PolynomialSystemSolver::new(),
+        );
+
+        let ideal = PolynomialIdeal::<Rationals, Lex>::generated_by(
+            curve.equations.into_iter().map(Polynomial::of_equation),
+        );
+        assert_eq!(condition(solved), ideal.basis());
+    }
+
+    #[test]
+    fn a_branch_that_is_a_curve_is_a_condition_beside_the_solved_branches() {
+        let solved = system::<Rationals>("z^2 = 1; (z - 1)*(x^2 + y^2 - 1) = 0").solve_for(
+            &symbols::<Rationals, 3>(["x", "y", "z"]),
+            &PolynomialSystemSolver::new(),
+        );
+
+        let SystemSolutionSet::Union(parts) = solved else {
+            panic!("two branches were expected");
+        };
+        let (plane, cylinder): (Vec<_>, Vec<_>) = parts
+            .into_iter()
+            .partition(|part| matches!(part, SystemSolutionSet::Family { .. }));
+        assert_eq!(
+            plane,
+            [SystemSolutionSet::Family {
+                values: vec![expr("t1"), expr("t2"), expr("1")],
+                parameters: symbols::<Rationals, 2>(["t1", "t2"]).to_vec(),
+            }]
+        );
+        let [cylinder] = cylinder.try_into().expect("one condition");
+        assert_eq!(condition(cylinder), polynomials(["z + 1", "x^2 + y^2 - 1"]));
+    }
+
+    #[test]
+    fn conditions_hold_exactly_on_the_points_the_solver_did_not_list() {
+        assert_solves_exactly("x^2 + y^2 = 1", ["x", "y"]);
+        assert_solves_exactly("z^2 = 1; (z - 1)*(x^2 + y^2 - 1) = 0", ["x", "y", "z"]);
+        assert_solves_exactly(
+            "z^2 = z; z*(x*y - 1) = 0; (z - 1)*(x - y) = 0",
+            ["x", "y", "z"],
+        );
+        assert_solves_exactly("x*y = 0; y*z = 0", ["x", "y", "z"]);
+    }
+
+    #[test]
+    fn simple_points_in_the_field_are_as_many_as_the_quotient_algebra_has_dimensions() {
+        for (src, names) in [
+            ("x^2 = 1; y^2 = 4", vec!["x", "y"]),
+            ("x^2 + y^2 = 25; x - y = 1", vec!["x", "y"]),
+            (
+                "x + y + z = 6; x*y + y*z + z*x = 11; x*y*z = 6",
+                vec!["x", "y", "z"],
+            ),
+            ("x*y = 2; y*z = 6; z*x = 3", vec!["x", "y", "z"]),
+        ] {
+            let system = system::<Rationals>(src);
+            let unknowns: Vec<_> = names.into_iter().map(Symbol::new).collect();
+            let dimension = PolynomialIdeal::<Rationals, DegRevLex>::generated_by(
+                system
+                    .equations
+                    .iter()
+                    .cloned()
+                    .map(Polynomial::of_equation),
+            )
+            .standard_monomials()
+            .map(|standard| standard.len());
+
+            let found = match system.solve_for(&unknowns, &PolynomialSystemSolver::new()) {
+                SystemSolutionSet::Union(parts) => parts.len(),
+                _ => 1,
+            };
+            assert_eq!(Some(found), dimension, "{src}");
+        }
+    }
+
+    #[test]
+    fn three_quadrics_meet_in_two_rational_points_among_eight() {
+        let solved = system::<Rationals>("x^2 + y + z = 3; x + y^2 + z = 3; x + y + z^2 = 3")
+            .solve_for(
+                &symbols::<Rationals, 3>(["x", "y", "z"]),
+                &PolynomialSystemSolver::new(),
+            );
+
+        let point = |value| SystemSolutionSet::point(vec![expr(value); 3]);
+        let SystemSolutionSet::Union(found) = solved else {
+            panic!("two points were expected");
+        };
+        assert_eq!(found.len(), 2);
+        assert!(found.contains(&point("1")));
+        assert!(found.contains(&point("0 - 3")));
     }
 
     #[test]
