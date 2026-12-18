@@ -3,6 +3,9 @@ use eqn_core::set::Set;
 
 use crate::ring::{Ring, RingElem};
 
+/// Free modules: formal linear combinations of generators.
+pub mod free;
+
 /// An element of a module.
 pub type ModuleElem<M> = <M as Module>::Domain;
 

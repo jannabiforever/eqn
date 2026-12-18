@@ -1,0 +1,376 @@
+use std::marker::PhantomData;
+use std::ops::{Add, Neg};
+
+use eqn_algebra::matrix::square::SquareMatrix;
+use eqn_algebra::module::{Module, ModuleElem, ModuleScalar};
+use eqn_algebra::ring::complex::{Complex, Complexes};
+use eqn_algebra::ring::{CommutativeRing, SemiRing};
+use eqn_core::op::BinaryOperator;
+use eqn_core::set::Set;
+
+use crate::dirac::DiracMatrix;
+
+/// A Dirac spinor: a column of four components in `R[i]`, on which the
+/// matrices of the Dirac algebra act.
+#[derive_where::derive_where(Clone, Debug, Eq, PartialEq)]
+pub struct DiracSpinor<R: CommutativeRing>([Complex<R>; 4]);
+
+impl<R: CommutativeRing> DiracSpinor<R> {
+    /// The spinor with the given components, from the top of the column.
+    pub fn new(components: [Complex<R>; 4]) -> Self {
+        Self(components)
+    }
+
+    /// The spinor whose components are all zero.
+    pub fn zero() -> Self {
+        Self(std::array::from_fn(|_| Complex::zero()))
+    }
+
+    /// The spinor with `1` as component `index`, counted from zero, and zero
+    /// elsewhere.
+    ///
+    /// # Panics
+    ///
+    /// If `index` is not less than four.
+    pub fn basis(index: usize) -> Self {
+        assert!(index < 4, "a Dirac spinor has four components");
+        Self(std::array::from_fn(|i| {
+            if i == index {
+                Complex::one()
+            } else {
+                Complex::zero()
+            }
+        }))
+    }
+
+    /// The components, from the top of the column.
+    pub fn components(&self) -> &[Complex<R>; 4] {
+        &self.0
+    }
+}
+
+impl<R: CommutativeRing> Set for DiracSpinor<R> {}
+
+/// The sum, component by component.
+impl<R: CommutativeRing> Add for DiracSpinor<R> {
+    type Output = Self;
+
+    fn add(self, other: Self) -> Self {
+        let [a0, a1, a2, a3] = self.0;
+        let [b0, b1, b2, b3] = other.0;
+        Self([a0 + b0, a1 + b1, a2 + b2, a3 + b3])
+    }
+}
+
+/// The additive inverse, component by component.
+impl<R: CommutativeRing> Neg for DiracSpinor<R> {
+    type Output = Self;
+
+    fn neg(self) -> Self {
+        Self(self.0.map(Neg::neg))
+    }
+}
+
+/// Addition of Dirac spinors.
+#[derive(BinaryOperator)]
+#[operator(
+    domain = DiracSpinor<R>,
+    symbol = R::ADD_SYMBOL,
+    apply = Add::add,
+    identity = DiracSpinor::zero(),
+    inverse = Neg::neg,
+    inverse_symbol = R::SUB_SYMBOL,
+    associative,
+    commutative
+)]
+pub struct DiracSpinorAdd<R: CommutativeRing>(PhantomData<R>);
+
+/// The module of Dirac spinors over `R[i]`, free of rank four, with the
+/// action of the Dirac algebra and the invariant pairing
+/// `\bar{u} v = u^\dagger \gamma^0 v`.
+pub struct DiracSpinors<R: CommutativeRing>(PhantomData<R>);
+
+impl<R: CommutativeRing> DiracSpinors<R> {
+    /// The spinor `m u`.
+    pub fn act(m: &DiracMatrix<R>, u: &DiracSpinor<R>) -> DiracSpinor<R> {
+        DiracSpinor(m.apply(&u.0))
+    }
+
+    /// The pairing `\bar{u} v = u^\dagger \gamma^0 v`:
+    /// `\bar{u}_0 v_0 + \bar{u}_1 v_1 - \bar{u}_2 v_2 - \bar{u}_3 v_3` with
+    /// the bars on components for conjugation.
+    ///
+    /// It is linear in `v`, conjugate linear in `u`, and
+    /// `\bar{u} (m v) = \bar{(\bar{m} u)} v` for the Dirac adjoint
+    /// `\bar{m}` of a matrix.
+    pub fn pairing(u: &DiracSpinor<R>, v: &DiracSpinor<R>) -> Complex<R> {
+        u.0.iter()
+            .zip(&v.0)
+            .enumerate()
+            .map(|(i, (a, b))| {
+                let term = a.clone().conjugate() * b.clone();
+                if i < 2 { term } else { -term }
+            })
+            .fold(Complex::zero(), Add::add)
+    }
+
+    /// The matrix `u \bar{v}`, which sends `w` to `(\bar{v} w) u`.
+    pub fn outer(u: &DiracSpinor<R>, v: &DiracSpinor<R>) -> DiracMatrix<R> {
+        SquareMatrix::from_rows(std::array::from_fn(|i| {
+            std::array::from_fn(|j| {
+                let entry = u.0[i].clone() * v.0[j].clone().conjugate();
+                if j < 2 { entry } else { -entry }
+            })
+        }))
+    }
+}
+
+impl<R: CommutativeRing> Module for DiracSpinors<R> {
+    type Scalars = Complexes<R>;
+    type Domain = DiracSpinor<R>;
+    type Addition = DiracSpinorAdd<R>;
+
+    fn scale(scalar: ModuleScalar<Self>, value: ModuleElem<Self>) -> ModuleElem<Self> {
+        DiracSpinor(
+            value
+                .0
+                .map(|component| Complexes::<R>::multiply(scalar.clone(), component)),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use eqn_algebra::algebra::Algebra;
+    use eqn_algebra::number::{ZAdd, ZMul};
+    use eqn_algebra::ring::Ring;
+    use eqn_core::set::Z;
+
+    use super::*;
+    use crate::dirac::DiracAlgebra;
+    use crate::lorentz::{Axis, MinkowskiSpace};
+
+    type Integers = (ZAdd, ZMul);
+    type Gaussian = Complexes<Integers>;
+    type Dirac = DiracAlgebra<Integers>;
+    type Spinors = DiracSpinors<Integers>;
+    type Spinor = DiracSpinor<Integers>;
+
+    fn complex(real: i32, imaginary: i32) -> Complex<Integers> {
+        Complex::new(Z::from(real), Z::from(imaginary))
+    }
+
+    fn spinor(components: [(i32, i32); 4]) -> Spinor {
+        DiracSpinor::new(components.map(|(a, b)| complex(a, b)))
+    }
+
+    fn spinors() -> Vec<Spinor> {
+        vec![
+            DiracSpinor::basis(0),
+            DiracSpinor::basis(3),
+            spinor([(1, 2), (0, -1), (3, 0), (-2, 5)]),
+            spinor([(0, 1), (4, 4), (-1, -3), (2, 0)]),
+        ]
+    }
+
+    fn matrices() -> Vec<DiracMatrix<Integers>> {
+        vec![
+            Dirac::gamma(Axis::Y),
+            Dirac::gamma5(),
+            Dirac::add(
+                Dirac::multiply(Dirac::gamma(Axis::T), Dirac::gamma(Axis::Z)),
+                Dirac::from_scalar(complex(2, -3)),
+            ),
+        ]
+    }
+
+    fn add(u: &Spinor, v: &Spinor) -> Spinor {
+        DiracSpinorAdd::<Integers>::apply(u.clone(), v.clone())
+    }
+
+    /// `\slashed{p} + c` for a real momentum `p` and an integer `c`.
+    fn slash_plus(p: [i32; 4], c: i32) -> DiracMatrix<Integers> {
+        Dirac::add(
+            Dirac::slash_of_real(MinkowskiSpace::<Integers>::vector(p.map(Z::from))),
+            Dirac::from_scalar(complex(c, 0)),
+        )
+    }
+
+    #[test]
+    fn spinors_satisfy_the_module_laws() {
+        let (r, s) = (complex(2, -1), complex(0, 3));
+        for u in spinors() {
+            assert_eq!(add(&u, &Spinor::zero()), u);
+            assert_eq!(add(&u, &-u.clone()), Spinor::zero());
+            assert_eq!(Spinors::scale(Gaussian::one(), u.clone()), u);
+            assert_eq!(
+                Spinors::scale(Gaussian::multiply(r.clone(), s.clone()), u.clone()),
+                Spinors::scale(r.clone(), Spinors::scale(s.clone(), u.clone()))
+            );
+            assert_eq!(
+                Spinors::scale(Gaussian::add(r.clone(), s.clone()), u.clone()),
+                add(
+                    &Spinors::scale(r.clone(), u.clone()),
+                    &Spinors::scale(s.clone(), u.clone())
+                )
+            );
+            for v in spinors() {
+                assert_eq!(add(&u, &v), add(&v, &u));
+                assert_eq!(
+                    Spinors::scale(r.clone(), add(&u, &v)),
+                    add(
+                        &Spinors::scale(r.clone(), u.clone()),
+                        &Spinors::scale(r.clone(), v.clone())
+                    )
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_dirac_algebra_acts_linearly_and_compatibly_with_products() {
+        for u in spinors() {
+            assert_eq!(Spinors::act(&Dirac::one(), &u), u);
+            for a in matrices() {
+                for b in matrices() {
+                    assert_eq!(
+                        Spinors::act(&Dirac::multiply(a.clone(), b.clone()), &u),
+                        Spinors::act(&a, &Spinors::act(&b, &u))
+                    );
+                    assert_eq!(
+                        Spinors::act(&Dirac::add(a.clone(), b.clone()), &u),
+                        add(&Spinors::act(&a, &u), &Spinors::act(&b, &u))
+                    );
+                }
+                for v in spinors() {
+                    assert_eq!(
+                        Spinors::act(&a, &add(&u, &v)),
+                        add(&Spinors::act(&a, &u), &Spinors::act(&a, &v))
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_pairing_is_sesquilinear_and_hermitian() {
+        let r = complex(2, -1);
+        for u in spinors() {
+            for v in spinors() {
+                let pairing = Spinors::pairing(&u, &v);
+                assert_eq!(Spinors::pairing(&v, &u), pairing.clone().conjugate());
+                assert_eq!(
+                    Spinors::pairing(&u, &Spinors::scale(r.clone(), v.clone())),
+                    Gaussian::multiply(r.clone(), pairing.clone())
+                );
+                assert_eq!(
+                    Spinors::pairing(&Spinors::scale(r.clone(), u.clone()), &v),
+                    Gaussian::multiply(r.clone().conjugate(), pairing)
+                );
+            }
+            assert_eq!(Spinors::pairing(&u, &u).imaginary(), &Z::ZERO);
+        }
+    }
+
+    #[test]
+    fn the_dirac_adjoint_of_a_matrix_is_its_adjoint_for_the_pairing() {
+        for m in matrices() {
+            for u in spinors() {
+                for v in spinors() {
+                    assert_eq!(
+                        Spinors::pairing(&u, &Spinors::act(&m, &v)),
+                        Spinors::pairing(&Spinors::act(&Dirac::adjoint(&m), &u), &v)
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_outer_product_sends_a_spinor_to_its_pairing_times_the_left_factor() {
+        for u in spinors() {
+            for v in spinors() {
+                let outer = Spinors::outer(&u, &v);
+                assert_eq!(outer.trace(), Spinors::pairing(&v, &u));
+                for w in spinors() {
+                    assert_eq!(
+                        Spinors::act(&outer, &w),
+                        Spinors::scale(Spinors::pairing(&v, &w), u.clone())
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn spinors_at_rest_solve_the_dirac_equation() {
+        let m = 3;
+        for s in 0..2 {
+            let particle = Spinor::basis(s);
+            let antiparticle = Spinor::basis(s + 2);
+            assert_eq!(
+                Spinors::act(&slash_plus([m, 0, 0, 0], -m), &particle),
+                Spinor::zero()
+            );
+            assert_eq!(
+                Spinors::act(&slash_plus([m, 0, 0, 0], m), &antiparticle),
+                Spinor::zero()
+            );
+            assert_eq!(Spinors::pairing(&particle, &particle), complex(1, 0));
+            assert_eq!(
+                Spinors::pairing(&antiparticle, &antiparticle),
+                complex(-1, 0)
+            );
+            assert_eq!(Spinors::pairing(&particle, &antiparticle), complex(0, 0));
+        }
+    }
+
+    #[test]
+    fn the_spin_sums_at_rest_are_the_energy_projectors() {
+        let spin_sum = |indices: [usize; 2]| {
+            indices
+                .map(|i| Spinors::outer(&Spinor::basis(i), &Spinor::basis(i)))
+                .into_iter()
+                .fold(Dirac::zero(), Dirac::add)
+        };
+        let twice = |matrix: DiracMatrix<Integers>| Dirac::add(matrix.clone(), matrix);
+        assert_eq!(twice(spin_sum([0, 1])), slash_plus([1, 0, 0, 0], 1));
+        assert_eq!(twice(spin_sum([2, 3])), slash_plus([1, 0, 0, 0], -1));
+    }
+
+    #[test]
+    fn on_shell_momenta_give_solutions_of_the_dirac_equation() {
+        // p = (5, 0, 3, 0) has p^2 = 16 = m^2 for m = 4.
+        let (p, m) = ([5, 0, 3, 0], 4);
+        assert_eq!(
+            Dirac::multiply(slash_plus(p, -m), slash_plus(p, m)),
+            Dirac::zero()
+        );
+        for s in 0..4 {
+            let u = Spinors::act(&slash_plus(p, m), &Spinor::basis(s));
+            let v = Spinors::act(&slash_plus(p, -m), &Spinor::basis(s));
+            assert_ne!(u, Spinor::zero());
+            assert_eq!(Spinors::act(&slash_plus(p, -m), &u), Spinor::zero());
+            assert_eq!(Spinors::act(&slash_plus(p, m), &v), Spinor::zero());
+        }
+    }
+
+    #[test]
+    fn the_vector_current_of_a_solution_is_conserved_in_momentum_space() {
+        // \bar{u}(p) \slashed{q} u(p) = 0 for q = p - p = 0 is trivial, so
+        // take two solutions of the same mass: \bar{u}(p') (\slashed{p'} -
+        // \slashed{p}) u(p) = (m - m) \bar{u}(p') u(p) = 0.
+        let (p, q, m) = ([5, 0, 3, 0], [5, 3, 0, 0], 4);
+        let difference = Dirac::add(slash_plus(q, 0), Dirac::negate(slash_plus(p, 0)));
+        for r in 0..4 {
+            for s in 0..4 {
+                let u = Spinors::act(&slash_plus(p, m), &Spinor::basis(s));
+                let w = Spinors::act(&slash_plus(q, m), &Spinor::basis(r));
+                assert_eq!(
+                    Spinors::pairing(&w, &Spinors::act(&difference, &u)),
+                    complex(0, 0)
+                );
+            }
+        }
+    }
+}
