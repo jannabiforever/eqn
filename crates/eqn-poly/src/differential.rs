@@ -4,12 +4,13 @@
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
+use std::fmt;
 use std::marker::PhantomData;
 use std::ops::{Add, Mul, Neg};
 
 use eqn_algebra::differential::{Additive, Commuting, Derivation, DifferentialRing, Leibniz};
 use eqn_algebra::ring::domain::IntegralDomain;
-use eqn_algebra::ring::{CommutativeRing, SemiRing};
+use eqn_algebra::ring::{CommutativeRing, RingElem, SemiRing};
 use eqn_core::op::BinaryOperator;
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
@@ -116,6 +117,17 @@ impl Ranking for Eliminating {
 pub struct DifferentialPolynomial<R: CommutativeRing>(Polynomial<R>);
 
 impl<R: CommutativeRing> Set for DifferentialPolynomial<R> {}
+
+/// The polynomial in the derivatives, each written as its symbol: `y_1`
+/// for `y'` and `y_2` for `y''`.
+impl<R: CommutativeRing> fmt::Display for DifferentialPolynomial<R>
+where
+    RingElem<R>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
 
 impl<R: CommutativeRing> From<Polynomial<R>> for DifferentialPolynomial<R> {
     fn from(polynomial: Polynomial<R>) -> Self {
@@ -415,6 +427,12 @@ mod tests {
             reduction.multiplier.clone() * p.clone() + -reduction.remainder.clone(),
             |sum, (i, k, c)| sum + -(c.clone() * chain[*i].clone().derive_times(*k)),
         )
+    }
+
+    #[test]
+    fn a_differential_polynomial_prints_as_a_polynomial_in_the_derivatives() {
+        assert_eq!(poly("y_1^2 - 4 y").to_string(), "y_1^2 - 4*y");
+        assert_eq!(poly("y_2 + y").derive().to_string(), "y_1 + y_3");
     }
 
     #[test]

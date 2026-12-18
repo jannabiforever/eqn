@@ -2,6 +2,7 @@
 //! and difference operators with coefficients in a field `K`, which do not
 //! commute with their coefficients.
 
+use std::fmt;
 use std::marker::PhantomData;
 use std::ops::{Add, Mul, Neg};
 
@@ -28,6 +29,9 @@ pub type Coefficient<S> = RingElem<<S as SkewDerivation>::Coefficients>;
 /// `\partial` then multiplies by the skew rule
 /// `\partial a = \sigma(a) \partial + \delta(a)`.
 pub trait SkewDerivation {
+    /// The name the indeterminate `\partial` is written with.
+    const SYMBOL: &'static str;
+
     /// The field `K` of coefficients.
     type Coefficients: Field;
 
@@ -53,6 +57,8 @@ impl<K> SkewDerivation for Differentiation<K>
 where
     K: DifferentialField<Derivation: Derivation<Index = ()>>,
 {
+    const SYMBOL: &'static str = "D";
+
     type Coefficients = K;
 
     fn twist(a: RingElem<K>) -> RingElem<K> {
@@ -87,6 +93,8 @@ impl<F: Field> Shift<F> {
 }
 
 impl<F: Field> SkewDerivation for Shift<F> {
+    const SYMBOL: &'static str = "S";
+
     type Coefficients = FractionField<UnivariateRing<F>>;
 
     fn twist(a: Frac<UnivariateRing<F>>) -> Frac<UnivariateRing<F>> {
@@ -277,6 +285,54 @@ impl<S: SkewDerivation> OrePolynomial<S> {
         }
         let (_, (u, _)) = self.clone().right_euclid(other);
         (u * self).monic()
+    }
+}
+
+/// The sum of the terms `a_k \partial^k`, highest order first, with the
+/// indeterminate written [`SkewDerivation::SYMBOL`] and a coefficient
+/// that is not one token in parentheses: `x*D^2 + (x + 1)*D - 1`.
+impl<S: SkewDerivation> fmt::Display for OrePolynomial<S>
+where
+    Coefficient<S>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let one = <S::Coefficients>::one();
+        let terms = self.0.iter().enumerate().rev();
+        let mut written = false;
+        for (order, coefficient) in terms.filter(|(_, c)| **c != <S::Coefficients>::zero()) {
+            let power = match order {
+                0 => None,
+                1 => Some(S::SYMBOL.to_owned()),
+                k => Some(format!("{}^{k}", S::SYMBOL)),
+            };
+            let text = coefficient.to_string();
+            let compound = text.contains([' ', '/']);
+            let negative = !compound && text.starts_with('-');
+            let magnitude = if negative {
+                <S::Coefficients>::negate(coefficient.clone())
+            } else {
+                coefficient.clone()
+            };
+            let factor = match (compound, magnitude == one) {
+                (true, _) => Some(format!("({text})")),
+                (false, true) => None,
+                (false, false) => Some(magnitude.to_string()),
+            };
+            let term = match (factor, power) {
+                (Some(factor), Some(power)) => format!("{factor}*{power}"),
+                (Some(factor), None) => factor,
+                (None, Some(power)) => power,
+                (None, None) => "1".to_owned(),
+            };
+            match (written, negative) {
+                (false, false) => write!(f, "{term}")?,
+                (false, true) => write!(f, "-{term}")?,
+                (true, false) => write!(f, " + {term}")?,
+                (true, true) => write!(f, " - {term}")?,
+            }
+            written = true;
+        }
+        if written { Ok(()) } else { f.write_str("0") }
     }
 }
 
@@ -497,6 +553,27 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn operators_print_with_the_highest_order_first() {
+        let printed: Vec<String> = operators::<D>().iter().map(ToString::to_string).collect();
+        assert_eq!(
+            printed,
+            [
+                "0",
+                "x",
+                "D",
+                "x*D + (x^2 + 1)",
+                "(x - 2)*D^2 + 1",
+                "(x/(x + 1))*D + (1/x)"
+            ]
+        );
+        assert_eq!(operator::<S>(&["-1", "-1", "1"]).to_string(), "S^2 - S - 1");
+        assert_eq!(
+            operator::<D>(&["-x", "0", "-1", "-2"]).to_string(),
+            "-2*D^3 - D^2 - x"
+        );
     }
 
     #[test]

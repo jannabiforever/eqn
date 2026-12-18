@@ -5,9 +5,11 @@
 //! membership decided by Ritt's reduction and a Groebner basis.
 
 use std::cmp::Ordering;
+use std::fmt;
 use std::marker::PhantomData;
 
 use eqn_algebra::field::Field;
+use eqn_algebra::ring::RingElem;
 use eqn_core::symbol::Symbol;
 
 use crate::Polynomial;
@@ -32,6 +34,28 @@ pub struct RegularDifferentialSystem<F: Field, K: Ranking> {
     saturation: PolynomialIdeal<F, DegRevLex>,
     #[derive_where(skip)]
     ranking: PhantomData<K>,
+}
+
+/// The equations and, after a semicolon, the inequations of the system:
+/// `{y_1^2 - 4*y = 0; y_1 != 0}`.
+impl<F: Field, K: Ranking> fmt::Display for RegularDifferentialSystem<F, K>
+where
+    RingElem<F>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let equations: Vec<String> = self.equations.iter().map(|p| format!("{p} = 0")).collect();
+        let inequations: Vec<String> = self
+            .inequations
+            .iter()
+            .map(|p| format!("{p} != 0"))
+            .collect();
+        let parts: Vec<String> = [equations, inequations]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .map(|part| part.join(", "))
+            .collect();
+        write!(f, "{{{}}}", parts.join("; "))
+    }
 }
 
 impl<F: Field, K: Ranking> RegularDifferentialSystem<F, K> {
@@ -115,6 +139,22 @@ impl<F: Field, K: Ranking> RegularDifferentialSystem<F, K> {
 #[derive_where::derive_where(Clone, Debug; Polynomial<F>)]
 pub struct RadicalDifferentialIdeal<F: Field, K: Ranking> {
     components: Vec<RegularDifferentialSystem<F, K>>,
+}
+
+/// The components joined by `or`, since a solution of the ideal solves
+/// one of them, and `{}` for the unit ideal, which has no solution.
+impl<F: Field, K: Ranking> fmt::Display for RadicalDifferentialIdeal<F, K>
+where
+    RingElem<F>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let components: Vec<String> = self.components.iter().map(ToString::to_string).collect();
+        if components.is_empty() {
+            f.write_str("{}")
+        } else {
+            f.write_str(&components.join(" or "))
+        }
+    }
 }
 
 impl<F: Field, K: Ranking> RadicalDifferentialIdeal<F, K> {
@@ -272,6 +312,23 @@ mod tests {
             vec!["y_1 y - z", "z_1^2 - y"],
             vec!["y_2 y - y_1^2"],
         ]
+    }
+
+    #[test]
+    fn an_ideal_prints_as_its_regular_systems() {
+        assert_eq!(
+            ideal::<Orderly>(&["y_1 - y"], &[]).to_string(),
+            "{-1*y + y_1 = 0}"
+        );
+        assert_eq!(
+            ideal::<Orderly>(&["y_1^2 - 4 y"], &[]).to_string(),
+            "{y_1^2 - 4*y = 0; 2*y_1 != 0} or {-8*y = 0}"
+        );
+        assert_eq!(
+            ideal::<Orderly>(&["z - y_1", "z_1 + y"], &["y"]).to_string(),
+            "{-1*y_1 + z = 0, y + z_1 = 0; y != 0}"
+        );
+        assert_eq!(ideal::<Orderly>(&["y", "y - 1"], &[]).to_string(), "{}");
     }
 
     #[test]
