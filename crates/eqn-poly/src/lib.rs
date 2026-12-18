@@ -26,6 +26,7 @@ use eqn_core::symbol::Symbol;
 
 /// The field of algebraic numbers.
 pub mod algebraic;
+mod arithmetic;
 /// Polynomial congruences in the integers modulo `n`.
 pub mod congruence;
 pub mod constant_coefficients;
