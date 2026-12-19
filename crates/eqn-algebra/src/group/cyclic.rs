@@ -3,6 +3,7 @@
 //! there.
 
 use std::collections::HashMap;
+use std::fmt;
 use std::hash::Hash;
 
 use super::Group;
@@ -155,11 +156,29 @@ where
     }
 }
 
+/// The generator in angle brackets, `<g>`, the notation for the subgroup it
+/// generates.
+impl<G: Group> fmt::Display for CyclicSubgroup<G>
+where
+    MonoidElem<G>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "<{}>", self.generator)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::field::{Fp, FpAdd, FpMul};
     use crate::group::permutation::{Permutation, SymmetricGroup};
+
+    #[test]
+    fn a_cyclic_subgroup_prints_its_generator_in_angle_brackets() {
+        let g = Permutation::<3>::from_cycles(&[&[0, 1, 2]]);
+        let subgroup = CyclicSubgroup::<SymmetricGroup<3>>::new(g, 3);
+        assert_eq!(subgroup.to_string(), format!("<{g}>"));
+    }
 
     #[test]
     fn the_logarithm_agrees_with_brute_force_in_a_symmetric_group() {

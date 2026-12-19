@@ -1,7 +1,7 @@
 use std::fmt;
 
 /// A lexing, parsing or lowering failure.
-#[derive(Debug, PartialEq, thiserror::Error)]
+#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
 pub struct ParseError {
     message: String,
     /// Byte offset into the source, when known. Lowering errors have none:

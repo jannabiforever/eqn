@@ -3,7 +3,7 @@ use std::fmt;
 use crate::{Grammar, ParseError};
 
 /// A lexical unit of source text.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum Token {
     /// A literal, as written: a numeral, or text in braces.
     Number(String),

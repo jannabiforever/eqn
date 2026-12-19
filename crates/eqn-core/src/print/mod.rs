@@ -57,7 +57,7 @@ impl Precedence {
 /// notation: the tree every expression type lowers to ([`ToMath`]) and every
 /// [`Printer`] writes. A node says what is written, not what it means, so
 /// two expressions that print alike lower alike.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum Math {
     /// A numeral, or any other leaf given as text.
     Number(String),

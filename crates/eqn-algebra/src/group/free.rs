@@ -40,6 +40,25 @@ impl Letter {
     }
 }
 
+/// The generator, or its inverse as `^-1`: `a` or `a^-1`, as a word of
+/// [`FreeGroup`] writes it.
+impl fmt::Display for Letter {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let exponent = match self.inverted {
+            true => -1,
+            false => 1,
+        };
+        write!(
+            f,
+            "{}",
+            Power {
+                base: self.generator,
+                exponent
+            }
+        )
+    }
+}
+
 /// The free group on the letters `a`, `b`, ...: the freely reduced words,
 /// those without a letter next to its inverse.
 #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -780,6 +799,16 @@ mod tests {
             lhs.extend(powers(coefficient));
         }
         FreeGroupEquation::new(lhs, Vec::new())
+    }
+
+    #[test]
+    fn a_letter_prints_as_its_generator_or_its_inverse() {
+        let a = Letter {
+            generator: 'a',
+            inverted: false,
+        };
+        assert_eq!(a.to_string(), "a");
+        assert_eq!(a.inverse().to_string(), "a^-1");
     }
 
     #[test]

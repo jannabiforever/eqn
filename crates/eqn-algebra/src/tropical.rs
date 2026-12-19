@@ -214,7 +214,7 @@ impl<S: DiscreteTropicalSemiRing> Matrix<S> {
 
 /// The integers with a least element `-\infty` and a greatest element
 /// `+\infty`, in their order.
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum ExtendedInteger {
     /// `-\infty`, below every integer.
     NegativeInfinity,
