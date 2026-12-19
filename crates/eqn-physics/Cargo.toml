@@ -18,3 +18,6 @@ derive-where.workspace = true
 eqn-algebra.workspace = true
 eqn-clifford = { path = "../eqn-clifford" }
 eqn-core.workspace = true
+
+[dev-dependencies]
+eqn-poly.workspace = true
