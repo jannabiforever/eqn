@@ -3,7 +3,7 @@ use std::fmt;
 /// An untyped syntax tree. Operators are carried by their spelling: the
 /// [`Grammar`](crate::Grammar) decided how they parse, and the lowering
 /// decides what they mean.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum Ast {
     /// A literal, a numeral or text in braces, kept as written so the
     /// lowering decides how to read it.

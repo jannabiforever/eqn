@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use crate::Token;
 
 /// The side a chain of one infix operator groups toward.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Assoc {
     /// `a op b op c` reads as `(a op b) op c`.
     Left,
@@ -29,7 +29,7 @@ impl Assoc {
 /// LaTeX. The parser itself never looks at roles: they only describe the
 /// tree it builds. A symbol without a role is an operation with no
 /// standard notation.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Role {
     /// Infix `a + b`.
     Sum,
