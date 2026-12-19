@@ -4,7 +4,9 @@
 //! coordinates are names of its derivations: polynomials in symbols, with
 //! `\partial / \partial s`, are one such ring.
 
-use eqn_algebra::differential::{DerivationIndex, DifferentialRing};
+use std::fmt;
+
+use eqn_algebra::differential::{Composition, DerivationIndex, DifferentialRing};
 use eqn_algebra::field::Field;
 use eqn_algebra::matrix::Matrix;
 use eqn_algebra::ring::RingElem;
@@ -179,6 +181,23 @@ pub struct LegendreTransform<F: DifferentialRing> {
     pub velocities: Vec<RingElem<F>>,
 }
 
+/// Written `H = h; dq/dt = (v_1, ..., v_n)`.
+impl<F: DifferentialRing> fmt::Display for LegendreTransform<F>
+where
+    RingElem<F>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "H = {}; dq/dt = (", self.hamiltonian)?;
+        for (i, velocity) in self.velocities.iter().enumerate() {
+            if i > 0 {
+                f.write_str(", ")?;
+            }
+            write!(f, "{velocity}")?;
+        }
+        f.write_str(")")
+    }
+}
+
 /// A configuration space with generalized coordinates `q_i`, together with
 /// their velocities and accelerations as further independent variables of
 /// the ring of functions `F`.
@@ -334,6 +353,67 @@ impl<F: DifferentialRing> ConfigurationSpace<F> {
             .zip(generator)
             .map(|(momentum, xi)| F::multiply(momentum, xi.clone()))
             .fold(F::zero(), F::add)
+    }
+}
+
+impl<F: Composition> ConfigurationSpace<F>
+where
+    DerivationIndex<F>: Clone,
+{
+    /// The Lagrangian `l` of this space in the generalized coordinates of
+    /// `new`, for the point transformation that gives each coordinate
+    /// `q_i` of this space as the function `positions[i]` of the
+    /// coordinates `Q_j` of `new`:
+    ///
+    /// `q_i = positions_i(Q)`, `\dot{q}_i = \frac{d}{dt} positions_i` and
+    /// `\ddot{q}_i = \frac{d^2}{dt^2} positions_i`, with the time
+    /// derivatives taken in `new`.
+    ///
+    /// The Euler-Lagrange expressions are covariant under it:
+    /// `E'_j = \sum_i E_i (\partial q_i / \partial Q_j)`. `None` where a
+    /// substitution is undefined.
+    ///
+    /// # Panics
+    ///
+    /// If the number of positions is not the number of coordinates.
+    pub fn in_coordinates(
+        &self,
+        l: &RingElem<F>,
+        new: &Self,
+        positions: &[RingElem<F>],
+    ) -> Option<RingElem<F>> {
+        F::compose(l, &self.point_transformation(new, positions))
+    }
+
+    /// The substitution of a point transformation: each coordinate,
+    /// velocity and acceleration of this space as a function on `new`.
+    ///
+    /// # Panics
+    ///
+    /// If the number of positions is not the number of coordinates.
+    pub fn point_transformation(
+        &self,
+        new: &Self,
+        positions: &[RingElem<F>],
+    ) -> Vec<(DerivationIndex<F>, RingElem<F>)> {
+        assert_eq!(
+            positions.len(),
+            self.motions.len(),
+            "there is one position per coordinate"
+        );
+        self.motions
+            .iter()
+            .zip(positions)
+            .flat_map(|(motion, position)| {
+                let velocity = new.total_time_derivative(position);
+                let acceleration = new.total_time_derivative(&velocity);
+                [
+                    (motion.position.index().clone(), position.clone()),
+                    (motion.velocity.index().clone(), velocity),
+                    (motion.acceleration.index().clone(), acceleration),
+                ]
+            })
+            .collect()
     }
 }
 
@@ -867,5 +947,88 @@ mod tests {
             plane.legendre_transform(&fraction("vx^3 + vy^2"), &momenta),
             None
         );
+    }
+
+    #[test]
+    fn a_linear_change_of_coordinates_rewrites_the_lagrangian() {
+        let new = ConfigurationSpace::new([motion("u"), motion("v")]);
+        let l = f("vx^2 + vy^2 - 2 * x * y");
+        assert_eq!(
+            plane().in_coordinates(&l, &new, &[f("u + v"), f("u - v")]),
+            Some(f("2 * vu^2 + 2 * vv^2 - 2 * u^2 + 2 * v^2"))
+        );
+    }
+
+    #[test]
+    fn euler_lagrange_expressions_are_covariant_under_point_transformations() {
+        let old = plane();
+        let new = ConfigurationSpace::new([motion("u"), motion("v")]);
+        let positions = [f("u^2 - v^2"), f("2 * u * v + u")];
+        let substitution = old.point_transformation(&new, &positions);
+        for l in [
+            f("vx^2 + vy^2 - x^2 * y"),
+            f("x * vx * vy + y^3"),
+            f("vx^3 + x * y * vy^2"),
+        ] {
+            let transformed = old.in_coordinates(&l, &new, &positions).expect("defined");
+            let pulled_back: Vec<Function> = old
+                .euler_lagrange(&l)
+                .iter()
+                .map(|e| Functions::compose(e, &substitution).expect("defined"))
+                .collect();
+            for (j, expression) in new.euler_lagrange(&transformed).into_iter().enumerate() {
+                let index = new.motions()[j].position.index();
+                let expected = pulled_back
+                    .iter()
+                    .zip(&positions)
+                    .map(|(e, q)| e.clone() * Functions::derive(q.clone(), index))
+                    .fold(Function::zero(), |sum, term| sum + term);
+                assert_eq!(expression, expected);
+            }
+        }
+    }
+
+    #[test]
+    fn a_free_particle_in_rationally_parametrized_polar_coordinates() {
+        // x = r (1 - t^2) / (1 + t^2), y = 2 r t / (1 + t^2), so that t is
+        // the tangent of half the polar angle.
+        let old =
+            ConfigurationSpace::<Fractions>::new([rational_motion("x"), rational_motion("y")]);
+        let new =
+            ConfigurationSpace::<Fractions>::new([rational_motion("r"), rational_motion("t")]);
+        let l = fraction("vx^2 + vy^2");
+        assert_eq!(
+            old.in_coordinates(
+                &l,
+                &new,
+                &[
+                    ratio("r * (1 - t^2)", "1 + t^2"),
+                    ratio("2 * r * t", "1 + t^2")
+                ],
+            ),
+            Some(Fractions::add(
+                fraction("vr^2"),
+                ratio("4 * r^2 * vt^2", "(1 + t^2)^2")
+            ))
+        );
+    }
+
+    #[test]
+    fn a_substitution_with_a_vanishing_denominator_is_undefined() {
+        let line = ConfigurationSpace::<Fractions>::new([rational_motion("x")]);
+        let new = ConfigurationSpace::<Fractions>::new([rational_motion("u")]);
+        assert_eq!(
+            line.in_coordinates(&ratio("1", "x - 1"), &new, &[fraction("1")]),
+            None
+        );
+    }
+
+    #[test]
+    fn a_legendre_transform_prints_its_hamiltonian_and_velocities() {
+        let line = ConfigurationSpace::<Fractions>::new([rational_motion("q")]);
+        let transform = line
+            .legendre_transform(&fraction("vq^2 - q^2"), &[fraction("p")])
+            .expect("quadratic");
+        assert_eq!(transform.to_string(), "H = 1/4*p^2 + q^2; dq/dt = (1/2*p)");
     }
 }
