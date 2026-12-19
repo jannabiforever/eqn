@@ -36,6 +36,8 @@ pub mod number;
 /// Semirings, rings, their ideals and quotients, and the hierarchy of
 /// domains between rings and fields.
 pub mod ring;
+/// Truncated Laurent series over a commutative ring.
+pub mod series;
 /// Residuated semirings, the max-plus and min-plus semirings and their
 /// linear systems.
 pub mod tropical;
