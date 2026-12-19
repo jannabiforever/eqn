@@ -2,9 +2,10 @@
 //! vector squares to the scalar a quadratic form `Q` gives it, `v v = Q(v)`.
 //!
 //! [`Clifford`] is the relation as a structure. [`algebra::CliffordAlgebra`]
-//! is the algebra `Cl(V, Q)` of a [`form::QuadraticForm`] on the free module
-//! on symbols, and [`exterior::ExteriorAlgebra`] is the case `Q = 0`. Both
-//! have the [`blade::Blade`]s as a basis.
+//! is the algebra `Cl(V, Q)` of a [`form::QuadraticForm`] on a free module,
+//! and [`exterior::ExteriorAlgebra`] is the case `Q = 0`. Both
+//! have the [`blade::Blade`]s as a basis. The generators of `V` are any
+//! ordered type, symbols by default.
 //!
 //! **Experimental.** This crate ships so that it can be tried, but its API is
 //! not settled and may break in any release.
@@ -15,13 +16,13 @@ use eqn_algebra::algebra::Algebra;
 use eqn_algebra::module::{Module, ModuleElem, ModuleScalar};
 use eqn_algebra::ring::RingElem;
 
-/// The Clifford algebra of a quadratic form on the free module on symbols.
+/// The Clifford algebra of a quadratic form on a free module.
 pub mod algebra;
 /// Blades and the multivectors they span.
 pub mod blade;
 /// Exterior algebras.
 pub mod exterior;
-/// Quadratic forms on the free module on symbols.
+/// Quadratic forms on free modules.
 pub mod form;
 
 /// An algebra over a module `V` with a quadratic form `Q` that satisfies the

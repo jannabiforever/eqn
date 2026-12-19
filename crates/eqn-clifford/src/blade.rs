@@ -2,11 +2,11 @@
 //! are a basis of every Clifford algebra of a free module.
 
 use std::collections::BTreeSet;
+use std::fmt::Debug;
 
 use derive_where::derive_where;
 use eqn_algebra::module::free::{Vector, VectorAdd};
 use eqn_algebra::ring::RingElem;
-use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
 /// A finite set of generators, standing for the product
@@ -15,29 +15,45 @@ use eqn_core::symbol::Symbol;
 ///
 /// Which product is meant is not part of the blade: each algebra that has
 /// blades as a basis multiplies them by its own rule.
-#[derive_where(Clone, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
-pub struct Blade<D: Set>(BTreeSet<Symbol<D>>);
+#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive_where(Default)]
+pub struct Blade<B: Clone + Debug + Ord>(BTreeSet<B>);
 
-impl<D: Set> Blade<D> {
+impl<B: Clone + Debug + Ord> Blade<B> {
     /// The number of generators, the degree of the product.
     pub fn grade(&self) -> usize {
         self.0.len()
     }
 
     /// The generators, in increasing order.
-    pub fn generators(&self) -> impl DoubleEndedIterator<Item = &Symbol<D>> {
+    pub fn generators(&self) -> impl DoubleEndedIterator<Item = &B> {
         self.0.iter()
+    }
+
+    /// The product of a sequence of generators when distinct generators
+    /// anticommute and a repeated generator gives zero, as the sign and the
+    /// blade it is `\pm` of: `true` when the sign is negative. `None` when
+    /// a generator repeats, since then the product is zero.
+    ///
+    /// The sign is the parity of the permutation that sorts the sequence.
+    pub fn alternating(generators: impl IntoIterator<Item = B>) -> Option<(bool, Self)> {
+        generators
+            .into_iter()
+            .try_fold((false, Self::default()), |(odd, blade), generator| {
+                let (flip, blade) = blade.wedge(&Self::from(generator))?;
+                Some((odd != flip, blade))
+            })
     }
 
     /// The greatest generator and the blade of the others, or `None` for the
     /// empty blade.
-    pub(crate) fn split_last(mut self) -> Option<(Self, Symbol<D>)> {
+    pub(crate) fn split_last(mut self) -> Option<(Self, B)> {
         let last = self.0.pop_last()?;
         Some((self, last))
     }
 
     /// The blade with `generator` added to it.
-    pub(crate) fn with(mut self, generator: Symbol<D>) -> Self {
+    pub(crate) fn with(mut self, generator: B) -> Self {
         self.0.insert(generator);
         self
     }
@@ -71,25 +87,26 @@ impl<D: Set> Blade<D> {
 }
 
 /// The blade of one generator.
-impl<D: Set> From<Symbol<D>> for Blade<D> {
-    fn from(value: Symbol<D>) -> Self {
+impl<B: Clone + Debug + Ord> From<B> for Blade<B> {
+    fn from(value: B) -> Self {
         Self(BTreeSet::from([value]))
     }
 }
 
 /// The blade of the generators that occur, each once.
-impl<D: Set> FromIterator<Symbol<D>> for Blade<D> {
-    fn from_iter<I: IntoIterator<Item = Symbol<D>>>(iter: I) -> Self {
+impl<B: Clone + Debug + Ord> FromIterator<B> for Blade<B> {
+    fn from_iter<I: IntoIterator<Item = B>>(iter: I) -> Self {
         Self(iter.into_iter().collect())
     }
 }
 
 /// A finite sum of blades with coefficients in `R`: an element of a
-/// Clifford algebra over `R` of the free module on symbols.
-pub type Multivector<R> = Vector<R, Blade<RingElem<R>>>;
+/// Clifford algebra over `R` of the free module on the generators `B`,
+/// which are symbols unless named.
+pub type Multivector<R, B = Symbol<RingElem<R>>> = Vector<R, Blade<B>>;
 
 /// Addition of multivectors.
-pub type MultivectorAdd<R> = VectorAdd<R, Blade<RingElem<R>>>;
+pub type MultivectorAdd<R, B = Symbol<RingElem<R>>> = VectorAdd<R, Blade<B>>;
 
 #[cfg(test)]
 mod tests {
@@ -104,7 +121,7 @@ mod tests {
             (0..5)
                 .filter(|i| mask >> i & 1 == 1)
                 .map(|i| Symbol::<Z>::new(names[i]))
-                .collect::<Blade<Z>>()
+                .collect::<Blade<Symbol<Z>>>()
         };
 
         for left in 0..32u32 {
@@ -127,12 +144,38 @@ mod tests {
 
     #[test]
     fn splitting_off_the_last_generator_and_adding_it_back_gives_the_blade() {
-        let blade: Blade<Z> = ["a", "c", "b"].into_iter().map(Symbol::new).collect();
+        let blade: Blade<Symbol<Z>> = ["a", "c", "b"].into_iter().map(Symbol::new).collect();
         let (rest, last) = blade.clone().split_last().unwrap();
 
         assert_eq!(last, Symbol::new("c"));
         assert_eq!(rest.grade(), 2);
         assert_eq!(rest.with(last), blade);
         assert!(Blade::<Z>::default().split_last().is_none());
+    }
+
+    #[test]
+    fn the_alternating_product_carries_the_sign_of_the_sorting_permutation() {
+        let blade = |generators: &[u8]| generators.iter().copied().collect::<Blade<u8>>();
+        assert_eq!(
+            Blade::alternating([1u8, 2, 3]),
+            Some((false, blade(&[1, 2, 3])))
+        );
+        assert_eq!(
+            Blade::alternating([2u8, 1, 3]),
+            Some((true, blade(&[1, 2, 3])))
+        );
+        assert_eq!(
+            Blade::alternating([3u8, 1, 2]),
+            Some((false, blade(&[1, 2, 3])))
+        );
+        assert_eq!(
+            Blade::alternating([3u8, 2, 1]),
+            Some((true, blade(&[1, 2, 3])))
+        );
+        assert_eq!(Blade::alternating([1u8, 2, 1]), None);
+        assert_eq!(
+            Blade::<u8>::alternating([]),
+            Some((false, Blade::default()))
+        );
     }
 }

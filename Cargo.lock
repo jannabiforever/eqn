@@ -92,6 +92,7 @@ dependencies = [
  "derive-where",
  "eqn-algebra",
  "eqn-analysis",
+ "eqn-clifford",
  "eqn-core",
  "eqn-parser",
  "eqn-poly",
