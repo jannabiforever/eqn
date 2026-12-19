@@ -125,6 +125,7 @@ dependencies = [
  "eqn-clifford",
  "eqn-core",
  "eqn-parser",
+ "eqn-poly",
 ]
 
 [[package]]

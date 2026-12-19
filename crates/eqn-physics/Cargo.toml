@@ -20,3 +20,6 @@ eqn-algebra.workspace = true
 eqn-clifford.workspace = true
 eqn-core.workspace = true
 eqn-parser.workspace = true
+
+[dev-dependencies]
+eqn-poly.workspace = true
