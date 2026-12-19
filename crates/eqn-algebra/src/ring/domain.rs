@@ -1,3 +1,4 @@
+use std::fmt;
 use std::num::NonZeroUsize;
 
 use eqn_core::set::N;
@@ -114,6 +115,35 @@ impl<R: IntegralDomain + ?Sized> Factorization<R> {
             .into_iter()
             .flat_map(|(factor, multiplicity)| std::iter::repeat_n(factor, multiplicity.get()))
             .fold(self.unit, R::multiply)
+    }
+}
+
+/// The unit, then the factors as a product with `*`, and each multiplicity
+/// above one as a power. A factor that is not a single alphanumeric token is
+/// in parentheses; the unit is left out when it is one and some factor
+/// follows.
+impl<R: IntegralDomain + ?Sized> fmt::Display for Factorization<R>
+where
+    RingElem<R>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut parts = Vec::new();
+        if self.unit != R::one() || self.factors.is_empty() {
+            parts.push(self.unit.to_string());
+        }
+        for (factor, multiplicity) in &self.factors {
+            let text = factor.to_string();
+            let atom = !text.is_empty() && text.chars().all(|c| c.is_ascii_alphanumeric());
+            let base = match atom {
+                true => text,
+                false => format!("({text})"),
+            };
+            parts.push(match multiplicity.get() {
+                1 => base,
+                exponent => format!("{base}^{exponent}"),
+            });
+        }
+        f.write_str(&parts.join(" * "))
     }
 }
 
@@ -305,6 +335,27 @@ mod tests {
         } else {
             E::div_rem(a.clone(), d).1 == E::zero()
         }
+    }
+
+    #[test]
+    fn a_factorization_prints_its_unit_and_factors_as_a_product() {
+        let one = NonZeroUsize::new(1).unwrap();
+        let two = NonZeroUsize::new(2).unwrap();
+        let unit = Factorization::<Integers> {
+            unit: Z::from(-1),
+            factors: vec![(Z::from(2), one), (Z::from(3), two), (Z::from(-5), one)],
+        };
+        assert_eq!(unit.to_string(), "-1 * 2 * 3^2 * (-5)");
+        let monic = Factorization::<Integers> {
+            unit: Z::from(1),
+            factors: vec![(Z::from(2), one), (Z::from(3), one)],
+        };
+        assert_eq!(monic.to_string(), "2 * 3");
+        let trivial = Factorization::<Integers> {
+            unit: Z::from(1),
+            factors: Vec::new(),
+        };
+        assert_eq!(trivial.to_string(), "1");
     }
 
     #[test]

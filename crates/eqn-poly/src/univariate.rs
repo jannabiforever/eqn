@@ -22,7 +22,7 @@ use crate::{Monomial, Polynomial};
 /// An element of `R[x]` over a commutative ring `R`: its coefficients from
 /// the constant term to the leading one, which is never zero, so equality is
 /// equality of polynomials.
-#[derive_where::derive_where(Clone, Debug, Eq, PartialEq; RingElem<R>)]
+#[derive_where::derive_where(Clone, Debug, Eq, Hash, PartialEq; RingElem<R>)]
 #[derive_where(Default)]
 pub struct Univariate<R: CommutativeRing>(Vec<RingElem<R>>);
 
