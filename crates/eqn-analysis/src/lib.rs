@@ -7,7 +7,7 @@
 //! [`rewriter::ElementaryRewriter`] brings them to a canonical form.
 //! [`differential_equation::DifferentialEquation`] is an ordinary
 //! differential equation written in them, solved by the method for its
-//! class.
+//! class, and [`ElementaryExpr::series`] expands one into a Laurent series.
 //!
 //! **Experimental.** This crate ships so that it can be tried, but its API is
 //! not settled and may break in 0.2. It is expected to change more than the
@@ -38,6 +38,7 @@ mod parse;
 mod print;
 /// The rewriter that canonicalizes elementary expressions.
 pub mod rewriter;
+pub mod series;
 
 // NOTE: the crate README's examples compile as doctests.
 #[cfg(doctest)]

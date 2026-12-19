@@ -17,8 +17,9 @@ release. The rewriter applies the identities `exp(log(x)) = x` and
 `x x^-1 = 1` without stating the domain on which they hold. Integrals
 are evaluated for rational functions over the rationals and stay
 unevaluated otherwise, a differential equation outside the classes with
-a closed form here comes back as `unknown`, and series are outside the
-crate. The crate compiles on stable Rust.
+a closed form here comes back as `unknown`, and an expansion in a series
+is stated only where the coefficients are rational. The crate compiles on
+stable Rust.
 
 ## Install
 

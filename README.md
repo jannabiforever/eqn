@@ -43,7 +43,7 @@ EQN is pre-1.0: any release may change the public API.
 - The solvers handle one equation in one unknown: equations in a group,
   linear equations over a Euclidean domain, and polynomial equations whose
   roots lie in the coefficient ring. Systems of equations, matrices,
-  Groebner bases, algebraic numbers, series and integration are outside the
+  Groebner bases, algebraic numbers and integration are outside the
   library.
 - Expressions print through `Debug` only.
 
