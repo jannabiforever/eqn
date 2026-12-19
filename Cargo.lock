@@ -119,10 +119,12 @@ dependencies = [
 name = "eqn-physics"
 version = "0.1.1"
 dependencies = [
+ "anyhow",
  "derive-where",
  "eqn-algebra",
  "eqn-clifford",
  "eqn-core",
+ "eqn-parser",
 ]
 
 [[package]]

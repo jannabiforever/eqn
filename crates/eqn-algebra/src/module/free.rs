@@ -1,15 +1,16 @@
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
-use std::fmt::Debug;
+use std::fmt::{self, Debug};
 use std::marker::PhantomData;
 use std::ops::{Add, Neg};
 
 use eqn_core::op::BinaryOperator;
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
+use eqn_parser::{Ast, Grammar, ToAst};
 
 use super::{Module, ModuleElem, ModuleScalar};
-use crate::ring::{Ring, RingElem};
+use crate::ring::{Ring, RingElem, RingExpr};
 
 // ================================================================================
 // Vector
@@ -93,6 +94,36 @@ impl<R: Ring, B: Clone + Debug + Ord> Neg for Vector<R, B> {
 }
 
 impl<R: Ring, B: Clone + Debug + Ord> Set for Vector<R, B> {}
+
+/// The linear combination of the generators in the notation of a ring
+/// expression over `R`, in increasing order of the generators:
+/// `3*a - b`, and `0` for the zero vector.
+impl<R: Ring, B: Clone + Debug + Ord + ToAst> ToAst for Vector<R, B>
+where
+    RingElem<R>: fmt::Display,
+{
+    fn notation() -> anyhow::Result<Grammar> {
+        RingExpr::<R>::notation()
+    }
+
+    fn to_ast(&self) -> Ast {
+        RingExpr::<R>::combination(
+            self.0
+                .iter()
+                .map(|(generator, coefficient)| (generator.to_ast(), coefficient.clone())),
+        )
+    }
+}
+
+/// The linear combination of the generators, as [`ToAst`] writes it.
+impl<R: Ring, B: Clone + Debug + Ord + ToAst> fmt::Display for Vector<R, B>
+where
+    RingElem<R>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.write_source(f)
+    }
+}
 
 // ================================================================================
 // FreeModule
@@ -401,5 +432,33 @@ mod tests {
 
         assert_eq!(default.coefficient(&x), Z::from(1));
         assert_eq!(default.coefficient(&y), Z::ZERO);
+    }
+
+    #[test]
+    fn vectors_are_written_as_linear_combinations_of_their_generators() {
+        use eqn_core::print::ToMath;
+
+        type V = Vector<Integers>;
+        let vector = |terms: &[(&str, i32)]| -> V {
+            terms
+                .iter()
+                .map(|(name, c)| (Symbol::new(*name), Z::from(*c)))
+                .collect()
+        };
+        for (value, text, latex) in [
+            (vector(&[]), "0", "0"),
+            (vector(&[("a", 1)]), "a", "a"),
+            (vector(&[("a", -1)]), "-a", "-a"),
+            (vector(&[("a", 3), ("b", -1)]), "3*a - b", "3 a - b"),
+            (vector(&[("a", -2), ("b", 5)]), "-2*a + 5*b", "-2 a + 5 b"),
+            (
+                vector(&[("e_1", 2), ("e_2", 1)]),
+                "2*e_1 + e_2",
+                "2 e_{1} + e_{2}",
+            ),
+        ] {
+            assert_eq!(value.to_string(), text);
+            assert_eq!(value.latex().to_string(), latex);
+        }
     }
 }

@@ -225,6 +225,10 @@ fn every_node_prints_in_latex() {
         (Math::Join(vec![s("x"), s("y")]), "x \\vee y"),
         (Math::Meet(vec![s("x"), s("y")]), "x \\wedge y"),
         (Math::Complement(x()), "\\neg x"),
+        (
+            Math::Matrix(vec![vec![s("x"), n("0")], vec![n("1"), s("y")]]),
+            "\\begin{pmatrix} x & 0 \\\\ 1 & y \\end{pmatrix}",
+        ),
         (n("{0, 2}"), "\\left\\{0, 2\\right\\}"),
         (n("{}"), "\\emptyset"),
         (Math::Apply("exp".to_owned(), vec![s("x")]), "e^{x}"),

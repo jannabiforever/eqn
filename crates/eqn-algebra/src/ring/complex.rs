@@ -1,10 +1,12 @@
+use std::fmt;
 use std::marker::PhantomData;
 use std::ops::{Add, Mul, Neg};
 
 use eqn_core::op::BinaryOperator;
 use eqn_core::set::Set;
+use eqn_parser::{Ast, Grammar, ToAst};
 
-use crate::ring::{CommutativeRing, RingElem};
+use crate::ring::{CommutativeRing, RingElem, RingExpr};
 
 /// An element `a + b i` of `R[i] = R[x] / (x^2 + 1)`, the commutative ring
 /// `R` with a square root `i` of `-1` adjoined.
@@ -69,6 +71,34 @@ impl<R: CommutativeRing> Complex<R> {
 }
 
 impl<R: CommutativeRing> Set for Complex<R> {}
+
+/// `a + b*i` in the notation of a ring expression over `R`, with the
+/// adjoined root written `i`: `2 - 3*i`, `-i`, `5`.
+impl<R: CommutativeRing> ToAst for Complex<R>
+where
+    RingElem<R>: fmt::Display,
+{
+    fn notation() -> anyhow::Result<Grammar> {
+        RingExpr::<R>::notation()
+    }
+
+    fn to_ast(&self) -> Ast {
+        RingExpr::<R>::combination([
+            (Ast::Number("1".to_owned()), self.real.clone()),
+            (Ast::Ident("i".to_owned()), self.imaginary.clone()),
+        ])
+    }
+}
+
+/// `a + b*i`, as [`ToAst`] writes it.
+impl<R: CommutativeRing> fmt::Display for Complex<R>
+where
+    RingElem<R>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.write_source(f)
+    }
+}
 
 /// The sum, coefficient by coefficient.
 impl<R: CommutativeRing> Add for Complex<R> {
@@ -223,5 +253,28 @@ mod tests {
                 Complex::from_real(a.norm())
             );
         }
+    }
+
+    #[test]
+    fn gaussian_integers_are_written_with_the_root_named_i() {
+        for (value, text) in [
+            (gaussian(0, 0), "0"),
+            (gaussian(5, 0), "5"),
+            (gaussian(-5, 0), "-5"),
+            (gaussian(0, 1), "i"),
+            (gaussian(0, -1), "-i"),
+            (gaussian(0, 4), "4*i"),
+            (gaussian(2, -3), "2 - 3*i"),
+            (gaussian(-1, 1), "-1 + i"),
+        ] {
+            assert_eq!(value.to_string(), text);
+        }
+    }
+
+    #[test]
+    fn gaussian_integers_are_written_in_latex() {
+        use eqn_core::print::ToMath;
+        assert_eq!(gaussian(2, -3).latex().to_string(), "2 - 3 i");
+        assert_eq!(gaussian(0, -1).latex().to_string(), "-i");
     }
 }

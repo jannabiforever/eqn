@@ -2,12 +2,13 @@
 //! are a basis of every Clifford algebra of a free module.
 
 use std::collections::BTreeSet;
-use std::fmt::Debug;
+use std::fmt::{self, Debug};
 
 use derive_where::derive_where;
 use eqn_algebra::module::free::{Vector, VectorAdd};
 use eqn_algebra::ring::RingElem;
 use eqn_core::symbol::Symbol;
+use eqn_parser::{Assoc, Ast, Grammar, Role, ToAst};
 
 /// A finite set of generators, standing for the product
 /// `e_{i_1} \dots e_{i_k}` of its members in increasing order. The empty
@@ -83,6 +84,31 @@ impl<B: Clone + Debug + Ord> Blade<B> {
         let mut merged = self.0.clone();
         merged.extend(other.0.iter().cloned());
         Some((inversions % 2 == 1, Self(merged)))
+    }
+}
+
+/// The product of the generators in increasing order, written with `*`,
+/// and `1` for the empty blade: `a*b*c`.
+impl<B: Clone + Debug + Ord + ToAst> ToAst for Blade<B> {
+    fn notation() -> anyhow::Result<Grammar> {
+        Grammar::new()
+            .infix("*", 2, Assoc::Left)?
+            .role("*", Role::Product { commutative: false })
+    }
+
+    fn to_ast(&self) -> Ast {
+        self.0
+            .iter()
+            .map(ToAst::to_ast)
+            .reduce(|lhs, rhs| Ast::infix("*", lhs, rhs))
+            .unwrap_or_else(|| Ast::Number("1".to_owned()))
+    }
+}
+
+/// The product of the generators, as [`ToAst`] writes it.
+impl<B: Clone + Debug + Ord + ToAst> fmt::Display for Blade<B> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.write_source(f)
     }
 }
 
@@ -177,5 +203,29 @@ mod tests {
             Blade::<u8>::alternating([]),
             Some((false, Blade::default()))
         );
+    }
+
+    #[test]
+    fn multivectors_are_written_as_sums_of_products_of_generators() {
+        use eqn_algebra::number::{ZAdd, ZMul};
+        use eqn_core::print::ToMath;
+
+        let blade = |names: &[&str]| -> Blade<Symbol<Z>> {
+            names.iter().map(|name| Symbol::new(*name)).collect()
+        };
+        assert_eq!(blade(&[]).to_string(), "1");
+        assert_eq!(blade(&["b", "a", "c"]).to_string(), "a*b*c");
+
+        let x: Multivector<(ZAdd, ZMul)> = [
+            (blade(&[]), Z::from(3)),
+            (blade(&["a"]), Z::from(-1)),
+            (blade(&["a", "b"]), Z::from(2)),
+            (blade(&["a", "b", "c"]), Z::from(-4)),
+        ]
+        .into_iter()
+        .collect();
+        assert_eq!(x.to_string(), "3 - a + 2*a*b - 4*a*b*c");
+        assert_eq!(x.latex().to_string(), "3 - a + 2 a b - 4 a b c");
+        assert_eq!(Multivector::<(ZAdd, ZMul)>::zero().to_string(), "0");
     }
 }

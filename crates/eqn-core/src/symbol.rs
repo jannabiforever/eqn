@@ -26,6 +26,17 @@ impl<D: Set> Symbol<D> {
     }
 }
 
+/// A symbol is written as its name.
+impl<D: Set> eqn_parser::ToAst for Symbol<D> {
+    fn notation() -> anyhow::Result<eqn_parser::Grammar> {
+        Ok(eqn_parser::Grammar::new())
+    }
+
+    fn to_ast(&self) -> eqn_parser::Ast {
+        eqn_parser::Ast::Ident(self.name.clone())
+    }
+}
+
 impl<D: Set> AsRef<str> for Symbol<D> {
     fn as_ref(&self) -> &str {
         &self.name

@@ -1,7 +1,9 @@
+use std::fmt;
 use std::marker::PhantomData;
 use std::ops::{Add, Mul, Neg};
 
 use eqn_core::op::BinaryOperator;
+use eqn_core::print::{Math, ToMath};
 use eqn_core::set::Set;
 
 use crate::matrix::Matrix;
@@ -88,6 +90,26 @@ impl<R: SemiRing, const N: usize> SquareMatrix<R, N> {
 }
 
 impl<R: SemiRing, const N: usize> Set for SquareMatrix<R, N> {}
+
+/// The rows in brackets, as a [`Matrix`] is written: `[[1, 2], [3, 4]]`.
+impl<R: SemiRing, const N: usize> fmt::Display for SquareMatrix<R, N>
+where
+    RingElem<R>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+/// The matrix by its rows, as a [`Matrix`] lowers.
+impl<R: SemiRing, const N: usize> ToMath for SquareMatrix<R, N>
+where
+    RingElem<R>: fmt::Display,
+{
+    fn to_math(&self) -> Math {
+        self.0.to_math()
+    }
+}
 
 /// The sum, entry by entry.
 impl<R: SemiRing, const N: usize> Add for SquareMatrix<R, N> {
@@ -265,5 +287,28 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn square_matrices_are_written_by_rows_and_as_a_latex_matrix() {
+        use crate::ring::complex::{Complex, Complexes};
+
+        let a = matrix([[1, -2], [0, 4]]);
+        assert_eq!(a.to_string(), "[[1, -2], [0, 4]]");
+        assert_eq!(
+            a.latex().to_string(),
+            "\\begin{pmatrix} 1 & -2 \\\\ 0 & 4 \\end{pmatrix}"
+        );
+
+        let complex = |re: i32, im: i32| Complex::<Integers>::new(Z::from(re), Z::from(im));
+        let b = SquareMatrix::<Complexes<Integers>, 2>::from_rows([
+            [complex(0, -1), complex(2, 3)],
+            [complex(1, 0), complex(0, 0)],
+        ]);
+        assert_eq!(b.to_string(), "[[-i, 2 + 3*i], [1, 0]]");
+        assert_eq!(
+            b.latex().to_string(),
+            "\\begin{pmatrix} -i & 2 + 3 i \\\\ 1 & 0 \\end{pmatrix}"
+        );
     }
 }

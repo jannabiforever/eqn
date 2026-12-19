@@ -108,6 +108,8 @@ pub enum Math {
     Meet(Vec<Math>),
     /// The complement `\neg a` in a lattice.
     Complement(Box<Math>),
+    /// A matrix, by its rows.
+    Matrix(Vec<Vec<Math>>),
 }
 
 impl Math {
@@ -151,6 +153,7 @@ impl Math {
             Self::Join(operands) => p.join(p, operands, out),
             Self::Meet(operands) => p.meet(p, operands, out),
             Self::Complement(inner) => p.complement(p, inner, out),
+            Self::Matrix(rows) => p.matrix(p, rows, out),
         }
     }
 
@@ -573,6 +576,11 @@ pub trait Printer {
     /// See [`Math::Complement`].
     fn complement(&self, p: &dyn Printer, inner: &Math, out: &mut dyn fmt::Write) -> fmt::Result {
         self.fallback().complement(p, inner, out)
+    }
+
+    /// See [`Math::Matrix`].
+    fn matrix(&self, p: &dyn Printer, rows: &[Vec<Math>], out: &mut dyn fmt::Write) -> fmt::Result {
+        self.fallback().matrix(p, rows, out)
     }
 }
 
