@@ -1,13 +1,17 @@
+use std::fmt::Debug;
+use std::marker::PhantomData;
+
 use eqn_algebra::module::free::{FreeModule, Vector};
 use eqn_algebra::module::{Module, ModuleElem, ModuleScalar};
 use eqn_algebra::ring::{CommutativeRing, RingElem, SemiRing};
 use eqn_core::op::BinaryOperator;
+use eqn_core::symbol::Symbol;
 
 use crate::Clifford;
 use crate::blade::{Blade, Multivector, MultivectorAdd};
 
 /// The exterior algebra over the commutative ring `R` of the free module on
-/// the symbols of `R`'s domain.
+/// the generators `B`, which are symbols unless named.
 ///
 /// It is a [`Clifford`] algebra, the one whose quadratic form is zero, so
 /// that `v \cdot v = 0` and vectors anticommute. It is a helper for the
@@ -15,16 +19,18 @@ use crate::blade::{Blade, Multivector, MultivectorAdd};
 ///
 /// An element is a finite sum of blades with coefficients in `R`, and the
 /// product is [`ExteriorAlgebra::wedge`].
-pub struct ExteriorAlgebra<R: CommutativeRing>(std::marker::PhantomData<R>);
+pub struct ExteriorAlgebra<R: CommutativeRing, B: Clone + Debug + Ord = Symbol<RingElem<R>>>(
+    PhantomData<(R, B)>,
+);
 
-impl<R: CommutativeRing> ExteriorAlgebra<R> {
+impl<R: CommutativeRing, B: Clone + Debug + Ord> ExteriorAlgebra<R, B> {
     /// The product `l \wedge r`, the bilinear extension of the product of
     /// blades.
     ///
     /// It is associative with the empty blade as identity, distributes over
     /// addition, and is skew: a product of generators changes sign under an
     /// odd permutation of them and is zero when a generator repeats.
-    pub fn wedge(l: Exterior<R>, r: Exterior<R>) -> Exterior<R> {
+    pub fn wedge(l: Exterior<R, B>, r: Exterior<R, B>) -> Exterior<R, B> {
         l.coefficients()
             .flat_map(|(a, x)| r.coefficients().map(move |(b, y)| ((a, x), (b, y))))
             .filter_map(|((a, x), (b, y))| {
@@ -38,39 +44,39 @@ impl<R: CommutativeRing> ExteriorAlgebra<R> {
 
 /// An element of the exterior algebra: a finite sum of blades with
 /// coefficients in `R`.
-pub type Exterior<R> = Multivector<R>;
+pub type Exterior<R, B = Symbol<RingElem<R>>> = Multivector<R, B>;
 
 /// Addition of the exterior algebra.
-pub type ExteriorAdd<R> = MultivectorAdd<R>;
+pub type ExteriorAdd<R, B = Symbol<RingElem<R>>> = MultivectorAdd<R, B>;
 
 #[derive(BinaryOperator)]
-#[operator(domain = Exterior<R>, symbol = R::MUL_SYMBOL,
-           apply = ExteriorAlgebra::<R>::wedge,
+#[operator(domain = Exterior<R, B>, symbol = R::MUL_SYMBOL,
+           apply = ExteriorAlgebra::<R, B>::wedge,
            identity = Vector::generator(Blade::default()), associative)]
 /// Multiplication of the exterior algebra, the product of
 /// [`ExteriorAlgebra::wedge`].
-pub struct ExteriorMul<R: CommutativeRing>(std::marker::PhantomData<R>);
+pub struct ExteriorMul<R: CommutativeRing, B: Clone + Debug + Ord>(PhantomData<(R, B)>);
 
-impl<R: CommutativeRing> SemiRing for ExteriorAlgebra<R> {
-    type Domain = Exterior<R>;
-    type Addition = ExteriorAdd<R>;
-    type Multiplication = ExteriorMul<R>;
+impl<R: CommutativeRing, B: Clone + Debug + Ord> SemiRing for ExteriorAlgebra<R, B> {
+    type Domain = Exterior<R, B>;
+    type Addition = ExteriorAdd<R, B>;
+    type Multiplication = ExteriorMul<R, B>;
 }
 
-impl<R: CommutativeRing> Module for ExteriorAlgebra<R> {
+impl<R: CommutativeRing, B: Clone + Debug + Ord> Module for ExteriorAlgebra<R, B> {
     type Scalars = R;
-    type Domain = Exterior<R>;
-    type Addition = ExteriorAdd<R>;
+    type Domain = Exterior<R, B>;
+    type Addition = ExteriorAdd<R, B>;
     fn scale(s: ModuleScalar<Self>, x: ModuleElem<Self>) -> ModuleElem<Self> {
-        FreeModule::<R, Blade<RingElem<R>>>::scale(s, x)
+        FreeModule::<R, Blade<B>>::scale(s, x)
     }
 }
 
-impl<R: CommutativeRing> Clifford for ExteriorAlgebra<R> {
-    type Vectors = FreeModule<R>;
+impl<R: CommutativeRing, B: Clone + Debug + Ord> Clifford for ExteriorAlgebra<R, B> {
+    type Vectors = FreeModule<R, B>;
 
     fn vector(v: ModuleElem<Self::Vectors>) -> RingElem<Self> {
-        Exterior::from_iter(v.into_coefficients().map(|(g, c)| (Blade::from(g), c)))
+        Exterior::<R, B>::from_iter(v.into_coefficients().map(|(g, c)| (Blade::from(g), c)))
     }
 
     fn form(_: ModuleElem<Self::Vectors>) -> ModuleScalar<Self> {
@@ -100,7 +106,7 @@ mod tests {
             Symbol::new(name)
         }
 
-        fn blade(names: &[&str]) -> Blade<Z> {
+        fn blade(names: &[&str]) -> Blade<Symbol<Z>> {
             names.iter().copied().map(Self::generator).collect()
         }
 

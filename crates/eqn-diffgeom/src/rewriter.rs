@@ -1,5 +1,7 @@
 use eqn_algebra::differential::DifferentialRing;
+use eqn_algebra::module::free::Vector;
 use eqn_algebra::ring::{Ring, SemiRing};
+use eqn_clifford::blade::Blade;
 use eqn_core::rewriter::Rewriter;
 
 use crate::{Chart, DifferentialForm, Manifold, ZeroForm};
@@ -46,24 +48,6 @@ impl<M: Manifold> Term<M> {
             .collect()
     }
 
-    /// Sorts `atoms` with the permutation parity, dropping the term if two
-    /// atoms are equal (`dx \wedge dx = 0`).
-    fn canonical(mut self) -> Option<Self> {
-        let mut odd = false;
-        for i in 1..self.atoms.len() {
-            let mut j = i;
-            while j > 0 && self.atoms[j - 1] > self.atoms[j] {
-                self.atoms.swap(j - 1, j);
-                odd = !odd;
-                j -= 1;
-            }
-        }
-        if self.atoms.windows(2).any(|w| w[0] == w[1]) {
-            return None;
-        }
-        Some(if odd { self.negated() } else { self })
-    }
-
     /// The coefficient is dropped when it *is* the constant `ONE` and there
     /// is at least one wedge factor to carry the term.
     fn into_form(self, chart: &Chart<M>) -> DifferentialForm<M> {
@@ -91,19 +75,28 @@ impl<M: Manifold> Term<M> {
     /// Graded commutativity: sorts each term's wedge factors with the
     /// permutation sign (`dx \wedge dx = 0` drops the term), then sorts terms
     /// by their atoms and merges equal ones into a single coefficient.
+    ///
+    /// The sorted factors are a [`Blade`] of coordinate indices, and the
+    /// terms are a vector of the free module on blades, which is where equal
+    /// blades merge.
     fn canonicalize(ts: Vec<Self>) -> Vec<Self> {
-        let mut ts: Vec<Self> = ts.into_iter().filter_map(Self::canonical).collect();
-        ts.sort_by(|a, b| a.atoms.cmp(&b.atoms));
-        let mut merged: Vec<Self> = vec![];
-        for t in ts {
-            match merged.last_mut() {
-                Some(last) if last.atoms == t.atoms => {
-                    last.coeff = M::Functions::add(last.coeff.clone(), t.coeff);
-                }
-                _ => merged.push(t),
-            }
-        }
-        merged
+        ts.into_iter()
+            .filter_map(|t| {
+                let (odd, blade) = Blade::alternating(t.atoms)?;
+                let coeff = if odd {
+                    M::Functions::negate(t.coeff)
+                } else {
+                    t.coeff
+                };
+                Some((blade, coeff))
+            })
+            .collect::<Vector<M::Functions, Blade<usize>>>()
+            .into_coefficients()
+            .map(|(blade, coeff)| Self {
+                coeff,
+                atoms: blade.generators().copied().collect(),
+            })
+            .collect()
     }
 }
 
