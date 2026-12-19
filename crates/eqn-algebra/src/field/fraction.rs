@@ -18,7 +18,7 @@ use crate::ring::domain::{GcdDomain, IntegralDomain};
 /// The set of fractions `n / d` over an integral domain `R`: pairs of a
 /// numerator and a nonzero denominator, equal only when both components are.
 /// [`Frac<R>`] identifies the fractions with the same ratio.
-#[derive_where::derive_where(Clone, Debug, Eq, PartialEq; RingElem<R>)]
+#[derive_where::derive_where(Clone, Debug, Eq, Hash, PartialEq; RingElem<R>)]
 pub struct Fraction<R: IntegralDomain> {
     numerator: RingElem<R>,
     denominator: RingElem<R>,

@@ -16,7 +16,7 @@ pub mod square;
 /// `\bigcup_{m, n} R^{m \times n}`. Sum and product are defined between
 /// matrices whose shapes agree, and the elementary row operations are the
 /// invertible ones over any ring.
-#[derive_where::derive_where(Clone, Debug, Eq, PartialEq)]
+#[derive_where::derive_where(Clone, Debug, Eq, Hash, PartialEq; RingElem<R>)]
 pub struct Matrix<R: SemiRing> {
     cols: usize,
     rows: Vec<Vec<RingElem<R>>>,

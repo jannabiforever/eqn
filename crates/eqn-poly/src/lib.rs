@@ -78,7 +78,7 @@ pub struct ReadmeDoctests;
 
 /// A product of symbols of `D` with positive exponents; the empty product is
 /// `1`.
-#[derive_where::derive_where(Clone, Debug, Default, Eq, Ord, PartialEq, PartialOrd)]
+#[derive_where::derive_where(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct Monomial<D: Set>(BTreeMap<Symbol<D>, NonZeroUsize>);
 
 impl<D: Set> Monomial<D> {
@@ -131,7 +131,7 @@ impl<D: Set> Mul for Monomial<D> {
 /// An element of `R[x_1, ..., x_n]` on the symbols of `R`'s domain: a finite
 /// sum of monomials with nonzero coefficients, so equality is equality of
 /// polynomials.
-#[derive_where::derive_where(Clone, Debug, Eq, PartialEq; RingElem<R>)]
+#[derive_where::derive_where(Clone, Debug, Eq, Hash, PartialEq; RingElem<R>)]
 pub struct Polynomial<R: CommutativeRing> {
     constant: RingElem<R>,
     terms: BTreeMap<Monomial<R::Domain>, RingElem<R>>,

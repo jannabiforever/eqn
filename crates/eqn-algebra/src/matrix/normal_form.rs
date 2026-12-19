@@ -1,3 +1,4 @@
+use std::fmt;
 use std::marker::PhantomData;
 
 use eqn_core::quotient::NormalForm;
@@ -69,6 +70,16 @@ pub struct HermiteDecomposition<R: ResidueSystem> {
     transform: Matrix<R>,
     form: Matrix<R>,
     pivots: Vec<usize>,
+}
+
+/// `H = [...], U = [...]`: the normal form, then the transform.
+impl<R: ResidueSystem> fmt::Display for HermiteDecomposition<R>
+where
+    RingElem<R>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "H = {}, U = {}", self.form, self.transform)
+    }
 }
 
 impl<R: ResidueSystem> HermiteDecomposition<R> {
@@ -154,6 +165,21 @@ pub struct SmithDecomposition<R: EuclideanDomain> {
     left: Matrix<R>,
     form: Matrix<R>,
     right: Matrix<R>,
+}
+
+/// `D = [...], U = [...], V = [...]`: the normal form, then the two
+/// transforms.
+impl<R: EuclideanDomain> fmt::Display for SmithDecomposition<R>
+where
+    RingElem<R>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "D = {}, U = {}, V = {}",
+            self.form, self.left, self.right
+        )
+    }
 }
 
 impl<R: EuclideanDomain> SmithDecomposition<R> {
@@ -491,6 +517,19 @@ mod tests {
             diagonal[decomposition.rank()..]
                 .iter()
                 .all(|d| *d == Z::ZERO)
+        );
+    }
+
+    #[test]
+    fn the_decompositions_of_the_unit_matrix_print_their_three_factors() {
+        let one = matrix(&[[1]]);
+        assert_eq!(
+            one.hermite_decomposition().to_string(),
+            "H = [[1]], U = [[1]]"
+        );
+        assert_eq!(
+            one.smith_decomposition().to_string(),
+            "D = [[1]], U = [[1]], V = [[1]]"
         );
     }
 

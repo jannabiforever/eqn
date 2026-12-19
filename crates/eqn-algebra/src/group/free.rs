@@ -253,7 +253,7 @@ pub struct FreeGroupMul;
 
 /// A letter raised to an integer power: a factor of a side of an
 /// equation.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct Power {
     /// The letter, a generator or the unknown.
     pub base: char,
