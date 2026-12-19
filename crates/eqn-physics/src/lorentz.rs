@@ -3,6 +3,8 @@ use std::marker::PhantomData;
 use eqn_algebra::module::free::{FreeModule, Vector, VectorAdd};
 use eqn_algebra::module::{Module, ModuleElem, ModuleScalar};
 use eqn_algebra::ring::{CommutativeRing, RingElem};
+use eqn_clifford::algebra::CliffordAlgebra;
+use eqn_clifford::form::QuadraticForm;
 
 /// The four axes of Minkowski space: time, then the three of space.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -83,6 +85,24 @@ impl<R: CommutativeRing> Module for MinkowskiSpace<R> {
     }
 }
 
+/// The metric as a quadratic form on the axes: `Q(e_\mu) = \eta_{\mu\mu}`,
+/// and distinct axes are orthogonal.
+impl<R: CommutativeRing> QuadraticForm<R> for MinkowskiSpace<R> {
+    type Generator = Axis;
+
+    fn square(e: &Axis) -> RingElem<R> {
+        Self::signature(*e)
+    }
+
+    fn polar(_: &Axis, _: &Axis) -> RingElem<R> {
+        R::zero()
+    }
+}
+
+/// The spacetime algebra over `R`: the Clifford algebra of Minkowski space,
+/// of rank sixteen with the blades of the four axes as a basis.
+pub type SpacetimeAlgebra<R> = CliffordAlgebra<R, MinkowskiSpace<R>>;
+
 #[cfg(test)]
 mod tests {
     use eqn_algebra::number::{ZAdd, ZMul};
@@ -143,6 +163,38 @@ mod tests {
                     Space::square(&sum),
                     Space::square(&v) + Space::square(&w) + Z::from(2) * Space::inner(&v, &w)
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn the_quadratic_form_on_axes_evaluates_to_the_square() {
+        for v in samples() {
+            assert_eq!(
+                <Space as QuadraticForm<Integers>>::evaluate(&v),
+                Space::square(&v)
+            );
+        }
+    }
+
+    #[test]
+    fn axes_of_the_spacetime_algebra_square_to_the_signature_and_anticommute() {
+        type Spacetime = SpacetimeAlgebra<Integers>;
+        let e = |axis: Axis| -> eqn_clifford::blade::Multivector<Integers, Axis> {
+            Vector::generator(eqn_clifford::blade::Blade::from(axis))
+        };
+        for mu in Axis::ALL {
+            assert_eq!(
+                Spacetime::product(e(mu), e(mu)),
+                Spacetime::scale(Space::signature(mu), Spacetime::one())
+            );
+            for nu in Axis::ALL {
+                if mu != nu {
+                    assert_eq!(
+                        Spacetime::product(e(mu), e(nu)),
+                        Spacetime::scale(Z::from(-1), Spacetime::product(e(nu), e(mu)))
+                    );
+                }
             }
         }
     }

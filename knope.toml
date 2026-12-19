@@ -13,6 +13,7 @@ versioned_files = [
     # them; keep them in lockstep with the workspace version.
     { path = "Cargo.toml", dependency = "eqn-algebra" },
     { path = "Cargo.toml", dependency = "eqn-analysis" },
+    { path = "Cargo.toml", dependency = "eqn-clifford" },
     { path = "Cargo.toml", dependency = "eqn-core" },
     { path = "Cargo.toml", dependency = "eqn-diffgeom" },
     { path = "Cargo.toml", dependency = "eqn-macros" },

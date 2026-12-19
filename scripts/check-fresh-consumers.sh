@@ -16,7 +16,7 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 crates=("$@")
 if [ ${#crates[@]} -eq 0 ]; then
-    crates=(eqn-parser eqn-macros eqn-core eqn-algebra eqn-poly eqn-analysis eqn-diffgeom eqn)
+    crates=(eqn-parser eqn-macros eqn-core eqn-algebra eqn-poly eqn-analysis eqn-clifford eqn-diffgeom eqn)
 fi
 
 work=$(mktemp -d)

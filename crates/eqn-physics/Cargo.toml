@@ -16,5 +16,5 @@ workspace = true
 [dependencies]
 derive-where.workspace = true
 eqn-algebra.workspace = true
-eqn-clifford = { path = "../eqn-clifford" }
+eqn-clifford.workspace = true
 eqn-core.workspace = true

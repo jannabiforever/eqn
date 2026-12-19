@@ -5,8 +5,9 @@ use eqn_algebra::module::{Module, ModuleElem, ModuleScalar};
 use eqn_algebra::ring::complex::{Complex, Complexes};
 use eqn_algebra::ring::{CommutativeRing, RingElem, SemiRing};
 use eqn_clifford::Clifford;
+use eqn_clifford::blade::Multivector;
 
-use crate::lorentz::{Axis, FourVector, MinkowskiSpace};
+use crate::lorentz::{Axis, FourVector, MinkowskiSpace, SpacetimeAlgebra};
 
 /// A `4 \times 4` matrix over `R[i]`, an element of the Dirac algebra.
 pub type DiracMatrix<R> = SquareMatrix<Complexes<R>, 4>;
@@ -89,6 +90,17 @@ impl<R: CommutativeRing> DiracAlgebra<R> {
         )
     }
 
+    /// The matrix of an element of the spacetime algebra over `R[i]`: the
+    /// homomorphism of algebras that sends the axis `e_\mu` to
+    /// `\gamma_\mu`, and so a blade to the product of the gamma matrices
+    /// of its axes in increasing order.
+    ///
+    /// The trace of the matrix is four times the coefficient of the empty
+    /// blade.
+    pub fn represent(x: Multivector<Complexes<R>, Axis>) -> DiracMatrix<R> {
+        SpacetimeAlgebra::<Complexes<R>>::lift::<Self>(x)
+    }
+
     /// The conjugate transpose `m^\dagger`.
     pub fn hermitian_conjugate(m: &DiracMatrix<R>) -> DiracMatrix<R> {
         m.map(|entry| entry.clone().conjugate()).transpose()
@@ -147,8 +159,10 @@ impl<R: CommutativeRing> Clifford for DiracAlgebra<R> {
 #[cfg(test)]
 mod tests {
     use eqn_algebra::algebra::Algebra;
+    use eqn_algebra::module::free::Vector;
     use eqn_algebra::number::{ZAdd, ZMul};
     use eqn_algebra::ring::Ring;
+    use eqn_clifford::blade::Blade;
     use eqn_core::set::Z;
 
     use super::*;
@@ -157,6 +171,7 @@ mod tests {
     type Gaussian = Complexes<Integers>;
     type Dirac = DiracAlgebra<Integers>;
     type Space = MinkowskiSpace<Gaussian>;
+    type Spacetime = SpacetimeAlgebra<Gaussian>;
 
     fn complex(real: i32, imaginary: i32) -> Complex<Integers> {
         Complex::new(Z::from(real), Z::from(imaginary))
@@ -379,6 +394,98 @@ mod tests {
                     Dirac::adjoint(&Dirac::multiply(a.clone(), b.clone())),
                     Dirac::multiply(Dirac::adjoint(b), Dirac::adjoint(a))
                 );
+            }
+        }
+    }
+
+    fn multivectors() -> Vec<Multivector<Gaussian, Axis>> {
+        let term = |coefficient: (i32, i32), axes: &[Axis]| -> Multivector<Gaussian, Axis> {
+            [(
+                axes.iter().copied().collect(),
+                complex(coefficient.0, coefficient.1),
+            )]
+            .into_iter()
+            .collect()
+        };
+        let sum = |terms: Vec<Multivector<Gaussian, Axis>>| {
+            terms.into_iter().fold(Spacetime::zero(), Spacetime::add)
+        };
+        vec![
+            term((1, 0), &[]),
+            term((0, 1), &[Axis::Y]),
+            sum(vec![
+                term((2, -1), &[Axis::T]),
+                term((3, 0), &[Axis::X, Axis::Z]),
+            ]),
+            sum(vec![
+                term((1, 1), &[]),
+                term((-2, 0), &[Axis::T, Axis::X, Axis::Y]),
+                term((0, 5), &Axis::ALL),
+            ]),
+        ]
+    }
+
+    #[test]
+    fn the_representation_is_a_homomorphism_of_algebras() {
+        assert_eq!(Dirac::represent(Spacetime::one()), Dirac::one());
+        for x in multivectors() {
+            for y in multivectors() {
+                assert_eq!(
+                    Dirac::represent(Spacetime::multiply(x.clone(), y.clone())),
+                    Dirac::multiply(Dirac::represent(x.clone()), Dirac::represent(y.clone()))
+                );
+                assert_eq!(
+                    Dirac::represent(Spacetime::add(x.clone(), y.clone())),
+                    Dirac::add(Dirac::represent(x.clone()), Dirac::represent(y.clone()))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_representation_sends_vectors_to_slashed_matrices() {
+        for v in vectors() {
+            assert_eq!(
+                Dirac::represent(Spacetime::vector(v.clone())),
+                Dirac::slash(v)
+            );
+        }
+    }
+
+    #[test]
+    fn the_trace_of_a_represented_element_is_four_times_its_scalar_part() {
+        for x in multivectors() {
+            let scalar_part = x.coefficient(&Blade::default());
+            assert_eq!(
+                Dirac::represent(x).trace(),
+                Gaussian::multiply(complex(4, 0), scalar_part)
+            );
+        }
+    }
+
+    #[test]
+    fn the_sixteen_blades_are_represented_by_independent_matrices() {
+        // tr(\bar{a} b) of the matrices of two blades is zero unless the
+        // blades are equal, and then it is +4 or -4.
+        let blades: Vec<Blade<Axis>> = (0..16u8)
+            .map(|mask| {
+                Axis::ALL
+                    .into_iter()
+                    .enumerate()
+                    .filter(|(i, _)| mask >> i & 1 == 1)
+                    .map(|(_, axis)| axis)
+                    .collect()
+            })
+            .collect();
+        let matrix = |blade: &Blade<Axis>| Dirac::represent(Vector::generator(blade.clone()));
+        for a in &blades {
+            for b in &blades {
+                let trace = Dirac::multiply(Dirac::adjoint(&matrix(a)), matrix(b)).trace();
+                if a == b {
+                    assert!(trace == complex(4, 0) || trace == complex(-4, 0));
+                } else {
+                    assert_eq!(trace, complex(0, 0));
+                }
             }
         }
     }

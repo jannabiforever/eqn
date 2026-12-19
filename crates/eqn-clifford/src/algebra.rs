@@ -1,5 +1,5 @@
 //! The Clifford algebra `Cl(V, Q)` of a quadratic form `Q` on the free
-//! module `V` on symbols.
+//! module `V` on the generators of `Q`.
 //!
 //! The blades are a basis whatever `Q` is. The product sorts generators by
 //! the relations `f e = -e f + B(e, f)` for `e < f` and `e e = Q(e)`, with
@@ -11,14 +11,13 @@ use eqn_algebra::module::free::{FreeModule, Vector};
 use eqn_algebra::module::{Module, ModuleElem, ModuleScalar};
 use eqn_algebra::ring::{CommutativeRing, RingElem, SemiRing};
 use eqn_core::op::BinaryOperator;
-use eqn_core::symbol::Symbol;
 
 use crate::Clifford;
 use crate::blade::{Blade, Multivector, MultivectorAdd};
 use crate::form::QuadraticForm;
 
 /// The Clifford algebra over the commutative ring `R` of the quadratic form
-/// `Q` on the free module on the symbols of `R`'s domain.
+/// `Q` on the free module on the generators of `Q`.
 ///
 /// An element is a [`Multivector`], and the product is
 /// [`CliffordAlgebra::product`].
@@ -29,12 +28,16 @@ impl<R: CommutativeRing, Q: QuadraticForm<R>> CliffordAlgebra<R, Q> {
     ///
     /// It is associative with the empty blade as identity and distributes
     /// over addition. Two vectors satisfy `v w + w v = B(v, w)`.
-    pub fn product(l: Multivector<R>, r: Multivector<R>) -> Multivector<R> {
+    pub fn product(
+        l: Multivector<R, Q::Generator>,
+        r: Multivector<R, Q::Generator>,
+    ) -> Multivector<R, Q::Generator> {
         l.coefficients()
             .flat_map(|(a, x)| r.coefficients().map(move |(b, y)| ((a, x), (b, y))))
             .flat_map(|((a, x), (b, y))| {
                 let coefficient = R::multiply(x.clone(), y.clone());
-                let start: Multivector<R> = [(a.clone(), coefficient)].into_iter().collect();
+                let start: Multivector<R, Q::Generator> =
+                    [(a.clone(), coefficient)].into_iter().collect();
                 b.generators()
                     .fold(start, Self::times_generator)
                     .into_coefficients()
@@ -44,7 +47,7 @@ impl<R: CommutativeRing, Q: QuadraticForm<R>> CliffordAlgebra<R, Q> {
 
     /// The image of `x` under the automorphism that negates every vector:
     /// a blade of `k` generators is multiplied by `(-1)^k`.
-    pub fn grade_involution(x: Multivector<R>) -> Multivector<R> {
+    pub fn grade_involution(x: Multivector<R, Q::Generator>) -> Multivector<R, Q::Generator> {
         x.into_coefficients()
             .map(|(blade, coefficient)| {
                 let odd = blade.grade() % 2 == 1;
@@ -62,10 +65,11 @@ impl<R: CommutativeRing, Q: QuadraticForm<R>> CliffordAlgebra<R, Q> {
 
     /// The image of `x` under the antiautomorphism that fixes every vector:
     /// a product of vectors `v_1 \dots v_k` goes to `v_k \dots v_1`.
-    pub fn reversion(x: Multivector<R>) -> Multivector<R> {
+    pub fn reversion(x: Multivector<R, Q::Generator>) -> Multivector<R, Q::Generator> {
         x.into_coefficients()
             .flat_map(|(blade, coefficient)| {
-                let start: Multivector<R> = [(Blade::default(), coefficient)].into_iter().collect();
+                let start: Multivector<R, Q::Generator> =
+                    [(Blade::default(), coefficient)].into_iter().collect();
                 blade
                     .generators()
                     .rev()
@@ -75,8 +79,35 @@ impl<R: CommutativeRing, Q: QuadraticForm<R>> CliffordAlgebra<R, Q> {
             .collect()
     }
 
+    /// The image of `x` under the homomorphism to the Clifford algebra `A`
+    /// that the universal property of `Cl(V, Q)` gives: a blade
+    /// `e_1 \dots e_k` goes to the product of the `A`-vectors of its
+    /// generators, in increasing order.
+    ///
+    /// It is a homomorphism of algebras when the form of `A` on its vectors
+    /// is `Q`, which Rust cannot verify; on other algebras it is only
+    /// linear.
+    pub fn lift<A>(x: Multivector<R, Q::Generator>) -> RingElem<A>
+    where
+        A: Clifford<Scalars = R>,
+        A::Vectors: Module<Domain = Vector<R, Q::Generator>>,
+    {
+        x.into_coefficients()
+            .map(|(blade, coefficient)| {
+                let product = blade
+                    .generators()
+                    .map(|e| A::vector(Vector::generator(e.clone())))
+                    .fold(A::one(), A::multiply);
+                A::scale(coefficient, product)
+            })
+            .fold(A::zero(), A::add)
+    }
+
     /// `x e` for a generator `e`.
-    fn times_generator(x: Multivector<R>, e: &Symbol<RingElem<R>>) -> Multivector<R> {
+    fn times_generator(
+        x: Multivector<R, Q::Generator>,
+        e: &Q::Generator,
+    ) -> Multivector<R, Q::Generator> {
         x.into_coefficients()
             .flat_map(|(blade, coefficient)| {
                 Self::blade_times_generator(blade, e)
@@ -94,9 +125,9 @@ impl<R: CommutativeRing, Q: QuadraticForm<R>> CliffordAlgebra<R, Q> {
     /// - `f > e`: `p f e = -(p e) f + B(f, e) p`, and every blade of `p e`
     ///   holds only generators less than `f`.
     fn blade_times_generator(
-        blade: Blade<RingElem<R>>,
-        e: &Symbol<RingElem<R>>,
-    ) -> Vec<(Blade<RingElem<R>>, RingElem<R>)> {
+        blade: Blade<Q::Generator>,
+        e: &Q::Generator,
+    ) -> Vec<(Blade<Q::Generator>, RingElem<R>)> {
         let Some((rest, last)) = blade.clone().split_last() else {
             return vec![(Blade::from(e.clone()), R::one())];
         };
@@ -113,7 +144,7 @@ impl<R: CommutativeRing, Q: QuadraticForm<R>> CliffordAlgebra<R, Q> {
 }
 
 #[derive(BinaryOperator)]
-#[operator(domain = Multivector<R>, symbol = R::MUL_SYMBOL,
+#[operator(domain = Multivector<R, Q::Generator>, symbol = R::MUL_SYMBOL,
            apply = CliffordAlgebra::<R, Q>::product,
            identity = Vector::generator(Blade::default()), associative)]
 /// Multiplication of the Clifford algebra, the product of
@@ -121,23 +152,23 @@ impl<R: CommutativeRing, Q: QuadraticForm<R>> CliffordAlgebra<R, Q> {
 pub struct CliffordMul<R: CommutativeRing, Q: QuadraticForm<R>>(PhantomData<(R, Q)>);
 
 impl<R: CommutativeRing, Q: QuadraticForm<R>> SemiRing for CliffordAlgebra<R, Q> {
-    type Domain = Multivector<R>;
-    type Addition = MultivectorAdd<R>;
+    type Domain = Multivector<R, Q::Generator>;
+    type Addition = MultivectorAdd<R, Q::Generator>;
     type Multiplication = CliffordMul<R, Q>;
 }
 
 impl<R: CommutativeRing, Q: QuadraticForm<R>> Module for CliffordAlgebra<R, Q> {
     type Scalars = R;
-    type Domain = Multivector<R>;
-    type Addition = MultivectorAdd<R>;
+    type Domain = Multivector<R, Q::Generator>;
+    type Addition = MultivectorAdd<R, Q::Generator>;
 
     fn scale(s: ModuleScalar<Self>, x: ModuleElem<Self>) -> ModuleElem<Self> {
-        FreeModule::<R, Blade<RingElem<R>>>::scale(s, x)
+        FreeModule::<R, Blade<Q::Generator>>::scale(s, x)
     }
 }
 
 impl<R: CommutativeRing, Q: QuadraticForm<R>> Clifford for CliffordAlgebra<R, Q> {
-    type Vectors = FreeModule<R>;
+    type Vectors = FreeModule<R, Q::Generator>;
 
     fn vector(v: ModuleElem<Self::Vectors>) -> RingElem<Self> {
         v.into_coefficients()
@@ -155,7 +186,9 @@ mod tests {
     use eqn_algebra::algebra::Algebra;
     use eqn_algebra::matrix::Matrix;
     use eqn_algebra::number::{ZAdd, ZMul};
+    use eqn_algebra::ring::Ring;
     use eqn_core::set::Z;
+    use eqn_core::symbol::Symbol;
 
     use super::*;
     use crate::exterior::ExteriorAlgebra;
@@ -170,6 +203,8 @@ mod tests {
     struct Skew;
 
     impl QuadraticForm<Integers> for Skew {
+        type Generator = Symbol<Z>;
+
         fn square(e: &Symbol<Z>) -> Z {
             Z::from(match e.name() {
                 "a" => 1,
@@ -193,6 +228,8 @@ mod tests {
     struct Plane;
 
     impl QuadraticForm<Integers> for Plane {
+        type Generator = Symbol<Z>;
+
         fn square(_: &Symbol<Z>) -> Z {
             Z::from(1)
         }
@@ -425,5 +462,53 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn lifting_to_the_exterior_algebra_is_the_identity_for_the_zero_form() {
+        type Flat = CliffordAlgebra<Integers, ZeroForm<Integers>>;
+        for x in Samples::elements() {
+            assert_eq!(Flat::lift::<ExteriorAlgebra<Integers>>(x.clone()), x);
+        }
+    }
+
+    #[test]
+    fn lifting_to_the_algebra_itself_is_the_identity() {
+        for x in Samples::elements() {
+            assert_eq!(Cl::lift::<Cl>(x.clone()), x);
+        }
+    }
+
+    #[test]
+    fn generators_need_not_be_symbols() {
+        /// `Q(n) = n` on the generators `0, 1, 2, \dots`, orthogonal.
+        struct Diagonal;
+
+        impl QuadraticForm<Integers> for Diagonal {
+            type Generator = u8;
+
+            fn square(e: &u8) -> Z {
+                Z::from(*e)
+            }
+
+            fn polar(_: &u8, _: &u8) -> Z {
+                Z::ZERO
+            }
+        }
+
+        type Numbered = CliffordAlgebra<Integers, Diagonal>;
+        let e = |n: u8| Numbered::vector(Vector::generator(n));
+        assert_eq!(
+            Numbered::product(e(3), e(3)),
+            Numbered::from_scalar(Z::from(3))
+        );
+        assert_eq!(
+            Numbered::product(e(2), e(1)),
+            Numbered::negate(Numbered::product(e(1), e(2)))
+        );
+        assert_eq!(
+            Numbered::product(e(1), e(2)),
+            Vector::generator([1, 2].into_iter().collect::<Blade<u8>>())
+        );
     }
 }
