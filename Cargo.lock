@@ -123,6 +123,7 @@ dependencies = [
  "eqn-algebra",
  "eqn-clifford",
  "eqn-core",
+ "eqn-poly",
 ]
 
 [[package]]
