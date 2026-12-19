@@ -17,10 +17,15 @@ use std::marker::PhantomData;
 use std::num::NonZeroUsize;
 use std::ops::{Add, Mul, Neg};
 
-use eqn_algebra::differential::{Additive, Commuting, Derivation, DifferentialRing, Leibniz};
+use eqn_algebra::differential::{
+    Additive, Commuting, Composition, Derivation, DifferentialRing, Leibniz, RationalComposition,
+};
+use eqn_algebra::field::fraction::{Frac, Fraction, FractionField};
 use eqn_algebra::module::{Module, ModuleElem, ModuleScalar};
+use eqn_algebra::ring::domain::GcdDomain;
 use eqn_algebra::ring::{CommutativeRing, RingElem, RingExpr, SemiRing};
 use eqn_core::op::BinaryOperator;
+use eqn_core::quotient::Quotient;
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
@@ -355,6 +360,67 @@ impl<R: CommutativeRing> DifferentialRing for PolynomialRing<R> {
     type Derivation = PartialDerivative<R>;
 }
 
+impl<R: CommutativeRing> Polynomial<R> {
+    /// The image under the ring homomorphism to `A` that is `constant` on
+    /// the coefficients and sends the symbol `s` to `point(s)`.
+    fn image<A: CommutativeRing>(
+        &self,
+        constant: impl Fn(RingElem<R>) -> RingElem<A>,
+        point: impl Fn(&Symbol<R::Domain>) -> RingElem<A>,
+    ) -> RingElem<A> {
+        self.terms
+            .iter()
+            .map(|(monomial, coefficient)| {
+                monomial
+                    .0
+                    .iter()
+                    .flat_map(|(symbol, exponent)| std::iter::repeat_n(symbol, exponent.get()))
+                    .fold(constant(coefficient.clone()), |product, symbol| {
+                        A::multiply(product, point(symbol))
+                    })
+            })
+            .fold(constant(self.constant.clone()), A::add)
+    }
+}
+
+/// Polynomials compose by substituting polynomials for symbols, and
+/// substituting never fails.
+impl<R: CommutativeRing> Composition for PolynomialRing<R> {
+    fn compose(
+        f: &Polynomial<R>,
+        substitution: &[(Symbol<R::Domain>, Polynomial<R>)],
+    ) -> Option<Polynomial<R>> {
+        Some(f.image::<Self>(Polynomial::constant, |symbol| {
+            substitution
+                .iter()
+                .find(|(index, _)| index == symbol)
+                .map_or_else(|| Polynomial::from(symbol.clone()), |(_, g)| g.clone())
+        }))
+    }
+}
+
+/// Polynomials take fractions of polynomials for their symbols.
+impl<R: GcdDomain> RationalComposition for PolynomialRing<R> {
+    fn compose_fractions(
+        f: &Polynomial<R>,
+        substitution: &[(Symbol<R::Domain>, Frac<Self>)],
+    ) -> Option<Frac<Self>> {
+        let included = |p: Polynomial<R>| Quotient::new(Fraction::integral(p));
+        Some(f.image::<FractionField<Self>>(
+            |c| included(Polynomial::constant(c)),
+            |symbol| {
+                substitution
+                    .iter()
+                    .find(|(index, _)| index == symbol)
+                    .map_or_else(
+                        || included(Polynomial::from(symbol.clone())),
+                        |(_, g)| g.clone(),
+                    )
+            },
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use eqn_algebra::algebra::Algebra;
@@ -486,6 +552,79 @@ mod tests {
         assert_eq!(
             Poly::derive(p.clone() * q.clone(), &xs()),
             Poly::derive(p.clone(), &xs()) * q.clone() + p * Poly::derive(q, &xs())
+        );
+    }
+
+    #[test]
+    fn composition_substitutes_simultaneously_and_fixes_unlisted_symbols() {
+        type P = Polynomial<(ZAdd, ZMul)>;
+        let p = |source: &str| source.parse::<P>().expect("a polynomial");
+        let x = Symbol::<Z>::new("x");
+        let y = Symbol::<Z>::new("y");
+        assert_eq!(
+            PolynomialRing::compose(&p("x^2 * y + z + 3"), &[(x, p("y")), (y, p("x + 1"))]),
+            Some(p("y^2 * (x + 1) + z + 3"))
+        );
+    }
+
+    #[test]
+    fn composition_is_a_ring_homomorphism_obeying_the_chain_rule() {
+        type R = PolynomialRing<(ZAdd, ZMul)>;
+        let p = |source: &str| {
+            source
+                .parse::<Polynomial<(ZAdd, ZMul)>>()
+                .expect("a polynomial")
+        };
+        let symbols = ["x", "y", "z"].map(Symbol::<Z>::new);
+        let g = [p("x * y - z"), p("y^2 + 2"), p("z")];
+        let substitution: Vec<_> = symbols
+            .iter()
+            .cloned()
+            .zip(g.iter().cloned())
+            .take(2)
+            .collect();
+        let compose = |f: &Polynomial<(ZAdd, ZMul)>| R::compose(f, &substitution).expect("defined");
+        let samples = [
+            p("x^2 * y + z"),
+            p("x * y * z - 4 * y^3"),
+            p("7"),
+            p("z^2 - x"),
+        ];
+        for a in &samples {
+            for b in &samples {
+                assert_eq!(compose(&(a.clone() + b.clone())), compose(a) + compose(b));
+                assert_eq!(compose(&(a.clone() * b.clone())), compose(a) * compose(b));
+            }
+            for j in &symbols {
+                let chain = symbols
+                    .iter()
+                    .zip(&g)
+                    .map(|(i, g_i)| compose(&R::derive(a.clone(), i)) * R::derive(g_i.clone(), j))
+                    .fold(Polynomial::zero(), |sum, term| sum + term);
+                assert_eq!(R::derive(compose(a), j), chain);
+            }
+        }
+    }
+
+    #[test]
+    fn rational_functions_compose_where_the_denominator_survives() {
+        use eqn_algebra::number::{QAdd, QMul};
+        type P = PolynomialRing<(QAdd, QMul)>;
+        type K = FractionField<P>;
+        let ratio = |n: &str, d: &str| -> Frac<P> {
+            Quotient::new(Fraction::new(
+                n.parse().expect("a polynomial"),
+                d.parse().expect("a polynomial"),
+            ))
+        };
+        let x = Symbol::new("x");
+        assert_eq!(
+            K::compose(&ratio("x + 1", "x - 1"), &[(x.clone(), ratio("1", "y"))]),
+            Some(ratio("1 + y", "1 - y"))
+        );
+        assert_eq!(
+            K::compose(&ratio("1", "x - 1"), &[(x, ratio("y", "y"))]),
+            None
         );
     }
 }

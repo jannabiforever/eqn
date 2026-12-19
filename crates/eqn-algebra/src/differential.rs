@@ -6,7 +6,7 @@ use eqn_core::set::Set;
 use crate::field::Field;
 use crate::field::fraction::{Frac, FracAdd, FracMul, Fraction, FractionField};
 use crate::ring::domain::GcdDomain;
-use crate::ring::{CommutativeRing, RingAdd, RingElem, RingMul};
+use crate::ring::{CommutativeRing, RingAdd, RingElem, RingMul, SemiRing};
 
 // ================================================================================
 // Derivations
@@ -85,6 +85,41 @@ pub trait DifferentialField: DifferentialRing + Field {}
 impl<F: DifferentialRing + Field> DifferentialField for F {}
 
 // ================================================================================
+// Composition
+// ================================================================================
+
+/// A differential ring of functions of the variables its derivations are
+/// named by, closed under substitution for those variables.
+///
+/// A substitution lists pairs `(i, g_i)`. It is simultaneous, it fixes
+/// the constants and the variables it does not list, and it uses the
+/// first pair where an index is listed twice. Substituting is a ring
+/// homomorphism where it is defined, and it obeys the chain rule
+/// `\partial_j (f \circ g) =
+/// \sum_i ((\partial_i f) \circ g) (\partial_j g_i)`, the sum over all
+/// variables with `g_i = x_i` for the unlisted ones.
+pub trait Composition: DifferentialRing {
+    /// `f \circ g`, the image of `f` under the substitution. `None` where
+    /// it is undefined, as when a denominator becomes zero.
+    fn compose(
+        f: &RingElem<Self>,
+        substitution: &[(DerivationIndex<Self>, RingElem<Self>)],
+    ) -> Option<RingElem<Self>>;
+}
+
+/// A domain whose elements can be composed with fractions of its
+/// elements, with values in its field of fractions. This is what lets
+/// the field of fractions compose.
+pub trait RationalComposition: Composition + GcdDomain + Sized {
+    /// `f \circ g` for a substitution of fractions. `None` where it is
+    /// undefined.
+    fn compose_fractions(
+        f: &RingElem<Self>,
+        substitution: &[(DerivationIndex<Self>, Frac<Self>)],
+    ) -> Option<Frac<Self>>;
+}
+
+// ================================================================================
 // The field of fractions of a differential ring
 // ================================================================================
 
@@ -118,4 +153,15 @@ impl<R: DifferentialRing + GcdDomain> Commuting for QuotientRule<R> {}
 /// rule.
 impl<R: DifferentialRing + GcdDomain> DifferentialRing for FractionField<R> {
     type Derivation = QuotientRule<R>;
+}
+
+/// Rational functions compose where the denominator does not vanish:
+/// `(n / d) \circ g = (n \circ g) / (d \circ g)`.
+impl<R: RationalComposition> Composition for FractionField<R> {
+    fn compose(f: &Frac<R>, substitution: &[(DerivationIndex<R>, Frac<R>)]) -> Option<Frac<R>> {
+        let fraction = f.representative();
+        let numerator = R::compose_fractions(fraction.numerator(), substitution)?;
+        let denominator = R::compose_fractions(fraction.denominator(), substitution)?;
+        (denominator != Self::zero()).then(|| Self::multiply(numerator, Self::invert(denominator)))
+    }
 }
