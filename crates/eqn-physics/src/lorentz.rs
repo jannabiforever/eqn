@@ -1,3 +1,4 @@
+use std::fmt;
 use std::marker::PhantomData;
 
 use eqn_algebra::module::free::{FreeModule, Vector, VectorAdd};
@@ -5,6 +6,7 @@ use eqn_algebra::module::{Module, ModuleElem, ModuleScalar};
 use eqn_algebra::ring::{CommutativeRing, RingElem};
 use eqn_clifford::algebra::CliffordAlgebra;
 use eqn_clifford::form::QuadraticForm;
+use eqn_parser::{Ast, Grammar, ToAst};
 
 /// The four axes of Minkowski space: time, then the three of space.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -26,6 +28,32 @@ impl Axis {
     /// Whether the axis is the time axis.
     pub fn is_time(self) -> bool {
         self == Self::T
+    }
+}
+
+/// The basis vector of the axis: `e_t`, `e_x`, `e_y` or `e_z`.
+impl ToAst for Axis {
+    fn notation() -> anyhow::Result<Grammar> {
+        Ok(Grammar::new())
+    }
+
+    fn to_ast(&self) -> Ast {
+        Ast::Ident(
+            match self {
+                Self::T => "e_t",
+                Self::X => "e_x",
+                Self::Y => "e_y",
+                Self::Z => "e_z",
+            }
+            .to_owned(),
+        )
+    }
+}
+
+/// The basis vector of the axis, as [`ToAst`] writes it.
+impl fmt::Display for Axis {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.write_source(f)
     }
 }
 
@@ -197,5 +225,22 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn four_vectors_and_spacetime_multivectors_are_written_on_the_axes() {
+        use eqn_core::print::ToMath;
+
+        let p = vector([5, -3, 0, 1]);
+        assert_eq!(p.to_string(), "5*e_t - 3*e_x + e_z");
+        assert_eq!(p.latex().to_string(), "5 e_{t} - 3 e_{x} + e_{z}");
+
+        type Spacetime = SpacetimeAlgebra<Integers>;
+        let e = |axis: Axis| -> eqn_clifford::blade::Multivector<Integers, Axis> {
+            Vector::generator(eqn_clifford::blade::Blade::from(axis))
+        };
+        let bivector = Spacetime::product(e(Axis::X), e(Axis::T));
+        assert_eq!(bivector.to_string(), "-e_t*e_x");
+        assert_eq!(Spacetime::product(e(Axis::X), e(Axis::X)).to_string(), "-1");
     }
 }

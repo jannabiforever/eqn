@@ -1,8 +1,11 @@
 use std::fmt;
 
+use eqn_core::print::{Math, ToMath};
+use eqn_parser::{Assoc, ToAst};
+
 use crate::field::Field;
 use crate::ring::domain::EuclideanDomain;
-use crate::ring::{RingElem, SemiRing};
+use crate::ring::{RingElem, SemiRing, SemiRingExpr};
 
 /// The Hermite and Smith normal forms of a matrix over a Euclidean domain.
 pub mod normal_form;
@@ -38,6 +41,41 @@ where
             f.write_str("]")?;
         }
         f.write_str("]")
+    }
+}
+
+/// The matrix by its rows, for a [`Printer`](eqn_core::print::Printer):
+/// in LaTeX, a `pmatrix`.
+///
+/// An entry is read as a ring expression where its text is one, so that
+/// `3*x^2` is written as mathematics, and is kept as text otherwise.
+impl<R: SemiRing> ToMath for Matrix<R>
+where
+    RingElem<R>: fmt::Display,
+{
+    fn to_math(&self) -> Math {
+        Math::Matrix(
+            self.rows
+                .iter()
+                .map(|row| row.iter().map(Self::entry_math).collect())
+                .collect(),
+        )
+    }
+}
+
+impl<R: SemiRing> Matrix<R>
+where
+    RingElem<R>: fmt::Display,
+{
+    fn entry_math(entry: &RingElem<R>) -> Math {
+        let text = entry.to_string();
+        SemiRingExpr::<R>::notation()
+            .and_then(|grammar| grammar.infix("-", 1, Assoc::Left))
+            .and_then(|grammar| {
+                let ast = grammar.parse(&text)?;
+                Ok(Math::from_ast(&ast, &grammar))
+            })
+            .unwrap_or(Math::Number(text))
     }
 }
 

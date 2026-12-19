@@ -217,7 +217,7 @@ impl Printer for LatexPrinter {
     fn precedence(&self, p: &dyn Printer, math: &Math) -> Precedence {
         match math {
             Math::Number(text) => Precedence::of_leaf(text),
-            Math::Symbol(_) | Math::Differential(_) => Precedence::Atom,
+            Math::Symbol(_) | Math::Differential(_) | Math::Matrix(_) => Precedence::Atom,
             Math::Apply(name, _) if name == "exp" && self.exp_as_power => Precedence::Power,
             Math::Apply(..) => Precedence::Atom,
             Math::Neg(_) => Precedence::Prefix,
@@ -509,5 +509,21 @@ impl Printer for LatexPrinter {
             out.write_str("\\neg ")?;
             p.operand(p, inner, Precedence::Prefix, out)
         }
+    }
+
+    /// The rows in a `pmatrix` environment: entries separated by `&` and
+    /// rows by `\\`.
+    fn matrix(&self, p: &dyn Printer, rows: &[Vec<Math>], out: &mut dyn fmt::Write) -> fmt::Result {
+        out.write_str("\\begin{pmatrix}")?;
+        for (i, row) in rows.iter().enumerate() {
+            out.write_str(if i > 0 { " \\\\ " } else { " " })?;
+            for (j, entry) in row.iter().enumerate() {
+                if j > 0 {
+                    out.write_str(" & ")?;
+                }
+                entry.write(p, out)?;
+            }
+        }
+        out.write_str(" \\end{pmatrix}")
     }
 }

@@ -1,11 +1,14 @@
+use std::fmt;
 use std::marker::PhantomData;
 use std::ops::{Add, Neg};
 
+use eqn_algebra::matrix::Matrix;
 use eqn_algebra::matrix::square::SquareMatrix;
 use eqn_algebra::module::{Module, ModuleElem, ModuleScalar};
 use eqn_algebra::ring::complex::{Complex, Complexes};
-use eqn_algebra::ring::{CommutativeRing, SemiRing};
+use eqn_algebra::ring::{CommutativeRing, RingElem, SemiRing};
 use eqn_core::op::BinaryOperator;
+use eqn_core::print::{Math, ToMath};
 use eqn_core::set::Set;
 
 use crate::dirac::DiracMatrix;
@@ -50,6 +53,34 @@ impl<R: CommutativeRing> DiracSpinor<R> {
 }
 
 impl<R: CommutativeRing> Set for DiracSpinor<R> {}
+
+impl<R: CommutativeRing> DiracSpinor<R> {
+    /// The spinor as a matrix of one column.
+    pub fn column(&self) -> Matrix<Complexes<R>> {
+        Matrix::from_rows(self.0.iter().map(|c| vec![c.clone()]).collect())
+    }
+}
+
+/// The column as a matrix is written, one component per row:
+/// `[[1], [0], [i], [0]]`.
+impl<R: CommutativeRing> fmt::Display for DiracSpinor<R>
+where
+    RingElem<R>: fmt::Display,
+{
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.column().fmt(f)
+    }
+}
+
+/// The column, for a printer: in LaTeX a `pmatrix` of one column.
+impl<R: CommutativeRing> ToMath for DiracSpinor<R>
+where
+    RingElem<R>: fmt::Display,
+{
+    fn to_math(&self) -> Math {
+        self.column().to_math()
+    }
+}
 
 /// The sum, component by component.
 impl<R: CommutativeRing> Add for DiracSpinor<R> {
@@ -372,5 +403,23 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn spinors_and_dirac_matrices_are_written_as_matrices() {
+        let u = spinor([(1, 0), (0, 0), (0, -1), (2, 3)]);
+        assert_eq!(u.to_string(), "[[1], [0], [-i], [2 + 3*i]]");
+        assert_eq!(
+            u.latex().to_string(),
+            "\\begin{pmatrix} 1 \\\\ 0 \\\\ -i \\\\ 2 + 3 i \\end{pmatrix}"
+        );
+        assert_eq!(
+            Dirac::gamma(Axis::Y).to_string(),
+            "[[0, 0, 0, -i], [0, 0, i, 0], [0, i, 0, 0], [-i, 0, 0, 0]]"
+        );
+        assert_eq!(
+            Dirac::gamma(Axis::T).latex().to_string(),
+            "\\begin{pmatrix} 1 & 0 & 0 & 0 \\\\ 0 & 1 & 0 & 0 \\\\ 0 & 0 & -1 & 0 \\\\ 0 & 0 & 0 & -1 \\end{pmatrix}"
+        );
     }
 }

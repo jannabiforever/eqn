@@ -94,6 +94,78 @@ where
     }
 }
 
+impl<R: Ring> RingExpr<R>
+where
+    RingElem<R>: fmt::Display,
+{
+    /// The factors of `ast` where it is a product written with
+    /// [`SemiRing::MUL_SYMBOL`], and `ast` alone otherwise.
+    fn product_factors(ast: Ast) -> Vec<Ast> {
+        match ast {
+            Ast::Infix(op, lhs, rhs) if op == R::MUL_SYMBOL => {
+                let mut factors = Self::product_factors(*lhs);
+                factors.extend(Self::product_factors(*rhs));
+                factors
+            }
+            ast => vec![ast],
+        }
+    }
+
+    /// The linear combination `\sum_k c_k b_k` in the notation of a ring
+    /// expression, for basis elements `b_k` given as syntax and
+    /// coefficients `c_k`: `3*a - b + 2`.
+    ///
+    /// A term with a zero coefficient is left out, a coefficient one is
+    /// not written, a coefficient whose text begins with a minus sign makes
+    /// its term a difference, and the basis element written `1` leaves the
+    /// coefficient alone. A basis element that is a product joins the
+    /// product of its term. Without terms it is the literal zero.
+    pub fn combination(terms: impl IntoIterator<Item = (Ast, RingElem<R>)>) -> Ast {
+        let unit = Ast::Number("1".to_owned());
+        let negated = |ast: Ast| Ast::Prefix(R::SUB_SYMBOL.to_owned(), Box::new(ast));
+        terms
+            .into_iter()
+            .filter(|(_, coefficient)| *coefficient != R::zero())
+            .map(|(basis, coefficient)| {
+                let basis_is_unit = basis == unit;
+                let basis = Self::product_factors(basis);
+                if coefficient == R::one() {
+                    return (false, basis);
+                }
+                if coefficient == R::negate(R::one()) {
+                    return (true, basis);
+                }
+                let (negative, magnitude) = match Ast::literal_of(&coefficient, R::SUB_SYMBOL) {
+                    Ast::Prefix(_, magnitude) => (true, *magnitude),
+                    magnitude => (false, magnitude),
+                };
+                if basis_is_unit {
+                    (negative, vec![magnitude])
+                } else {
+                    (negative, std::iter::once(magnitude).chain(basis).collect())
+                }
+            })
+            .fold(None, |sum, (negative, mut factors)| {
+                // NOTE: a leading minus sign goes on the first factor, where
+                // it reads back as the sign of the coefficient.
+                if sum.is_none() && negative {
+                    let first = factors.remove(0);
+                    factors.insert(0, negated(first));
+                }
+                let term = factors
+                    .into_iter()
+                    .reduce(|lhs, rhs| Ast::infix(R::MUL_SYMBOL, lhs, rhs))
+                    .expect("a term has a factor");
+                Some(match (sum, negative) {
+                    (None, _) => term,
+                    (Some(sum), false) => Ast::infix(R::ADD_SYMBOL, sum, term),
+                    (Some(sum), true) => Ast::infix(R::SUB_SYMBOL, sum, term),
+                })
+            })
+            .unwrap_or_else(|| Ast::literal_of(&R::zero(), R::SUB_SYMBOL))
+    }
+}
+
 /// Sums, with a negated term after the first written as a difference,
 /// negations, products in order and powers; the empty sum is zero and the
 /// empty product one.
