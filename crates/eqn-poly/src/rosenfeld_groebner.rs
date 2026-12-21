@@ -3,6 +3,107 @@
 //! Lazard, Ollivier and Petitot: a radical differential ideal as an
 //! intersection of ideals presented by regular differential systems, with
 //! membership decided by Ritt's reduction and a Groebner basis.
+//!
+//! # Mental model
+//!
+//! Solving a system of differential equations is deciding what follows from
+//! it, and for polynomial equations that is more than one case. The equation
+//! `y'^2 = 4 y` has the general solutions `y = (x - c)^2` and the singular
+//! solution `y = 0`, which is not of that form. Differentiating gives
+//! `2 y' y'' = 4 y'`, and dividing by `y'` to get `y'' = 2` loses the singular
+//! solution without a sign that it was lost.
+//!
+//! The algorithm keeps both. At each step, a division by an initial or a
+//! separant splits the problem into the solutions on which that quantity is
+//! not zero, where the division is allowed and carries on, and those on which
+//! it is zero, which are added to the equations and treated as a new problem.
+//! The answer is a list of regular differential systems, equations with
+//! inequations, whose solution sets together are the solutions of the input.
+//!
+//! # Why this shape
+//!
+//! The ideal is held as its decomposition, and membership of a
+//! differential polynomial is checked against every component, so that a
+//! polynomial is in the ideal only if it vanishes on every solution, general
+//! and singular. The decomposition is not a heuristic for finding solutions
+//! but a statement about all of them, and an empty decomposition is a proof
+//! that the system has no solution, not a failure to find one.
+//!
+//! The ranking is a type parameter, since a decomposition is relative to
+//! it, and since the components are regular only for it.
+//!
+//! # Examples
+//!
+//! The equation `y'^2 = 4 y` splits into its general and singular parts, and
+//! the display shows both, equations first and inequations after a
+//! semicolon:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::differential::{DifferentialPolynomial, Orderly};
+//! use eqn_poly::rosenfeld_groebner::RadicalDifferentialIdeal;
+//!
+//! type Rationals = (QAdd, QMul);
+//! type P = DifferentialPolynomial<Rationals>;
+//! let poly = |src: &str| P::from(src.parse::<Polynomial<Rationals>>().unwrap());
+//!
+//! let ideal =
+//!     RadicalDifferentialIdeal::<Rationals, Orderly>::generated_by([poly("y_1^2 - 4 y")], []);
+//!
+//! assert_eq!(ideal.components().len(), 2);
+//! assert_eq!(
+//!     ideal.to_string(),
+//!     "{y_1^2 - 4*y = 0; 2*y_1 != 0} or {-8*y = 0}"
+//! );
+//! ```
+//!
+//! For `y'^2 + y^2 = 1`, the general solutions `\sin(x + c)` satisfy
+//! `y'' + y = 0` and the singular ones `y = \pm 1` do not, so the ideal
+//! contains `y' (y'' + y)` but not `y'' + y`:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::differential::{DifferentialPolynomial, Orderly};
+//! use eqn_poly::rosenfeld_groebner::RadicalDifferentialIdeal;
+//!
+//! type Rationals = (QAdd, QMul);
+//! type P = DifferentialPolynomial<Rationals>;
+//! let poly = |src: &str| P::from(src.parse::<Polynomial<Rationals>>().unwrap());
+//!
+//! let circle =
+//!     RadicalDifferentialIdeal::<Rationals, Orderly>::generated_by([poly("y_1^2 + y^2 - 1")], []);
+//!
+//! assert!(circle.is_proper());
+//! assert!(!circle.contains(&poly("y_2 + y")));
+//! assert!(circle.contains(&poly("y_1 * (y_2 + y)")));
+//! ```
+//!
+//! Inconsistent equations leave no component, and that is a proof:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::differential::{DifferentialPolynomial, Orderly};
+//! use eqn_poly::rosenfeld_groebner::RadicalDifferentialIdeal;
+//!
+//! type Rationals = (QAdd, QMul);
+//! type P = DifferentialPolynomial<Rationals>;
+//! let poly = |src: &str| P::from(src.parse::<Polynomial<Rationals>>().unwrap());
+//!
+//! let none = RadicalDifferentialIdeal::<Rationals, Orderly>::generated_by(
+//!     [poly("y"), poly("y - 1")],
+//!     [],
+//! );
+//! assert!(!none.is_proper());
+//! ```
+//!
+//! # See also
+//!
+//! - [`crate::differential`]: differential polynomials, rankings, and the
+//!   reduction this algorithm splits on.
+//! - [`crate::groebner`]: the algebraic ideals the components are decided by.
 
 use std::cmp::Ordering;
 use std::fmt;

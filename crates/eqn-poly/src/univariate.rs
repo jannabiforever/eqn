@@ -3,6 +3,71 @@
 //! Unlike the free algebra [`Polynomial<R>`] on any number of symbols, `F[x]`
 //! over a field is a Euclidean domain: it has division with remainder and a
 //! gcd.
+//!
+//! # Mental model
+//!
+//! An element of `R[x]` is its list of coefficients, from the constant term
+//! to the leading one. Dividing `a` by `b` in `F[x]` is long division:
+//! cancel the leading term of `a` with a multiple of `b`, and repeat until
+//! the degree falls below that of `b`. The degree is the Euclidean norm, so
+//! the remainders shrink and Euclid's algorithm ends.
+//!
+//! # Why this shape
+//!
+//! Long division cancels a leading coefficient by multiplying with its
+//! inverse, so it exists where every nonzero coefficient is invertible and
+//! nowhere else. The methods that divide are therefore defined for `F[x]`
+//! over a field alone, and [`UnivariateRing<F>`] is a
+//! [`EuclideanDomain`] for exactly those `F`. Over `Z` the polynomial ring
+//! still has gcds, by way of [`crate::PolynomialRing`], but it does not
+//! pretend to divide.
+//!
+//! A polynomial in one symbol is a separate type from the multivariate
+//! [`Polynomial`] so that its degree and leading coefficient are always
+//! defined and cheap, which gcd, factoring and root finding all rely on.
+//! The two convert into each other, and
+//! [`Polynomial::in_symbol`](crate::Polynomial::in_symbol) reads a
+//! multivariate polynomial as a univariate one over a polynomial ring.
+//!
+//! # Examples
+//!
+//! Division with remainder and the Bezout identity over `F_7`:
+//!
+//! ```
+//! use eqn_algebra::field::PrimeField;
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::univariate::Univariate;
+//!
+//! type F7 = PrimeField<7>;
+//! let p = |s: &str| Univariate::try_from(s.parse::<Polynomial<F7>>().unwrap()).unwrap();
+//!
+//! let (quotient, remainder) = p("x^3 + 2").div_rem(&p("x + 1"));
+//! assert_eq!(quotient, p("x^2 - x + 1"));
+//! assert_eq!(remainder, p("1"));
+//!
+//! let (a, b) = (p("x^2 - 1"), p("x^2 + 2 x + 1"));
+//! let (gcd, s, t) = a.clone().extended_gcd(b.clone());
+//! assert_eq!(gcd, p("x + 1"));
+//! assert_eq!(&s * &a + &t * &b, gcd);
+//! ```
+//!
+//! Over the integers the same call is refused, since dividing by `2 x`
+//! would need `1/2`:
+//!
+//! ```compile_fail,E0599
+//! use eqn_algebra::number::{ZAdd, ZMul};
+//! use eqn_poly::univariate::Univariate;
+//!
+//! let a = Univariate::<(ZAdd, ZMul)>::x();
+//! let _ = a.clone().div_rem(&a);
+//! ```
+//!
+//! # See also
+//!
+//! - [`crate::factor`]: factoring a polynomial of this type, and where it is
+//!   available.
+//! - [`crate::finite_field`]: `F_p[x]` modulo an irreducible polynomial.
+//! - [`crate::ore`]: the same coefficients with a noncommuting variable.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;

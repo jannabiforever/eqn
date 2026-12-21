@@ -4,6 +4,126 @@
 //! rational function or algebraic of degree 2, 4, 6 or 12 over the
 //! rational functions, with constants in the rationals or in the
 //! algebraic numbers.
+//!
+//! # Mental model
+//!
+//! A second-order equation `y'' = r y` has a solution `y = \exp \int \omega`
+//! exactly when `\omega = y' / y` satisfies the Riccati equation
+//! `\omega' + \omega^2 = r`. A Liouvillian solution is one for which
+//! `\omega` is algebraic over `\mathbb{Q}(x)`, and Kovacic's theorem sorts
+//! the possible `\omega` by how algebraic they are: rational (case one),
+//! of degree two (case two), or of degree 4, 6 or 12 (case three, the
+//! tetrahedral, octahedral and icosahedral groups). Each case is a finite
+//! computation from the poles of `r` and its behavior at infinity, which fix
+//! the possible exponents; a candidate is checked by solving for a
+//! polynomial.
+//!
+//! # Why this shape
+//!
+//! The answer is a [`LiouvillianSolution`] with one variant per way the
+//! search can end, so no outcome is confused with another. A solution of
+//! each shape is described by data that can be checked: `\omega` itself
+//! for an exponential, its two values for the second case, its minimal
+//! polynomial for the third. [`LiouvillianSolution::Nonexistent`] is a
+//! proof that no case has a solution, and
+//! [`LiouvillianSolution::Undecided`] says only that the search needs
+//! constants it was not given.
+//!
+//! The constants are a type parameter, [`LiouvillianConstants`], because
+//! whether the search can be exhaustive depends on them. Over the algebraic
+//! numbers every exponent and radicand the cases ask for exists, so the
+//! answer is never `Undecided`; over the rationals the search is
+//! exhaustive only where the exponents it meets are rational.
+//!
+//! # Examples
+//!
+//! Airy's equation `y'' = x y` has no Liouvillian solution, a fact that
+//! the algorithm proves and not merely fails to find:
+//!
+//! ```
+//! use eqn_algebra::field::fraction::{Frac, Fraction, FractionField};
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_core::quotient::Quotient;
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::kovacic::LiouvillianSolution;
+//! use eqn_poly::ore::{Differentiation, OrePolynomial};
+//! use eqn_poly::univariate::{Univariate, UnivariateRing};
+//!
+//! type Rationals = (QAdd, QMul);
+//! type D = Differentiation<FractionField<UnivariateRing<Rationals>>>;
+//!
+//! fn function(numerator: &str, denominator: &str) -> Frac<UnivariateRing<Rationals>> {
+//!     let p =
+//!         |s: &str| Univariate::try_from(s.parse::<Polynomial<Rationals>>().unwrap()).unwrap();
+//!     Quotient::new(Fraction::new(p(numerator), p(denominator)))
+//! }
+//!
+//! // y'' - r y, with r = x.
+//! let airy = OrePolynomial::<D>::new(vec![
+//!     function("-x", "1"),
+//!     function("0", "1"),
+//!     function("1", "1"),
+//! ]);
+//! assert_eq!(
+//!     airy.liouvillian_solution(),
+//!     LiouvillianSolution::Nonexistent
+//! );
+//!
+//! // y'' - y has `y' / y = 1` among its solutions.
+//! let exponential = OrePolynomial::<D>::new(vec![
+//!     function("-1", "1"),
+//!     function("0", "1"),
+//!     function("1", "1"),
+//! ]);
+//! assert_eq!(exponential.liouvillian_solution().to_string(), "y'/y = 1");
+//! ```
+//!
+//! The constants matter. `y'' = y / x^2` is solved by `x^{(1 \pm \sqrt{5}) /
+//! 2}`, which the rationals describe as a pair and the algebraic numbers as the
+//! two exponents:
+//!
+//! ```
+//! use eqn_algebra::field::fraction::{Frac, Fraction, FractionField};
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_core::quotient::Quotient;
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::kovacic::LiouvillianSolution;
+//! use eqn_poly::ore::{Differentiation, OrePolynomial};
+//! use eqn_poly::univariate::{Univariate, UnivariateRing};
+//!
+//! type Rationals = (QAdd, QMul);
+//! type D = Differentiation<FractionField<UnivariateRing<Rationals>>>;
+//!
+//! fn function(numerator: &str, denominator: &str) -> Frac<UnivariateRing<Rationals>> {
+//!     let p =
+//!         |s: &str| Univariate::try_from(s.parse::<Polynomial<Rationals>>().unwrap()).unwrap();
+//!     Quotient::new(Fraction::new(p(numerator), p(denominator)))
+//! }
+//!
+//! let euler = OrePolynomial::<D>::new(vec![
+//!     function("-1", "x^2"),
+//!     function("0", "1"),
+//!     function("1", "1"),
+//! ]);
+//!
+//! assert!(matches!(
+//!     euler.liouvillian_solution(),
+//!     LiouvillianSolution::Quadratic { .. }
+//! ));
+//! assert_eq!(
+//!     euler.algebraic_liouvillian_solution().to_string(),
+//!     "y'/y = (1/2 + 1/2*sqrt(5))/x"
+//! );
+//! ```
+//!
+//! # See also
+//!
+//! - [`crate::ore`]: the operators this algorithm takes apart.
+//! - [`crate::rational_solutions`]: rational solutions of equations of any
+//!   order, the simplest solutions to look for first.
+//! - [`crate::algebraic`]: the field of constants that completes the search.
+//! - [`crate::constant_coefficients`]: the equations with constant
+//!   coefficients, whose solutions are exponentials.
 
 use std::fmt;
 

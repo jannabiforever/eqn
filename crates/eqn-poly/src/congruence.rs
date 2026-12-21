@@ -8,6 +8,106 @@
 //! `CongruenceSystem` about one integer: its solutions are the integers
 //! in some residue classes modulo the least common multiple of the moduli,
 //! a `ResidueClasses`.
+//!
+//! # Mental model
+//!
+//! A congruence modulo `n` is an equation in a ring that is not a domain.
+//! The Chinese remainder theorem says that `\mathbb{Z} / n\mathbb{Z}` is the
+//! product of the rings modulo the prime powers dividing `n`, so a
+//! congruence is a family of independent smaller ones. Modulo a prime `p`
+//! the ring is a field, and roots are found as in any field; modulo
+//! `p^k` each root is lifted one power of `p` at a time (Hensel's lemma);
+//! and the roots modulo the different prime powers are glued back, one
+//! from each, in every possible way.
+//!
+//! # Why this shape
+//!
+//! Because the ring has zero divisors, `x^2 \equiv 1 \pmod 8` has four roots
+//! and not two, so a root count equal to the degree is not available here
+//! as a safety check. The solver answers with the roots that exist, and a
+//! system of congruences is answered with residue classes: a modulus and
+//! the residues that solve it, so an infinite set of integers has a finite,
+//! exact description. The set can be empty, a single class, or several.
+//!
+//! The modulus of a single congruence is part of the type, so the
+//! equation is read in the right ring and its roots are elements of it,
+//! while a system has a modulus for each of its congruences and
+//! is about the integers. The two do not mix by accident.
+//!
+//! # Examples
+//!
+//! Sun Zi's problem: the integers that leave the remainders 2, 3 and 2
+//! on division by 3, 5 and 7 are the integers congruent to 23 modulo
+//! 105:
+//!
+//! ```
+//! use eqn_core::set::Z;
+//! use eqn_core::symbol::Symbol;
+//! use eqn_poly::congruence::{CongruenceSolutionSet, CongruenceSystem, PolynomialCongruence};
+//!
+//! let system = CongruenceSystem::new(
+//!     ["x = 2 (mod 3)", "x = 3 (mod 5)", "x = 2 (mod 7)"]
+//!         .map(|src| src.parse::<PolynomialCongruence>().unwrap())
+//!         .to_vec(),
+//! );
+//!
+//! let CongruenceSolutionSet::Classes(classes) = system.solve_for(&Symbol::new("x")) else {
+//!     panic!("the system is solved exactly");
+//! };
+//! assert_eq!(classes.modulus(), &Z::from(105));
+//! assert!(classes.contains(&Z::from(23)));
+//! assert!(classes.contains(&Z::from(128)));
+//! assert!(!classes.contains(&Z::from(24)));
+//! ```
+//!
+//! Incompatible congruences have no solution; `x \equiv 1 \pmod 4` and
+//! `x \equiv 2 \pmod 6` disagree about the parity of `x`:
+//!
+//! ```
+//! use eqn_core::symbol::Symbol;
+//! use eqn_poly::congruence::{CongruenceSolutionSet, CongruenceSystem, PolynomialCongruence};
+//!
+//! let system = CongruenceSystem::new(
+//!     ["x = 1 (mod 4)", "x = 2 (mod 6)"]
+//!         .map(|src| src.parse::<PolynomialCongruence>().unwrap())
+//!         .to_vec(),
+//! );
+//!
+//! let CongruenceSolutionSet::Classes(classes) = system.solve_for(&Symbol::new("x")) else {
+//!     panic!("the system is solved exactly");
+//! };
+//! assert!(classes.is_empty());
+//! ```
+//!
+//! In `\mathbb{Z} / 8\mathbb{Z}` a quadratic has four roots:
+//!
+//! ```
+//! use eqn_algebra::number::IntegersModulo;
+//! use eqn_algebra::ring::RingExpr;
+//! use eqn_core::solver::{Equation, SolutionSet};
+//! use eqn_core::symbol::Symbol;
+//! use eqn_poly::congruence::CongruenceSolver;
+//!
+//! let equation = "x^2 = 1"
+//!     .parse::<Equation<RingExpr<IntegersModulo<8>>>>()
+//!     .unwrap();
+//! let SolutionSet::Finite(roots) =
+//!     equation.solve_for(&Symbol::new("x"), &CongruenceSolver::<8>::new())
+//! else {
+//!     panic!("the roots are finite");
+//! };
+//!
+//! assert_eq!(roots.len(), 4);
+//! ```
+//!
+//! # See also
+//!
+//! - [`crate::solver`]: equations solved by factoring, which needs a domain; a
+//!   ring with zero divisors is why this module exists.
+//! - [`crate::linear_system`]: linear equations over the integers, where the
+//!   answer is a family of integers and not residue classes.
+//! - `eqn_algebra::ring::domain`: the unique factorization of the integers that
+//!   splits the modulus into prime powers.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;

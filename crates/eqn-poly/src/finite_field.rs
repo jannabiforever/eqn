@@ -1,3 +1,94 @@
+//! Finite fields `F_{p^n}` as quotients `F_p[x] / (M)` by an irreducible `M`.
+//!
+//! # Mental model
+//!
+//! An element of `F_{p^n}` is a polynomial over `F_p` of degree less than
+//! `n`, added and multiplied as polynomials and then reduced modulo `M`.
+//! The class of `x` is a root of `M`, and `F_{p^n}` is `F_p` with that root
+//! adjoined, in the same way that the complex numbers are the reals with a
+//! root of `x^2 + 1` adjoined. `M` irreducible is what makes every nonzero
+//! element invertible.
+//!
+//! # Why this shape
+//!
+//! The field is a quotient ring, not a new kind of number: the arithmetic
+//! is that of [`Univariate`] and of quotients in `eqn-core`, and the
+//! only thing added is the proof obligation that `M` is irreducible. That
+//! obligation is a trait, [`IrreduciblePolynomial`], so the field
+//! structure exists exactly for the defining polynomials declared
+//! irreducible, and the selectors [`FirstIrreducible`], [`FirstPrimitive`]
+//! and [`FirstCompatible`] are the ways to obtain one.
+//!
+//! The defining polynomial is part of the type. Two fields of order `q` are
+//! isomorphic but have different `M`, and their elements cannot be added by
+//! accident. When a choice has to agree across degrees, as in a tower of
+//! fields, [`FirstCompatible`] picks defining polynomials for which the
+//! embeddings of [`CompatibleFiniteFieldEmbedding`] are consistent.
+//!
+//! # Examples
+//!
+//! Every nonzero element of `F_8` is a power of the class of `x` when `M` is
+//! primitive, and has an inverse:
+//!
+//! ```
+//! use eqn_algebra::field::Field;
+//! use eqn_algebra::ring::SemiRing;
+//! use eqn_poly::finite_field::PrimitiveFiniteField;
+//!
+//! type F8 = PrimitiveFiniteField<2, 3>;
+//!
+//! let g = F8::generator();
+//! let powers: Vec<_> = (0..7).map(|k| F8::pow(g.clone(), k)).collect();
+//! for (i, a) in powers.iter().enumerate() {
+//!     assert!(powers[..i].iter().all(|b| b != a));
+//!     assert_eq!(F8::multiply(a.clone(), F8::invert(a.clone())), F8::one());
+//! }
+//! assert_eq!(F8::pow(g, 7), F8::one());
+//! ```
+//!
+//! The defining polynomial splits in the field it defines, into the
+//! Frobenius images of the generator:
+//!
+//! ```
+//! use eqn_algebra::ring::SemiRing;
+//! use eqn_poly::finite_field::FiniteField;
+//!
+//! type F27 = FiniteField<3, 3>;
+//!
+//! let m = F27::modulus();
+//! let roots = F27::roots_of_defining_polynomial();
+//! assert_eq!(roots.len(), 3);
+//! for root in roots {
+//!     assert_eq!(F27::evaluate_base_polynomial(&m, root), F27::zero());
+//! }
+//! ```
+//!
+//! Compatible fields embed into one another, and the embedding preserves
+//! multiplication:
+//!
+//! ```
+//! use eqn_algebra::ring::SemiRing;
+//! use eqn_poly::finite_field::{CompatibleFiniteField, CompatibleFiniteFieldEmbedding};
+//!
+//! type F4 = CompatibleFiniteField<2, 2>;
+//! type F16 = CompatibleFiniteField<2, 4>;
+//!
+//! let embedding = CompatibleFiniteFieldEmbedding::<2, 2, 4>::new();
+//! let (a, b) = (F4::generator(), F4::from_values([1, 1]));
+//!
+//! assert_eq!(
+//!     embedding.embed(F4::multiply(a.clone(), b.clone())),
+//!     F16::multiply(embedding.embed(a), embedding.embed(b))
+//! );
+//! ```
+//!
+//! # See also
+//!
+//! - [`crate::factor`]: factoring over a finite field, which is where these
+//!   fields are used as coefficients.
+//! - [`crate::univariate`]: the polynomial ring the quotient is taken in.
+//! - `eqn_core::quotient`: the quotient construction this module instantiates.
+
 use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::sync::{Mutex, OnceLock};

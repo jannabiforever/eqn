@@ -2,6 +2,100 @@
 //! with polynomial coefficients over the rationals: a degree bound from
 //! the indicial polynomial at infinity, then linear algebra on the
 //! coefficients.
+//!
+//! # Mental model
+//!
+//! A polynomial solution of `L y = 0` has a degree, and the operator's
+//! leading behavior at infinity says which degrees are possible: put
+//! `y = x^d` and the highest power of `x` that survives in `L y` must
+//! cancel, which is a condition on `d` called the indicial polynomial.
+//! Its integer roots bound the degree, and below the bound the unknown
+//! polynomial has finitely many coefficients, so `L y = 0` is a linear
+//! system on them.
+//!
+//! # Why this shape
+//!
+//! The solution is found by bounding first and solving after. A bound makes
+//! the search finite, which is why the answer is a complete basis and not a
+//! sample, and it makes the problem linear algebra over `Q`, which is exact.
+//! For a recurrence the shift plays the part of the derivative in the
+//! same two steps, so differential and difference equations share the
+//! approach and differ only in the indicial polynomial.
+//!
+//! An empty basis is an answer: there is no nonzero polynomial solution.
+//! The zero operator, which every polynomial solves, is the one case with
+//! no basis to give, and is `None`.
+//!
+//! # Examples
+//!
+//! `x y' - 2 y = 0` has the polynomial solution `x^2`, and `y' - y = 0`
+//! has none, since `e^x` is not a polynomial:
+//!
+//! ```
+//! use eqn_algebra::field::fraction::{Frac, Fraction, FractionField};
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_core::quotient::Quotient;
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::ore::{Differentiation, OrePolynomial};
+//! use eqn_poly::univariate::{Univariate, UnivariateRing};
+//!
+//! type Rationals = (QAdd, QMul);
+//! type Functions = FractionField<UnivariateRing<Rationals>>;
+//! type D = Differentiation<Functions>;
+//!
+//! fn function(numerator: &str, denominator: &str) -> Frac<UnivariateRing<Rationals>> {
+//!     let p =
+//!         |s: &str| Univariate::try_from(s.parse::<Polynomial<Rationals>>().unwrap()).unwrap();
+//!     Quotient::new(Fraction::new(p(numerator), p(denominator)))
+//! }
+//!
+//! let zero = function("0", "1");
+//!
+//! // -2 + x D
+//! let operator = OrePolynomial::<D>::new(vec![function("-2", "1"), function("x", "1")]);
+//! let basis = operator.polynomial_solutions().unwrap();
+//! assert_eq!(basis.len(), 1);
+//! for solution in basis {
+//!     let solution = Quotient::new(Fraction::integral(solution));
+//!     assert_eq!(operator.apply(solution), zero);
+//! }
+//!
+//! // -1 + D
+//! let exponential = OrePolynomial::<D>::new(vec![function("-1", "1"), function("1", "1")]);
+//! assert!(exponential.polynomial_solutions().unwrap().is_empty());
+//! ```
+//!
+//! For a recurrence, `u(n + 2) - 2 u(n + 1) + u(n) = 0` is solved by the
+//! polynomials of degree at most one, constants and `n`:
+//!
+//! ```
+//! use eqn_algebra::field::fraction::{Fraction, FractionField};
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_core::quotient::Quotient;
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::ore::{OrePolynomial, Shift};
+//! use eqn_poly::univariate::{Univariate, UnivariateRing};
+//!
+//! type Rationals = (QAdd, QMul);
+//! let constant = |s: &str| {
+//!     let c = Univariate::try_from(s.parse::<Polynomial<Rationals>>().unwrap()).unwrap();
+//!     Quotient::new(Fraction::integral(c))
+//! };
+//!
+//! let operator =
+//!     OrePolynomial::<Shift<Rationals>>::new(vec![constant("1"), constant("-2"), constant("1")]);
+//!
+//! assert_eq!(operator.polynomial_solutions().unwrap().len(), 2);
+//! ```
+//!
+//! # See also
+//!
+//! - [`crate::rational_solutions`]: solutions with a denominator, which reduce
+//!   to the polynomial case for the numerator.
+//! - [`crate::constant_coefficients`]: the case with constant coefficients,
+//!   where exponentials and not polynomials are the answer.
+//! - [`crate::ore`]: the operators.
+//! - [`crate::kovacic`]: order two, where solutions need not be rational.
 
 use eqn_algebra::field::fraction::{Frac, Fraction, FractionField};
 use eqn_algebra::matrix::Matrix;

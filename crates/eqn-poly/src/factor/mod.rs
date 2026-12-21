@@ -1,5 +1,107 @@
 //! Factorization in `F[x]`: a square-free decomposition over any perfect
 //! field, then a splitting of each square-free part that depends on `F`.
+//!
+//! # Mental model
+//!
+//! Factoring is two problems of different character. Separating repeated
+//! factors is the same for every field: a repeated factor of `f` divides
+//! `f` and `f'`, so a gcd finds it. Splitting a square-free polynomial
+//! into irreducibles is where the field matters. Over a finite field with
+//! `q` elements the irreducibles whose degree divides `d` are the factors
+//! of `x^{q^d} - x`, so distinct-degree splitting then equal-degree
+//! splitting finds them; over
+//! the rationals the polynomial is reduced modulo a prime, factored
+//! there, and the factors are lifted back and recombined.
+//!
+//! # Why this shape
+//!
+//! The first problem is a trait about the field, [`PerfectField`], and the
+//! second is one more, [`FactorableField`]. A field becomes factorable by
+//! implementing only the splitting; the square-free decomposition, the
+//! multiplicities and the [`Factorization`] it returns come with it. And
+//! because [`UniqueFactorizationDomain`] is implemented where a splitting
+//! is declared, asking to factor over a ring with no known algorithm is a
+//! compile error and not a run-time surprise.
+//!
+//! Perfectness is the hypothesis square-free decomposition needs. In
+//! characteristic `p` a polynomial can have a zero derivative without being
+//! constant (`x^p`), and the decomposition continues by taking `p`-th
+//! roots, which exist exactly when the Frobenius map is onto.
+//!
+//! # Examples
+//!
+//! Multiplicities are part of the answer. Over the rationals
+//! `(x^2 - 1)^2 (x^2 + 1)` has three irreducible factors, and the
+//! factorization multiplies back to the polynomial:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_algebra::ring::domain::UniqueFactorizationDomain;
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::univariate::{Univariate, UnivariateRing};
+//!
+//! let f = "(x^2 - 1)^2 (x^2 + 1)"
+//!     .parse::<Polynomial<(QAdd, QMul)>>()
+//!     .unwrap();
+//! let f = Univariate::try_from(f).unwrap();
+//!
+//! let factorization = UnivariateRing::factor(f.clone());
+//! assert_eq!(factorization.factors.len(), 3);
+//! assert_eq!(factorization.product(), f);
+//! ```
+//!
+//! In characteristic two `x^2 + 1` has a zero derivative, and is
+//! `(x + 1)^2`:
+//!
+//! ```
+//! use eqn_algebra::field::PrimeField;
+//! use eqn_algebra::ring::domain::UniqueFactorizationDomain;
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::univariate::{Univariate, UnivariateRing};
+//!
+//! let f = "x^2 + 1".parse::<Polynomial<PrimeField<2>>>().unwrap();
+//! let factorization = UnivariateRing::factor(Univariate::try_from(f).unwrap());
+//!
+//! assert_eq!(factorization.factors.len(), 1);
+//! assert_eq!(factorization.factors[0].1.get(), 2);
+//! ```
+//!
+//! Polynomials in several symbols factor by the same trait, over the
+//! integers as well:
+//!
+//! ```
+//! use eqn_algebra::number::{ZAdd, ZMul};
+//! use eqn_algebra::ring::domain::UniqueFactorizationDomain;
+//! use eqn_poly::{Polynomial, PolynomialRing};
+//!
+//! let f = "x^2 - y^2".parse::<Polynomial<(ZAdd, ZMul)>>().unwrap();
+//!
+//! assert_eq!(PolynomialRing::factor(f).factors.len(), 2);
+//! ```
+//!
+//! Where no splitting is declared there is no factoring. The integers are
+//! not a field, so the univariate ring over them does not factor (the
+//! polynomial ring over them does, as above):
+//!
+//! ```compile_fail,E0277
+//! use eqn_algebra::number::{ZAdd, ZMul};
+//! use eqn_algebra::ring::domain::UniqueFactorizationDomain;
+//! use eqn_poly::univariate::UnivariateRing;
+//!
+//! fn needs_ufd<R: UniqueFactorizationDomain>() {}
+//! needs_ufd::<UnivariateRing<(ZAdd, ZMul)>>();
+//! ```
+//!
+//! # See also
+//!
+//! - [`finite`]: the splitting over finite fields, and [`finite::GaloisField`].
+//! - [`crate::univariate::UnivariateRing`]: the ring whose elements are
+//!   factored.
+//! - [`crate::solver::PolynomialSolver`]: roots found by factoring.
+//! - [`crate::integration`], [`crate::rational_solutions`],
+//!   [`crate::polynomial_solutions`], [`crate::real_algebraic`]: callers that
+//!   need factors of denominators, indicial polynomials and minimal
+//!   polynomials.
 
 use std::num::NonZeroUsize;
 
