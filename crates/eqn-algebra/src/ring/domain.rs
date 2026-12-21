@@ -185,6 +185,21 @@ pub trait EuclideanDomain: IntegralDomain {
     fn quotient(a: RingElem<Self>, b: &RingElem<Self>) -> RingElem<Self> {
         Self::div_rem(a, b).0
     }
+
+    /// The normalized greatest common divisor of `a` and `b`.
+    ///
+    /// The default is the Euclidean algorithm. An implementor overrides it
+    /// when its elements have a faster gcd than repeated division, and must
+    /// then return the same normalized element.
+    fn fast_gcd(a: RingElem<Self>, b: RingElem<Self>) -> RingElem<Self> {
+        let (mut a, mut b) = (a, b);
+        while b != Self::zero() {
+            let remainder = Self::remainder(a, &b);
+            a = b;
+            b = Self::normalize(remainder);
+        }
+        Self::normalize(a)
+    }
 }
 
 /// A Euclidean domain is a GCD domain: the Euclidean algorithm terminates
@@ -192,13 +207,7 @@ pub trait EuclideanDomain: IntegralDomain {
 /// remainder is a gcd.
 impl<E: EuclideanDomain> GcdDomain for E {
     fn gcd(a: RingElem<Self>, b: RingElem<Self>) -> RingElem<Self> {
-        let (mut a, mut b) = (a, b);
-        while b != E::zero() {
-            let remainder = E::remainder(a, &b);
-            a = b;
-            b = E::normalize(remainder);
-        }
-        E::normalize(a)
+        E::fast_gcd(a, b)
     }
 
     fn divide_exactly(a: RingElem<Self>, b: &RingElem<Self>) -> RingElem<Self> {
