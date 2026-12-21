@@ -21,6 +21,119 @@ use crate::form::QuadraticForm;
 ///
 /// An element is a [`Multivector`], and the product is
 /// [`CliffordAlgebra::product`].
+///
+/// # Mental model
+///
+/// Polynomials in generators that do not commute, with two rules for
+/// reordering them: distinct generators `e < f` swap at the cost of a sign
+/// and a pairing, `f e = -e f + B(e, f)`, and a generator meeting itself
+/// collapses to a scalar, `e e = Q(e)`. Every element reduces to a
+/// combination of blades, so the algebra has rank `2^n` over `n`
+/// generators. The form decides the algebra: complex numbers, quaternions
+/// and the algebra of spacetime are all this construction with a different
+/// form.
+///
+/// # Why this shape
+///
+/// The product of two multivectors reduces to multiplying by one generator
+/// at a time, and that step uses only `Q` on a generator and `B` on a pair.
+/// So an algebra needs from its form nothing more than the data of
+/// [`QuadraticForm`], and the product is associative whatever the form is.
+/// The algebra is built over any commutative ring, not only fields, so
+/// exact integer and symbolic scalars work.
+///
+/// # Examples
+///
+/// Two generators of square `-1` are the quaternions, with `k = i j`:
+///
+/// ```
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_clifford::algebra::CliffordAlgebra;
+/// use eqn_clifford::blade::Multivector;
+/// use eqn_clifford::form::QuadraticForm;
+/// use eqn_core::set::Z;
+/// use eqn_core::symbol::Symbol;
+///
+/// type Integers = (ZAdd, ZMul);
+///
+/// struct Quaternions;
+///
+/// impl QuadraticForm<Integers> for Quaternions {
+///     type Generator = Symbol<Z>;
+///
+///     fn square(_: &Symbol<Z>) -> Z {
+///         Z::from(-1)
+///     }
+///
+///     fn polar(_: &Symbol<Z>, _: &Symbol<Z>) -> Z {
+///         Z::from(0)
+///     }
+/// }
+///
+/// type H = CliffordAlgebra<Integers, Quaternions>;
+///
+/// let blade = |names: &[&str]| -> Multivector<Integers> {
+///     [(names.iter().map(|n| Symbol::new(*n)).collect(), Z::from(1))]
+///         .into_iter()
+///         .collect()
+/// };
+/// let (i, j, k) = (blade(&["i"]), blade(&["j"]), blade(&["i", "j"]));
+///
+/// assert_eq!(H::product(i.clone(), j.clone()), k);
+/// assert_eq!(H::product(j.clone(), i.clone()).to_string(), "-i*j");
+/// assert_eq!(H::product(k.clone(), k.clone()).to_string(), "-1");
+/// assert_eq!(H::product(H::product(i, j), k).to_string(), "-1");
+/// ```
+///
+/// With square `1` the same two generators are the Euclidean plane, and a
+/// rotor `r = 1 + a b` turns a vector by a quarter turn, `r v \tilde{r}`,
+/// scaling it by the norm `2` of the rotor:
+///
+/// ```
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_clifford::algebra::CliffordAlgebra;
+/// use eqn_clifford::blade::{Blade, Multivector};
+/// use eqn_clifford::form::QuadraticForm;
+/// use eqn_core::set::Z;
+/// use eqn_core::symbol::Symbol;
+///
+/// type Integers = (ZAdd, ZMul);
+///
+/// struct Plane;
+///
+/// impl QuadraticForm<Integers> for Plane {
+///     type Generator = Symbol<Z>;
+///
+///     fn square(_: &Symbol<Z>) -> Z {
+///         Z::from(1)
+///     }
+///
+///     fn polar(_: &Symbol<Z>, _: &Symbol<Z>) -> Z {
+///         Z::from(0)
+///     }
+/// }
+///
+/// type Cl = CliffordAlgebra<Integers, Plane>;
+///
+/// let blade =
+///     |names: &[&str]| -> Blade<Symbol<Z>> { names.iter().map(|n| Symbol::new(*n)).collect() };
+/// let term = |c: i32, names: &[&str]| -> Multivector<Integers> {
+///     [(blade(names), Z::from(c))].into_iter().collect()
+/// };
+/// let r: Multivector<Integers> = [(blade(&[]), Z::from(1)), (blade(&["a", "b"]), Z::from(1))]
+///     .into_iter()
+///     .collect();
+///
+/// let turned = Cl::product(Cl::product(r.clone(), term(1, &["a"])), Cl::reversion(r));
+/// assert_eq!(turned, term(-2, &["b"]));
+/// ```
+///
+/// # See also
+///
+/// [`Clifford`] is the relation this algebra satisfies, and
+/// [`CliffordAlgebra::lift`] sends it into any other algebra that
+/// satisfies it. [`ExteriorAlgebra`](crate::exterior::ExteriorAlgebra) is
+/// the case of the zero form.
 pub struct CliffordAlgebra<R: CommutativeRing, Q: QuadraticForm<R>>(PhantomData<(R, Q)>);
 
 impl<R: CommutativeRing, Q: QuadraticForm<R>> CliffordAlgebra<R, Q> {

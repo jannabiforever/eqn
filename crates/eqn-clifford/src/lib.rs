@@ -9,6 +9,152 @@
 //!
 //! **Experimental.** This crate ships so that it can be tried, but its API is
 //! not settled and may break in any release.
+//!
+//! # Mental model
+//!
+//! Take a space of vectors with a notion of squared length `Q`, and allow
+//! vectors to be multiplied, on one condition: the product of a vector with
+//! itself is its squared length, `v v = Q(v)`. Nothing else is imposed, and
+//! everything else follows. Polarizing the condition gives
+//! `v w + w v = B(v, w)`, so vectors that are orthogonal anticommute.
+//!
+//! The choice of `Q` picks the familiar algebra:
+//!
+//! - `Q = 0` gives the exterior algebra, where every vector squares to zero and
+//!   products of vectors are oriented areas and volumes.
+//! - One generator of square `-1` gives the complex numbers, and two
+//!   anticommuting ones give the quaternions.
+//! - The metric of spacetime gives the algebra in which the Dirac matrices of
+//!   physics live, as a matrix representation of it.
+//!
+//! # Why this shape
+//!
+//! - The relation is a trait, [`Clifford`], and the algebra built from a form
+//!   is only one instance of it. Code that needs `v v = Q(v)` is written once
+//!   against the trait and runs on the abstract algebra and on any
+//!   representation of it by matrices.
+//! - The basis, the [`blade::Blade`]s, does not depend on `Q`. A form only
+//!   enters when two blades are multiplied, so changing the form changes the
+//!   multiplication and leaves the data alone.
+//! - A quadratic form is a type with associated functions, as an operator is in
+//!   `eqn-core`: it is chosen at compile time, and an algebra of one form
+//!   cannot be confused with an algebra of another.
+//! - The scalars are a commutative ring, so that scaling a vector by `c` scales
+//!   its square by `c^2`, which is what makes `Q` a quadratic form.
+//!
+//! # Examples
+//!
+//! One generator whose square is `-1` is the complex numbers:
+//!
+//! ```
+//! use eqn_algebra::number::{ZAdd, ZMul};
+//! use eqn_clifford::algebra::CliffordAlgebra;
+//! use eqn_clifford::blade::Multivector;
+//! use eqn_clifford::form::QuadraticForm;
+//! use eqn_core::set::Z;
+//! use eqn_core::symbol::Symbol;
+//!
+//! type Integers = (ZAdd, ZMul);
+//!
+//! struct MinusOne;
+//!
+//! impl QuadraticForm<Integers> for MinusOne {
+//!     type Generator = Symbol<Z>;
+//!
+//!     fn square(_: &Symbol<Z>) -> Z {
+//!         Z::from(-1)
+//!     }
+//!
+//!     fn polar(_: &Symbol<Z>, _: &Symbol<Z>) -> Z {
+//!         Z::from(0)
+//!     }
+//! }
+//!
+//! let complex = |re: i32, im: i32| -> Multivector<Integers> {
+//!     [
+//!         (Default::default(), Z::from(re)),
+//!         (Symbol::new("i").into(), Z::from(im)),
+//!     ]
+//!     .into_iter()
+//!     .collect()
+//! };
+//!
+//! // (1 + 2i)(3 + 4i) = -5 + 10i
+//! let product = CliffordAlgebra::<Integers, MinusOne>::product(complex(1, 2), complex(3, 4));
+//! assert_eq!(product, complex(-5, 10));
+//! ```
+//!
+//! With `Q = 0`, products of generators anticommute and repeat to zero:
+//!
+//! ```
+//! use eqn_algebra::number::{ZAdd, ZMul};
+//! use eqn_clifford::exterior::{Exterior, ExteriorAlgebra};
+//! use eqn_core::set::Z;
+//! use eqn_core::symbol::Symbol;
+//!
+//! type Integers = (ZAdd, ZMul);
+//! type Ext = ExteriorAlgebra<Integers>;
+//!
+//! let generator = |name: &str| -> Exterior<Integers> {
+//!     [(Symbol::new(name).into(), Z::from(1))]
+//!         .into_iter()
+//!         .collect()
+//! };
+//! let (a, b) = (generator("a"), generator("b"));
+//!
+//! assert_eq!(Ext::wedge(a.clone(), b.clone()).to_string(), "a*b");
+//! assert_eq!(Ext::wedge(b.clone(), a.clone()).to_string(), "-a*b");
+//! assert_eq!(Ext::wedge(a.clone(), a).to_string(), "0");
+//! ```
+//!
+//! The same relation, stated once against the trait, holds in every
+//! instance:
+//!
+//! ```
+//! use eqn_algebra::algebra::Algebra;
+//! use eqn_algebra::module::ModuleElem;
+//! use eqn_algebra::number::{ZAdd, ZMul};
+//! use eqn_algebra::ring::SemiRing;
+//! use eqn_clifford::Clifford;
+//! use eqn_clifford::exterior::ExteriorAlgebra;
+//! use eqn_core::set::Z;
+//! use eqn_core::symbol::Symbol;
+//!
+//! fn vector_squares_to_its_form<A: Clifford>(v: ModuleElem<A::Vectors>) -> bool
+//! where
+//!     ModuleElem<A::Vectors>: Clone,
+//! {
+//!     A::multiply(A::vector(v.clone()), A::vector(v.clone())) == A::from_scalar(A::form(v))
+//! }
+//!
+//! type Ext = ExteriorAlgebra<(ZAdd, ZMul)>;
+//! let v = [
+//!     (Symbol::new("a"), Z::from(2)),
+//!     (Symbol::new("b"), Z::from(3)),
+//! ]
+//! .into_iter()
+//! .collect();
+//! assert!(vector_squares_to_its_form::<Ext>(v));
+//! ```
+//!
+//! Scalars must commute, so a ring of matrices is refused:
+//!
+//! ```compile_fail,E0277
+//! use eqn_algebra::matrix::square::MatrixRing;
+//! use eqn_algebra::number::{ZAdd, ZMul};
+//! use eqn_clifford::exterior::ExteriorAlgebra;
+//!
+//! type Matrices = MatrixRing<(ZAdd, ZMul), 2>;
+//! let _ = ExteriorAlgebra::<Matrices>::wedge;
+//! ```
+//!
+//! # See also
+//!
+//! [`algebra::CliffordAlgebra`] for the product, [`exterior::ExteriorAlgebra`]
+//! for `Q = 0`, [`form::QuadraticForm`] for choosing a form, and
+//! [`blade::Blade`] for the basis. `eqn-physics` realizes the Clifford
+//! algebra of spacetime as matrices, and `eqn-diffgeom` uses blades to put
+//! the terms of differential forms in canonical order.
 
 #![warn(missing_docs)]
 
@@ -34,6 +180,96 @@ pub mod form;
 /// The relation alone does not single out `Cl(V, Q)`: every quotient and
 /// every representation of `Cl(V, Q)` satisfies it too. Rust cannot verify
 /// the relation, so every instance has a test that exercises it on vectors.
+///
+/// # Mental model
+///
+/// A witness, not a construction: `A` is some algebra in which the vectors
+/// of `V` live, squaring as `Q` says. The algebra generated freely by `V`
+/// under the relation is one witness, and a matrix algebra in which `V` is
+/// embedded as matrices is another.
+///
+/// # Why this shape
+///
+/// Only the two maps of the relation are asked for, [`vector`](Self::vector)
+/// and [`form`](Self::form), and the relation itself is an equation between
+/// them. So a consequence of the relation, such as the anticommutation of
+/// orthogonal vectors, is proven or tested once against the trait and holds
+/// in every instance, and an instance is free to compute `vector` however
+/// its representation requires.
+///
+/// # Examples
+///
+/// The polarized relation `v w + w v = Q(v + w) - Q(v) - Q(w)` is a
+/// consequence of the relation, so it can be written once for every
+/// instance:
+///
+/// ```
+/// use eqn_algebra::algebra::Algebra;
+/// use eqn_algebra::module::{Module, ModuleElem};
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_algebra::ring::{Ring, SemiRing};
+/// use eqn_clifford::Clifford;
+/// use eqn_clifford::algebra::CliffordAlgebra;
+/// use eqn_clifford::form::QuadraticForm;
+/// use eqn_core::op::BinaryOperator;
+/// use eqn_core::set::Z;
+/// use eqn_core::symbol::Symbol;
+///
+/// type Integers = (ZAdd, ZMul);
+///
+/// fn anticommutator_is_the_polar_form<A: Clifford>(
+///     v: ModuleElem<A::Vectors>,
+///     w: ModuleElem<A::Vectors>,
+/// ) -> bool
+/// where
+///     ModuleElem<A::Vectors>: Clone,
+/// {
+///     let (vw, wv) = (
+///         A::multiply(A::vector(v.clone()), A::vector(w.clone())),
+///         A::multiply(A::vector(w.clone()), A::vector(v.clone())),
+///     );
+///     let sum = <<A::Vectors as Module>::Addition as BinaryOperator>::apply(v.clone(), w.clone());
+///     let polar = <A as Module>::Scalars::add(
+///         A::form(sum),
+///         <A as Module>::Scalars::negate(<A as Module>::Scalars::add(A::form(v), A::form(w))),
+///     );
+///     A::add(vw, wv) == A::from_scalar(polar)
+/// }
+///
+/// struct Slanted;
+///
+/// impl QuadraticForm<Integers> for Slanted {
+///     type Generator = Symbol<Z>;
+///
+///     fn square(_: &Symbol<Z>) -> Z {
+///         Z::from(1)
+///     }
+///
+///     fn polar(_: &Symbol<Z>, _: &Symbol<Z>) -> Z {
+///         Z::from(3)
+///     }
+/// }
+///
+/// let vector = |a: i32, b: i32| {
+///     [
+///         (Symbol::new("a"), Z::from(a)),
+///         (Symbol::new("b"), Z::from(b)),
+///     ]
+///     .into_iter()
+///     .collect()
+/// };
+/// assert!(anticommutator_is_the_polar_form::<
+///     CliffordAlgebra<Integers, Slanted>,
+/// >(vector(1, 2), vector(-3, 5),));
+/// ```
+///
+/// # See also
+///
+/// [`CliffordAlgebra`](crate::algebra::CliffordAlgebra) and
+/// [`ExteriorAlgebra`](crate::exterior::ExteriorAlgebra) are the instances
+/// of this crate, and
+/// [`CliffordAlgebra::lift`](crate::algebra::CliffordAlgebra::lift) sends the
+/// first into any other instance.
 pub trait Clifford: Algebra {
     /// The module `V`, over the scalars of the algebra.
     type Vectors: Module<Scalars = <Self as Module>::Scalars>;
