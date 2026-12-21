@@ -91,6 +91,14 @@ answer yet; never reorder them.
   characters. Write `\partial_i x^j = \delta_{ij}` or `F_{p^n}` in inline
   code, because the README is also rendered on docs.rs and crates.io,
   where GitHub's `$...$` math does not render.
+- **Absolute links and image URLs, always.** The README is rendered outside
+  GitHub too (crates.io, docs.rs), where a relative path such as `LICENSE`,
+  `AGENT.md`, `.pattern` or `assets/logo/x.svg` resolves to nothing and the
+  link or logo is lost. Write files as
+  `https://github.com/<owner>/<repo>/blob/main/<path>`, directories as
+  `.../tree/main/<path>`, and images from `https://raw.githubusercontent.com/...`.
+  The same holds for any markdown the crates publish or that docs.rs renders.
+  Only in-page `#anchors` stay relative.
 - **The README is not a changelog, roadmap or design document.** Those
   get their own files and a link.
 
@@ -127,7 +135,8 @@ answer yet; never reorder them.
       touching the README, unless it links to its source.
 - [ ] No non-ASCII characters (`grep -nP '[^\x00-\x7F]' README.md` is
       empty).
-- [ ] Every link resolves; every relative link points at a file that
-      exists.
+- [ ] Every link and image is absolute (or an in-page `#anchor`):
+      `grep -nE '\]\([^h#]|src="[^h]|srcset="[^h]' README.md` is empty.
+      Every link resolves on `main`.
 - [ ] Read it as a stranger: after the first screen, do you know what eqn
       is, whether it is ready, and how to try it?

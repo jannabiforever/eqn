@@ -93,4 +93,4 @@ rewriters that use commutativity or more than one operation.
 
 ## License
 
-MIT, as the rest of the repository. See [LICENSE](../LICENSE).
+MIT, as the rest of the repository. See [LICENSE](https://github.com/jannabiforever/eqn/blob/main/LICENSE).
