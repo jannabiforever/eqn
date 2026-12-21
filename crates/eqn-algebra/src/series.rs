@@ -22,6 +22,115 @@ use crate::ring::{CommutativeRing, RingElem};
 /// to `n` depend on `a` and `b` truncated to `n` alone. The operations are
 /// not declared as a ring structure, because `a - a` is `O(x^N)` and not the
 /// zero of the carrier, so additive inverses hold only after truncation.
+///
+/// # Mental model
+///
+/// A power series as a calculator keeps it: finitely many coefficients and
+/// an honest statement of where they stop. `1 + x + O(x^3)` says "the
+/// coefficients up to `x^2` are these, and I know nothing of the rest".
+/// Every operation carries that frontier along, so an answer never claims
+/// more than the inputs gave, and a result known to `O(x^N)` can be used as
+/// the input of the next step without any bookkeeping.
+///
+/// # Why this shape
+///
+/// The unknown tail is part of the value, not a parameter of the
+/// computation. A routine that took a fixed precision would have to guess
+/// how far each intermediate result may be trusted, and would silently
+/// return wrong coefficients when it guessed too high; a series that
+/// carries its order cannot. The price is that `a - a` is `O(x^N)`, not
+/// `0`, which is why these operations are methods and operators on the
+/// type and not a declared ring structure: a ring law would be false.
+///
+/// The coefficients are in a commutative ring, since the product of
+/// series reorders them; inversion and division need a field, and ask for
+/// the precision they should be carried to, because the inverse of an
+/// exact series is not finite.
+///
+/// # Examples
+///
+/// Inversion over the rationals: `1 / (1 - x)` is the geometric series,
+/// known up to the order that was asked for.
+///
+/// ```
+/// use eqn_algebra::field::fraction::Fraction;
+/// use eqn_algebra::number::{Q, QAdd, QMul};
+/// use eqn_algebra::series::Series;
+/// use eqn_core::set::Z;
+///
+/// type Rationals = (QAdd, QMul);
+///
+/// fn q(n: i64) -> Q {
+///     Q::new(Fraction::new(Z::from(n), Z::from(1)))
+/// }
+///
+/// let one_minus_x = Series::<Rationals>::new(0, vec![q(1), q(-1)], None);
+/// let geometric = one_minus_x.inverse(5);
+///
+/// assert_eq!(geometric, Series::new(0, vec![q(1); 5], Some(5)));
+/// assert_eq!(geometric.coefficient(4), Some(q(1)));
+/// assert_eq!(geometric.coefficient(5), None);
+/// ```
+///
+/// The frontier moves with the operation. A product is known as far as
+/// its factors determine it, a derivative loses one order, and a series
+/// minus itself is the unknown, not zero:
+///
+/// ```
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_algebra::series::Series;
+/// use eqn_core::set::Z;
+///
+/// type Integers = (ZAdd, ZMul);
+///
+/// let z = |n: i64| Z::from(n);
+/// let a = Series::<Integers>::new(0, vec![z(1), z(1)], Some(3));
+/// let b = Series::<Integers>::new(0, vec![z(1), z(-1)], None);
+///
+/// let product = a.clone() * b;
+/// assert_eq!(product, Series::new(0, vec![z(1), z(0), z(-1)], Some(3)));
+/// assert_eq!(a.clone().derive().order(), Some(2));
+/// assert_eq!(a.clone() - a, Series::big_o(3));
+/// ```
+///
+/// Composition substitutes one series into another, which is how the
+/// expansions of `\exp`, `\sin` and `\log` in `eqn-analysis` compose with
+/// the expansion of their argument:
+///
+/// ```
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_algebra::series::Series;
+/// use eqn_core::set::Z;
+///
+/// type Integers = (ZAdd, ZMul);
+///
+/// let z = |n: i64| Z::from(n);
+/// let one_plus_x = Series::<Integers>::new(0, vec![z(1), z(1)], Some(3));
+/// let square = Series::<Integers>::x().pow(2);
+///
+/// // 1 + x^2 + O(x^6)
+/// assert_eq!(
+///     one_plus_x.compose(&square),
+///     Series::new(0, vec![z(1), z(0), z(1)], Some(6))
+/// );
+/// ```
+///
+/// The coefficients must be commutative, because the product reorders
+/// them:
+///
+/// ```compile_fail,E0277
+/// use eqn_algebra::matrix::square::MatrixRing;
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_algebra::series::Series;
+///
+/// let _ = Series::<MatrixRing<(ZAdd, ZMul), 2>>::zero();
+/// ```
+///
+/// # See also
+///
+/// [`crate::field::Field`] for the coefficients that allow division, and
+/// `eqn-analysis` for expansions of elementary functions built on this
+/// type.
 #[derive_where::derive_where(Clone, Debug, Eq, PartialEq)]
 pub struct Series<R: CommutativeRing> {
     valuation: isize,

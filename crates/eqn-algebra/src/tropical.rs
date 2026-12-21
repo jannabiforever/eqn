@@ -2,6 +2,106 @@
 //! one-sided `A \otimes x = b` and the two-sided
 //! `A \otimes x = B \otimes x`, with the completed max-plus and min-plus
 //! semirings on `\mathbb{Z} \cup \{-\infty, +\infty\}` as the instances.
+//!
+//! # Mental model
+//!
+//! Replace "add" by "take the larger" and "multiply" by "add": the
+//! product of a matrix and a vector is then `(A x)_i = \max_j (a_{ij} +
+//! x_j)`. Read `a_{ij}` as a delay from event `j` to event `i` and `x_j`
+//! as the time event `j` happens: `A x` is when each event `i` is
+//! enabled, the last of its arrivals. Because "larger" is idempotent
+//! there is no subtraction, so a system `A x = b` cannot be solved by
+//! elimination; what exists instead is a greatest `x` with `A x \le b`,
+//! the latest start times that still meet every deadline, and the system
+//! is solvable exactly when that vector meets the deadlines with
+//! equality. The min-plus semiring is the same picture with the order
+//! reversed.
+//!
+//! # Why this shape
+//!
+//! The trait asks for the one operation that makes the picture work, the
+//! residual, as a law of the order (`x \le a \backslash b` exactly when
+//! `a x \le b`), not as a formula for a number type. Everything on
+//! matrices is then derived from it, so a new instance, for another
+//! ordered group, brings one-sided systems with it by implementing the
+//! residual alone, and two-sided systems when it is discretely ordered.
+//!
+//! Systems with the unknown on both sides are solved only over a
+//! discretely ordered group, because the method descends by whole steps
+//! of the group and stops, which is what makes the answer exact rather
+//! than approximate.
+//!
+//! # Examples
+//!
+//! The latest start times that meet the deadlines, and a system with no
+//! solution, where even the latest start that stays within every deadline
+//! misses one of them:
+//!
+//! ```
+//! use eqn_algebra::matrix::Matrix;
+//! use eqn_algebra::tropical::{ExtendedInteger, MaxPlus};
+//! use eqn_core::set::Z;
+//!
+//! fn at(n: i32) -> ExtendedInteger {
+//!     ExtendedInteger::Finite(Z::from(n))
+//! }
+//!
+//! let delays = Matrix::<MaxPlus>::from_rows(vec![vec![at(0), at(1)], vec![at(2), at(-1)]]);
+//!
+//! // Events must be enabled at times 3 and 4: both start at time 2.
+//! let deadlines = [at(3), at(4)];
+//! assert_eq!(
+//!     delays.greatest_solution(&deadlines),
+//!     Some(vec![at(2), at(2)])
+//! );
+//! assert_eq!(delays.apply(&[at(2), at(2)]), deadlines);
+//!
+//! // Times 2 and 5 cannot both be met exactly: the residual stays within
+//! // both deadlines but reaches only the first.
+//! assert_eq!(delays.greatest_solution(&[at(2), at(5)]), None);
+//! assert_eq!(delays.residual(&[at(2), at(5)]), vec![at(2), at(1)]);
+//! ```
+//!
+//! The unknown on both sides, `A x = B x`, asks for times at which two
+//! timetables agree:
+//!
+//! ```
+//! use eqn_algebra::matrix::Matrix;
+//! use eqn_algebra::tropical::{ExtendedInteger, MaxPlus};
+//! use eqn_core::set::Z;
+//!
+//! fn at(n: i32) -> ExtendedInteger {
+//!     ExtendedInteger::Finite(Z::from(n))
+//! }
+//!
+//! let a =
+//!     Matrix::<MaxPlus>::from_rows(vec![vec![at(0), at(3), at(-1)], vec![at(2), at(0), at(4)]]);
+//! let b =
+//!     Matrix::<MaxPlus>::from_rows(vec![vec![at(1), at(1), at(0)], vec![at(-2), at(5), at(0)]]);
+//!
+//! let x = a.two_sided_solution(&b).unwrap();
+//! assert_eq!(x, vec![at(0), at(-2), at(-1)]);
+//! assert_eq!(a.apply(&x), b.apply(&x));
+//! ```
+//!
+//! Being an idempotent semiring is not enough: the residual has to be
+//! declared. The truth values under "or" and "and" declare none, so they
+//! are refused where one is needed:
+//!
+//! ```compile_fail,E0277
+//! use eqn_algebra::lattice::{And, Or};
+//! use eqn_algebra::tropical::ResiduatedSemiRing;
+//!
+//! fn needs_residuals<S: ResiduatedSemiRing>() {}
+//! needs_residuals::<(Or, And)>();
+//! ```
+//!
+//! # See also
+//!
+//! [`crate::matrix::Matrix`] for the matrices the systems are written in,
+//! and [`crate::ring::IdempotentSemiRing`] for the order that the
+//! residual is a law of. The lattices of [`crate::lattice`] are the other
+//! idempotent semirings of the crate.
 
 use eqn_core::op::{BinaryOperator, Commutative};
 use eqn_core::set::{Set, Z};

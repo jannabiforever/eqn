@@ -122,6 +122,10 @@ impl<L: Lattice> LatticeExpr<L> {
 /// meet, and absorption. Nested joins and meets flatten, constants fold,
 /// operands sort, and repeated and absorbed operands drop.
 ///
+/// This is the weakest of the three rewriters of this module and the only
+/// one for a lattice that is not distributive. [`DistributiveLatticeRewriter`]
+/// and [`BooleanRewriter`] decide more, and need more.
+///
 /// NOTE: equal elements of the free lattice may keep different forms;
 /// the word problem of free lattices needs Whitman's condition, which
 /// this rewriter does not test.
@@ -319,6 +323,9 @@ impl<L: DistributiveLattice> LatticeExpr<L> {
 /// distributive lattice exactly when their normal forms agree.
 ///
 /// A complement is kept as an unknown of its own.
+///
+/// Applies to every [`DistributiveLattice`], which are exactly the lattices
+/// whose two operations distribute over each other.
 #[derive_where::derive_where(Clone, Copy, Default)]
 pub struct DistributiveLatticeRewriter<L> {
     _lattice_marker: PhantomData<L>,
@@ -447,6 +454,10 @@ impl<L: BooleanAlgebra> LatticeExpr<L> {
 /// symbols and complements of symbols. Two expressions whose constants
 /// are `\bot` and `\top` are equal in every Boolean algebra exactly when
 /// their forms agree.
+///
+/// This is the decision procedure for Boolean algebra: to prove a law, such
+/// as De Morgan's, rewrite both sides and compare. See the module
+/// documentation of [`crate::lattice`] for examples.
 ///
 /// NOTE: the number of prime implicants can grow exponentially with the
 /// number of symbols.
