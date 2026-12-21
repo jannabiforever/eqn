@@ -66,6 +66,62 @@ pub type FourVectorAdd<R> = VectorAdd<R, Axis>;
 
 /// Minkowski space over the commutative ring `R`: the free module on the
 /// four [`Axis`] with the metric `\eta = diag(1, -1, -1, -1)`.
+///
+/// # Mental model
+///
+/// Spacetime as a four-dimensional space whose squared length can be
+/// negative: time counts positively and space negatively, so the square of
+/// a vector is the interval, `v \cdot v = t^2 - x^2 - y^2 - z^2`. Vectors of
+/// positive square are timelike, of negative square spacelike, and of zero
+/// square null, which is where light travels.
+///
+/// # Why this shape
+///
+/// The metric is a [`QuadraticForm`] on the four axes, not a separate
+/// notion of inner product, so the space is at once a module whose vectors
+/// have a square and the input of the Clifford construction. A result that
+/// holds for a form holds for it, and the spacetime algebra is the
+/// algebra of this form with no further definition.
+///
+/// # Examples
+///
+/// The interval tells the three kinds of vectors apart:
+///
+/// ```
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_core::set::Z;
+/// use eqn_physics::lorentz::MinkowskiSpace;
+///
+/// type Space = MinkowskiSpace<(ZAdd, ZMul)>;
+///
+/// let at_rest = Space::vector([2, 0, 0, 0].map(Z::from));
+/// let moving = Space::vector([3, 1, 1, 1].map(Z::from));
+/// let light = Space::vector([1, 1, 0, 0].map(Z::from));
+///
+/// assert_eq!(Space::square(&at_rest), Z::from(4)); // timelike
+/// assert_eq!(Space::square(&moving), Z::from(6)); // timelike
+/// assert_eq!(Space::square(&light), Z::from(0)); // null
+/// assert_eq!(Space::inner(&at_rest, &light), Z::from(2));
+/// ```
+///
+/// The metric on an axis is `+1` for time and `-1` for space:
+///
+/// ```
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_core::set::Z;
+/// use eqn_physics::lorentz::{Axis, MinkowskiSpace};
+///
+/// type Space = MinkowskiSpace<(ZAdd, ZMul)>;
+///
+/// assert_eq!(Space::signature(Axis::T), Z::from(1));
+/// assert_eq!(Space::signature(Axis::Z), Z::from(-1));
+/// ```
+///
+/// # See also
+///
+/// [`SpacetimeAlgebra`] multiplies the vectors of this space,
+/// [`DiracAlgebra`](crate::dirac::DiracAlgebra) represents that product by
+/// matrices, and [`FourVector`] is the type of an element.
 pub struct MinkowskiSpace<R: CommutativeRing>(PhantomData<R>);
 
 impl<R: CommutativeRing> MinkowskiSpace<R> {
@@ -129,6 +185,39 @@ impl<R: CommutativeRing> QuadraticForm<R> for MinkowskiSpace<R> {
 
 /// The spacetime algebra over `R`: the Clifford algebra of Minkowski space,
 /// of rank sixteen with the blades of the four axes as a basis.
+///
+/// The product of vectors is the sum of an inner and an outer part,
+/// `v w = v \cdot w + v \wedge w`: the scalar part of the product of two
+/// vectors is their inner product, and the rest is the oriented plane they
+/// span. The product of the four axes is a pseudoscalar `I`, which squares
+/// to `-1`.
+///
+/// ```
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_clifford::blade::{Blade, Multivector};
+/// use eqn_core::set::Z;
+/// use eqn_physics::lorentz::{Axis, SpacetimeAlgebra};
+///
+/// type Integers = (ZAdd, ZMul);
+/// type Cl = SpacetimeAlgebra<Integers>;
+///
+/// let axis = |axes: &[Axis]| -> Multivector<Integers, Axis> {
+///     [(axes.iter().copied().collect::<Blade<Axis>>(), Z::from(1))]
+///         .into_iter()
+///         .collect()
+/// };
+/// let (t, x) = (axis(&[Axis::T]), axis(&[Axis::X]));
+///
+/// assert_eq!(Cl::product(t.clone(), t.clone()).to_string(), "1");
+/// assert_eq!(Cl::product(x.clone(), x.clone()).to_string(), "-1");
+/// assert_eq!(Cl::product(t, x).to_string(), "e_t*e_x");
+///
+/// let pseudoscalar = axis(&Axis::ALL);
+/// assert_eq!(
+///     Cl::product(pseudoscalar.clone(), pseudoscalar).to_string(),
+///     "-1"
+/// );
+/// ```
 pub type SpacetimeAlgebra<R> = CliffordAlgebra<R, MinkowskiSpace<R>>;
 
 #[cfg(test)]

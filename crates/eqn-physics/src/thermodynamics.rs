@@ -5,6 +5,31 @@
 //! Jacobians, `(\partial x / \partial y)_z =
 //! \partial(x, z) / \partial(y, z)`, so every relation between partial
 //! derivatives of state functions is an identity between Jacobians.
+//!
+//! # Mental model
+//!
+//! A system is a surface in the space of its state variables: pick two of
+//! them, and every other is a function of those two. Which variable is held
+//! fixed is part of what a derivative means, so `(\partial x / \partial y)_z`
+//! is a derivative along the curve where `z` is constant, and the familiar
+//! thermodynamic identities are the rules for changing which two variables
+//! are independent.
+//!
+//! # Why this shape
+//!
+//! A partial derivative at a fixed quantity is computed as a quotient of
+//! two Jacobians in a chosen pair of independent variables, and the choice
+//! drops out because every Jacobian is multiplied by the same factor under
+//! a change of pair. So the reciprocal, cyclic and chain rules and the
+//! Maxwell relations are checkable identities of the ring of state
+//! functions, with no hidden assumption about which variables are
+//! independent, and a derivative that does not exist, because the two
+//! variables are dependent, is `None`.
+//!
+//! # See also
+//!
+//! [`StateSpace`] for Jacobians and partial derivatives, and
+//! [`SimpleSystem`] for the potentials and response functions of a system.
 
 use eqn_algebra::differential::{DerivationIndex, DifferentialRing};
 use eqn_algebra::field::Field;
@@ -13,6 +38,53 @@ use eqn_algebra::ring::RingElem;
 /// The states of a system with two independent state variables: the state
 /// functions are the elements of the differential ring `F`, and the two
 /// variables are names of its derivations.
+///
+/// # Examples
+///
+/// A partial derivative at a fixed quantity, and the rules that tie them
+/// together: the reciprocal rule and the cyclic rule with its minus sign.
+///
+/// ```
+/// use eqn_algebra::field::fraction::{Frac, Fraction, FractionField};
+/// use eqn_algebra::number::{Q, QAdd, QMul};
+/// use eqn_algebra::ring::{Ring, SemiRing};
+/// use eqn_core::quotient::Quotient;
+/// use eqn_core::symbol::Symbol;
+/// use eqn_physics::thermodynamics::StateSpace;
+/// use eqn_poly::PolynomialRing;
+///
+/// type Polynomials = PolynomialRing<(QAdd, QMul)>;
+/// type Functions = FractionField<Polynomials>;
+/// type Function = Frac<Polynomials>;
+///
+/// let f = |numerator: &str, denominator: &str| -> Function {
+///     Quotient::new(Fraction::new(
+///         numerator.parse().unwrap(),
+///         denominator.parse().unwrap(),
+///     ))
+/// };
+/// let states = StateSpace::<Functions>::new(Symbol::<Q>::new("x"), Symbol::<Q>::new("y"));
+/// let d = |a: &Function, b: &Function, c: &Function| states.partial(a, b, c).unwrap();
+///
+/// let (x, y) = (f("x", "1"), f("y", "1"));
+/// let z = f("x^2 + y", "1");
+///
+/// // (dz/dx)_y = 2 x
+/// assert_eq!(d(&z, &x, &y), f("2 * x", "1"));
+/// // (dz/dx)_y (dx/dz)_y = 1
+/// assert_eq!(
+///     Functions::multiply(d(&z, &x, &y), d(&x, &z, &y)),
+///     Functions::one()
+/// );
+/// // (dx/dy)_z (dy/dz)_x (dz/dx)_y = -1
+/// assert_eq!(
+///     Functions::multiply(
+///         Functions::multiply(d(&x, &y, &z), d(&y, &z, &x)),
+///         d(&z, &x, &y)
+///     ),
+///     Functions::negate(Functions::one())
+/// );
+/// ```
 pub struct StateSpace<F: DifferentialRing> {
     variables: [DerivationIndex<F>; 2],
 }
@@ -70,6 +142,117 @@ impl<F: DifferentialRing + Field> StateSpace<F> {
 /// A simple thermodynamic system, given by its fundamental relation: the
 /// internal energy `U` as a function of the entropy `S` and the volume `V`,
 /// with `dU = T dS - P dV`.
+///
+/// # Mental model
+///
+/// A fluid in a piston, described by one function: knowing the internal
+/// energy in terms of entropy and volume tells everything else. Its slopes
+/// are the temperature and the pressure, the other potentials are its
+/// Legendre transforms, and the response functions, which an experiment
+/// measures, are derivatives of those at a fixed third quantity.
+///
+/// # Why this shape
+///
+/// The fundamental relation is the one datum, because `U(S, V)` is the
+/// potential whose natural variables are the independent ones, and
+/// everything else is derived from it by differentiation and by the
+/// Jacobian quotients of [`StateSpace`]. A relation between measurable
+/// quantities, such as the difference of the two heat capacities, then
+/// follows from the structure for every system alike, and is checked by
+/// the program on a given one.
+///
+/// # Examples
+///
+/// The Maxwell relation of the internal energy, `(\partial T / \partial V)_S =
+/// -(\partial P / \partial S)_V`, and the response functions of a system,
+/// with the relation `C_P - C_V = T V \alpha^2 / \kappa_T` between them:
+///
+/// ```
+/// use eqn_algebra::field::Field;
+/// use eqn_algebra::field::fraction::{Frac, Fraction, FractionField};
+/// use eqn_algebra::number::{Q, QAdd, QMul};
+/// use eqn_algebra::ring::{Ring, SemiRing};
+/// use eqn_core::quotient::Quotient;
+/// use eqn_core::symbol::Symbol;
+/// use eqn_physics::thermodynamics::SimpleSystem;
+/// use eqn_poly::PolynomialRing;
+///
+/// type Polynomials = PolynomialRing<(QAdd, QMul)>;
+/// type Functions = FractionField<Polynomials>;
+/// type Function = Frac<Polynomials>;
+///
+/// let f = |numerator: &str, denominator: &str| -> Function {
+///     Quotient::new(Fraction::new(
+///         numerator.parse().unwrap(),
+///         denominator.parse().unwrap(),
+///     ))
+/// };
+/// let s = |name: &str| Symbol::<Q>::new(name);
+///
+/// // U = S^3 / V
+/// let system = SimpleSystem::<Functions>::with_functions(
+///     (s("S"), f("S", "1")),
+///     (s("V"), f("V", "1")),
+///     f("S^3", "V"),
+/// );
+/// let (t, p) = (system.temperature(), system.pressure());
+/// assert_eq!(t, f("3 * S^2", "V"));
+/// assert_eq!(p, f("S^3", "V^2"));
+///
+/// let d = |x: &Function, y: &Function, z: &Function| system.partial(x, y, z).unwrap();
+/// let (entropy, volume) = (system.entropy(), system.volume());
+/// assert_eq!(
+///     d(&t, &volume, &entropy),
+///     Functions::negate(d(&p, &entropy, &volume))
+/// );
+///
+/// let c_v = system.heat_capacity_at_constant_volume().unwrap();
+/// let c_p = system.heat_capacity_at_constant_pressure().unwrap();
+/// let alpha = system.thermal_expansion().unwrap();
+/// let kappa = system.isothermal_compressibility().unwrap();
+/// let expansion_work = [t, volume, alpha.clone(), alpha, Functions::invert(kappa)]
+///     .into_iter()
+///     .fold(Functions::one(), Functions::multiply);
+/// assert_eq!(Functions::add(c_p, Functions::negate(c_v)), expansion_work);
+/// ```
+///
+/// A fundamental relation that is homogeneous of degree one in the entropy
+/// and the volume makes temperature and pressure depend on each other, so
+/// the derivatives that need them independent do not exist:
+///
+/// ```
+/// use eqn_algebra::field::fraction::{Frac, Fraction, FractionField};
+/// use eqn_algebra::number::{Q, QAdd, QMul};
+/// use eqn_core::quotient::Quotient;
+/// use eqn_core::symbol::Symbol;
+/// use eqn_physics::thermodynamics::SimpleSystem;
+/// use eqn_poly::PolynomialRing;
+///
+/// type Polynomials = PolynomialRing<(QAdd, QMul)>;
+/// type Functions = FractionField<Polynomials>;
+/// type Function = Frac<Polynomials>;
+///
+/// let f = |numerator: &str, denominator: &str| -> Function {
+///     Quotient::new(Fraction::new(
+///         numerator.parse().unwrap(),
+///         denominator.parse().unwrap(),
+///     ))
+/// };
+/// let s = |name: &str| Symbol::<Q>::new(name);
+///
+/// // U = S^2 / V is homogeneous of degree one.
+/// let extensive = SimpleSystem::<Functions>::with_functions(
+///     (s("S"), f("S", "1")),
+///     (s("V"), f("V", "1")),
+///     f("S^2", "V"),
+/// );
+/// assert_eq!(extensive.isothermal_compressibility(), None);
+/// ```
+///
+/// # See also
+///
+/// [`StateSpace`] holds the independent variables and the Jacobian
+/// quotients that every method of the system is written with.
 pub struct SimpleSystem<F: DifferentialRing> {
     states: StateSpace<F>,
     entropy: RingElem<F>,
