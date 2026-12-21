@@ -10,7 +10,7 @@
 [![crates.io](https://img.shields.io/crates/v/eqn.svg)](https://crates.io/crates/eqn)
 [![docs.rs](https://img.shields.io/docsrs/eqn)](https://docs.rs/eqn)
 [![CI](https://github.com/jannabiforever/eqn/actions/workflows/ci.yml/badge.svg)](https://github.com/jannabiforever/eqn/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/jannabiforever/eqn/blob/main/LICENSE)
 
 EQN is a Rust computer algebra library in which every algebraic structure
 is a type, and a rewriter or solver may use only the laws its type declares.
@@ -148,8 +148,8 @@ assert_eq!(
 
 - **API docs**: `cargo doc --workspace --no-deps --open` builds the crate
   docs, which state each structure's hypotheses and laws.
-- **[AGENT.md](AGENT.md)**: the design rules every contribution follows.
-- **[.pattern/](.pattern)**: the binding code patterns, one file each.
+- **[AGENT.md](https://github.com/jannabiforever/eqn/blob/main/AGENT.md)**: the design rules every contribution follows.
+- **[.pattern/](https://github.com/jannabiforever/eqn/tree/main/.pattern)**: the binding code patterns, one file each.
 - **[Discussions](https://github.com/jannabiforever/eqn/discussions)**:
   questions, ideas and design proposals.
 
@@ -180,11 +180,11 @@ fails, run `cargo fmt` with that toolchain. The examples in this README run
 as doctests, so an API change that breaks one fails `cargo test`. A
 `flake.nix` and `.devcontainer` provide the toolchain.
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR: it points to
-the binding rules in [AGENT.md](AGENT.md) and [.pattern/](.pattern), and a
+Read [CONTRIBUTING.md](https://github.com/jannabiforever/eqn/blob/main/CONTRIBUTING.md) before opening a PR: it points to
+the binding rules in [AGENT.md](https://github.com/jannabiforever/eqn/blob/main/AGENT.md) and [.pattern/](https://github.com/jannabiforever/eqn/tree/main/.pattern), and a
 PR that changes a crate adds a change file (`knope document-change`) that
 becomes its `CHANGELOG.md` entry.
 
 ## License
 
-[MIT](LICENSE). A contribution is licensed under the same terms.
+[MIT](https://github.com/jannabiforever/eqn/blob/main/LICENSE). A contribution is licensed under the same terms.
