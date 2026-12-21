@@ -21,6 +21,20 @@ pub trait Equivalence<X: Set> {
 /// `reduce` must be idempotent, and `reduce(a) == reduce(b)` exactly when
 /// `a` and `b` are equivalent. Rust cannot verify this, so a normal form
 /// should be tested against the [`Equivalence`] it represents.
+///
+/// # Why a function rather than a relation
+///
+/// A relation answers "are these two the same?" one pair at a time. A normal
+/// form answers it once per element, and then sameness is `==`, which is
+/// what [`Set`] promises and what hash maps, sorting and deduplication
+/// already use. Every quotient in the library (integers modulo `n`, a group
+/// modulo a normal subgroup, a ring modulo an ideal, fractions in lowest
+/// terms) is a [`Quotient`] over a normal form, and each of them is
+/// therefore a [`Set`] again without further work.
+///
+/// The price is that a normal form must be computable. Where it is not,
+/// there is no quotient to build, and that is a fact about the mathematics
+/// that the type system reports honestly.
 pub trait NormalForm<X: Set> {
     /// The representative of the class of `element`.
     fn reduce(element: X) -> X;
@@ -43,6 +57,75 @@ pub trait Congruence<Op: BinaryOperator>: NormalForm<Op::Domain> {}
 /// The quotient set `X / N`. A value is a class of `X` modulo `N`, held by
 /// the representative `N` chooses, so equality of classes is equality of
 /// representatives.
+///
+/// # Mental model
+///
+/// A class is stored as its representative and nothing else. Making one
+/// reduces, so a `Quotient` is never in an unreduced state and `==`,
+/// `Hash` and `Ord` need no extra care. Elements of `Z / 5` are the
+/// numbers `0` to `4`, and `Quotient::new(Z::from(12))` is `2`.
+///
+/// # Why this shape
+///
+/// The relation is a type parameter and the representative is the whole
+/// value, so a quotient costs what `X` costs and two quotients of the same
+/// set by different relations are different types that cannot be mixed up.
+/// Structure descends through it: an operation on `X` that is a
+/// [`Congruence`] for the normal form is an operation on the quotient, by
+/// applying it on representatives and reducing.
+///
+/// # Examples
+///
+/// The integers modulo 5, with a normal form that picks `0..5`:
+///
+/// ```
+/// use eqn_core::quotient::{NormalForm, Quotient};
+/// use eqn_core::set::Z;
+///
+/// struct Mod5;
+///
+/// impl NormalForm<Z> for Mod5 {
+///     fn reduce(element: Z) -> Z {
+///         ((element % 5) + 5) % 5
+///     }
+/// }
+///
+/// type Z5 = Quotient<Z, Mod5>;
+///
+/// assert_eq!(Z5::new(Z::from(12)), Z5::new(Z::from(-3)));
+/// assert_eq!(Z5::new(Z::from(12)).representative(), &Z::from(2));
+/// ```
+///
+/// Different relations give different types, so mixing them does not
+/// compile:
+///
+/// ```compile_fail,E0308
+/// use eqn_core::quotient::{NormalForm, Quotient};
+/// use eqn_core::set::Z;
+///
+/// struct Mod5;
+/// struct Mod7;
+///
+/// impl NormalForm<Z> for Mod5 {
+///     fn reduce(element: Z) -> Z {
+///         ((element % 5) + 5) % 5
+///     }
+/// }
+/// impl NormalForm<Z> for Mod7 {
+///     fn reduce(element: Z) -> Z {
+///         ((element % 7) + 7) % 7
+///     }
+/// }
+///
+/// let a: Quotient<Z, Mod5> = Quotient::new(Z::from(1));
+/// let b: Quotient<Z, Mod7> = Quotient::new(Z::from(1));
+/// let _ = a == b;
+/// ```
+///
+/// # See also
+///
+/// In `eqn-algebra`: quotient groups, quotient rings and fields of
+/// fractions, each built by supplying the normal form of one construction.
 #[derive_where::derive_where(Clone, Debug, Eq, PartialEq)]
 #[derive_where(Hash, Ord, PartialOrd; X)]
 pub struct Quotient<X: Set, N: NormalForm<X>> {

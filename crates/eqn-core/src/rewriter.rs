@@ -3,7 +3,44 @@ use std::collections::BTreeSet;
 use crate::set::Set;
 use crate::symbol::Symbol;
 
-/// AST rewriter - a strategy pattern
+/// A rewriter: a way of replacing an expression by an equal one, in a
+/// preferred shape.
+///
+/// # Mental model
+///
+/// A rewriter is a proof-carrying simplifier. Every step it takes is an
+/// instance of a law of the structure its expressions live in, so its output
+/// is equal to its input in every model of those laws. Two rewriters for
+/// the same expression type differ in which laws they spend: the group
+/// rewriter cancels an element against its inverse but never reorders, the
+/// abelian-group one also sorts, and the answer of each is the normal form
+/// for exactly the laws it used.
+///
+/// # Why this shape
+///
+/// "Simplify" has no meaning without saying under which rules. A rewriter
+/// that sorts the factors of `x y - y x` to zero is right in a commutative
+/// ring and wrong in a matrix ring, and a library that picks one silently is
+/// wrong for somebody. Here the choice is the type: each rewriter is
+/// written against the markers it uses, so it is not available for a
+/// structure that does not declare them, and the caller chooses a weaker
+/// rewriter by name when they want less.
+///
+/// A rewriter is a value of its own rather than a method of the
+/// expression so that several can coexist for one expression type and so
+/// that the pass is a strategy the caller passes in, not a property of the
+/// data.
+///
+/// # Examples
+///
+/// See `eqn_algebra::ring::rewriter`: the same `x y - y x` is `0` under the
+/// commutative-ring rewriter and unchanged under the ring rewriter.
+///
+/// # See also
+///
+/// [`Expression::rewrite`], [`Expression::rewritten`] and
+/// [`Expression::rewrite_mut`] to apply one, and
+/// [`Solver`](crate::solver::Solver) for the same idea applied to equations.
 pub trait Rewriter {
     /// The kind of expression this rewriter transforms.
     type Expr;
@@ -28,7 +65,8 @@ pub trait Rewriter {
     }
 }
 
-/// A simple formatter for expressions. Returns identical one.
+/// The rewriter that leaves every expression unchanged: the unit of the
+/// idea, for places that expect a rewriter when no simplification is wanted.
 #[derive_where::derive_where(Default)]
 pub struct TrivialRewriter<E> {
     _marker: std::marker::PhantomData<E>,
@@ -48,6 +86,37 @@ impl<E> Rewriter for TrivialRewriter<E> {
 }
 
 /// Any expression containing [`Symbol`]s in the domain of a [`Set`].
+///
+/// # Mental model
+///
+/// A tree whose leaves are constants and symbols and whose inner nodes are
+/// operations. The trait asks only for the tree's shape, which is enough
+/// to walk it, count it, find its free symbols and substitute into it. What
+/// the nodes mean is the business of the concrete type: a monoid
+/// expression has products, a group expression adds inverses and powers,
+/// and a ring expression adds sums.
+///
+/// # Why this shape
+///
+/// The traversals are provided methods over [`children`](Self::children),
+/// so a new expression type for a new structure gets substitution, free
+/// symbols and the rest by describing its children once, and every rewriter
+/// and solver that needs a walk is written once against the trait.
+/// Symbols are required to be injectable ([`From<Symbol>`]) so generic code
+/// can create an unknown without knowing the concrete type.
+///
+/// Substitution is syntactic and does not rewrite. `substituted` followed
+/// by a rewriter is the way to get a simplified result, and the separation
+/// is deliberate: it lets a caller inspect the unsimplified tree and choose
+/// the rewriter.
+///
+/// # See also
+///
+/// [`Rewriter`] for transforming a tree and
+/// [`Equation`](crate::solver::Equation) for putting two of them in
+/// relation. The concrete types are in `eqn-algebra` (`MonoidExpr`,
+/// `GroupExpr`, `SemiRingExpr` and the ring expression), `eqn-poly`,
+/// `eqn-analysis` and `eqn-diffgeom`.
 pub trait Expression: Clone + From<Symbol<Self::Domain>> {
     /// The set the expression denotes an element of.
     type Domain: Set;

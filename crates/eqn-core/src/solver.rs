@@ -126,6 +126,38 @@ impl<E: Expression + ToAst> std::fmt::Display for SolutionSet<E> {
 
 /// A method of solving an equation for one unknown, the counterpart of
 /// [`Rewriter`](crate::rewriter::Rewriter).
+///
+/// # Mental model
+///
+/// A solver is a theorem about one class of equations: "for every equation
+/// of this shape over a structure with these laws, the solutions are
+/// exactly these". Calling it is instantiating the theorem. It returns a
+/// [`SolutionSet`] and never a bare value, because an equation may have
+/// none, one, several or all elements as solutions, and the answer type
+/// has to say which.
+///
+/// # Why this shape
+///
+/// Whether `x + y - x = 3` has the answer `y = 3` depends on commutativity.
+/// A solver written for a specific structure uses facts like that one and
+/// is only offered where they hold, so a result is correct for the
+/// structure it was asked about rather than for the integers it was tested
+/// on.
+///
+/// The result is allowed to be coarse and forbidden to be wrong
+/// ([`SolutionSet::Condition`]). A solver that cannot finish says what is
+/// left to decide instead of guessing, which is what lets a caller chain
+/// solvers and still trust each step.
+///
+/// # Examples
+///
+/// See `eqn_algebra::group::solver` for the commutative/non-commutative
+/// split above, and `eqn_poly::solver` for polynomial equations.
+///
+/// # See also
+///
+/// [`Equation::solve_for`] to run one, and [`System`] for several
+/// equations at once.
 pub trait Solver {
     /// The kind of expression the equations it solves are written in.
     type Expr: Expression;

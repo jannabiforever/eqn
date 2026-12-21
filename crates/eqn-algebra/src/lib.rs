@@ -12,6 +12,99 @@
 //! it using only that structure's laws; quotients by normal subgroups and
 //! ideals are structures again. The number systems `N`, `Z`, `Q` and the
 //! prime fields `F_p` are concrete instances.
+//!
+//! # Mental model
+//!
+//! A structure is a tuple of operation types: a monoid is `(Op,)`, a ring
+//! is `(Add, Mul)`. The tuple is zero-sized and is the structure, so
+//! `(ZAdd, ZMul)` is "the integers as a ring" and its associated
+//! functions are called on that type. Each rung of the ladder adds one
+//! requirement over the one below, and a type earns a rung by its
+//! operations declaring the laws, never by a separate registration:
+//!
+//! ```text
+//! Monoid -> Group -> AbelianGroup
+//!
+//! SemiRing -> Ring -> CommutativeRing -> IntegralDomain
+//!   IntegralDomain -> GcdDomain -> UniqueFactorizationDomain
+//!   IntegralDomain -> EuclideanDomain -> GcdDomain
+//!   Field is a EuclideanDomain and a UniqueFactorizationDomain
+//!
+//! Module -> Algebra
+//! ```
+//!
+//! Around each rung sit an expression type, one rewriter per law set, and
+//! where the laws permit it a solver. A rewriter written for some laws
+//! applies to every structure that has them, so the ring rewriter also
+//! serves a commutative ring, which has more.
+//!
+//! # Why this shape
+//!
+//! Structures are inferred, not declared. `(ZAdd,)` is a group because
+//! `ZAdd` declares an inverse. Nobody writes `impl Group for ...`, so a
+//! structure cannot be claimed without the laws
+//! that make it true, and a new operator that declares its laws is
+//! recognized by every rewriter and solver at once.
+//!
+//! Where a hypothesis is about a constant, it is checked when the program
+//! compiles: `Fp<4>` does not compile because 4 is not prime. A
+//! hypothesis about a value (division by a nonzero element) is a run-time
+//! precondition and says so under `# Panics`.
+//!
+//! # Examples
+//!
+//! The same expression, three structures, three answers. `x y - y x` is
+//! zero only where multiplication commutes, and the rewriter that
+//! assumes it is only available there.
+//!
+//! ```
+//! use eqn_algebra::number::{ZAdd, ZMul};
+//! use eqn_algebra::ring::RingExpr;
+//! use eqn_algebra::ring::rewriter::{CommutativeRingRewriter, RingRewriter};
+//! use eqn_core::rewriter::Expression;
+//!
+//! type Expr = RingExpr<(ZAdd, ZMul)>;
+//!
+//! let commutator = "x y - y x".parse::<Expr>().unwrap();
+//! let zero = "0".parse::<Expr>().unwrap();
+//!
+//! assert_eq!(commutator.rewritten(&CommutativeRingRewriter::new()), zero);
+//! assert_ne!(commutator.rewritten(&RingRewriter::new()), zero);
+//! ```
+//!
+//! The ladder is climbed by inference. The integers are a ring, a
+//! commutative ring and a GCD domain without a line saying so:
+//!
+//! ```
+//! use eqn_algebra::number::{ZAdd, ZMul};
+//! use eqn_algebra::ring::domain::GcdDomain;
+//! use eqn_algebra::ring::{CommutativeRing, SemiRing};
+//! use eqn_core::set::Z;
+//!
+//! fn needs_commutative_ring<R: CommutativeRing>() {}
+//! needs_commutative_ring::<(ZAdd, ZMul)>();
+//!
+//! assert_eq!(<(ZAdd, ZMul)>::add(Z::from(2), Z::from(3)), Z::from(5));
+//! assert_eq!(<(ZAdd, ZMul)>::gcd(Z::from(12), Z::from(18)), Z::from(6));
+//! ```
+//!
+//! and a structure that lacks a law is refused where it is needed:
+//!
+//! ```compile_fail,E0277
+//! use eqn_algebra::number::NMul;
+//! use eqn_algebra::group::Group;
+//!
+//! // Multiplication of natural numbers has no inverse.
+//! fn needs_group<G: Group>() {}
+//! needs_group::<(NMul,)>();
+//! ```
+//!
+//! # Where it is used
+//!
+//! `eqn-poly` builds polynomial rings over the commutative rings here and
+//! factors over the structures that are unique factorization domains.
+//! `eqn-analysis`, `eqn-diffgeom` and `eqn-clifford` depend on this crate
+//! for their coefficients, scalars and algebras.
 
 #![warn(missing_docs)]
 
