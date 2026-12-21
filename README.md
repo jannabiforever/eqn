@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/eqn-wordmark-dark.svg">
-    <img alt="eqn" src="assets/logo/eqn-wordmark-light.svg" height="72">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/jannabiforever/eqn/main/assets/logo/eqn-wordmark-dark.svg">
+    <img alt="eqn" src="https://raw.githubusercontent.com/jannabiforever/eqn/main/assets/logo/eqn-wordmark-light.svg" height="72">
   </picture>
 </p>
 
