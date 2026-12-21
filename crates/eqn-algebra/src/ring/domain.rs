@@ -165,6 +165,26 @@ pub trait EuclideanDomain: IntegralDomain {
     ///
     /// May panic if `b` is zero.
     fn div_rem(a: RingElem<Self>, b: &RingElem<Self>) -> (RingElem<Self>, RingElem<Self>);
+
+    /// The remainder of `a` by nonzero `b`, the second component of
+    /// [`div_rem`](Self::div_rem).
+    ///
+    /// # Panics
+    ///
+    /// May panic if `b` is zero.
+    fn remainder(a: RingElem<Self>, b: &RingElem<Self>) -> RingElem<Self> {
+        Self::div_rem(a, b).1
+    }
+
+    /// The quotient of `a` by nonzero `b`, the first component of
+    /// [`div_rem`](Self::div_rem).
+    ///
+    /// # Panics
+    ///
+    /// May panic if `b` is zero.
+    fn quotient(a: RingElem<Self>, b: &RingElem<Self>) -> RingElem<Self> {
+        Self::div_rem(a, b).0
+    }
 }
 
 /// A Euclidean domain is a GCD domain: the Euclidean algorithm terminates
@@ -174,7 +194,7 @@ impl<E: EuclideanDomain> GcdDomain for E {
     fn gcd(a: RingElem<Self>, b: RingElem<Self>) -> RingElem<Self> {
         let (mut a, mut b) = (a, b);
         while b != E::zero() {
-            let (_, remainder) = E::div_rem(a, &b);
+            let remainder = E::remainder(a, &b);
             a = b;
             b = E::normalize(remainder);
         }
@@ -182,7 +202,7 @@ impl<E: EuclideanDomain> GcdDomain for E {
     }
 
     fn divide_exactly(a: RingElem<Self>, b: &RingElem<Self>) -> RingElem<Self> {
-        E::div_rem(a, b).0
+        E::quotient(a, b)
     }
 }
 
