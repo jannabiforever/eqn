@@ -6,8 +6,10 @@ use eqn_core::op::BinaryOperator;
 use eqn_core::print::{Math, ToMath};
 use eqn_core::set::Set;
 
+use crate::field::Field;
 use crate::matrix::Matrix;
 use crate::module::{Module, ModuleElem, ModuleScalar};
+use crate::ring::complex::{Complex, Complexes};
 use crate::ring::{CommutativeRing, Ring, RingElem, SemiRing};
 
 /// An `N \times N` matrix over a semiring, an element of `M_N(R)`.
@@ -28,6 +30,13 @@ impl<R: SemiRing, const N: usize> SquareMatrix<R, N> {
     /// The identity matrix.
     pub fn identity() -> Self {
         Self(Matrix::identity(N))
+    }
+
+    /// The matrix whose entry in row `i` and column `j` is `entry(i, j)`.
+    pub fn from_fn(entry: impl Fn(usize, usize) -> RingElem<R>) -> Self {
+        Self::from_rows(std::array::from_fn(|i| {
+            std::array::from_fn(|j| entry(i, j))
+        }))
     }
 
     /// The scalar matrix `c \cdot 1`, with `c` on the diagonal and zero
@@ -86,6 +95,76 @@ impl<R: SemiRing, const N: usize> SquareMatrix<R, N> {
                 .map(|(j, x)| R::multiply(self.entry(i, j).clone(), x.clone()))
                 .fold(R::zero(), R::add)
         })
+    }
+}
+
+impl<R: CommutativeRing, const N: usize> SquareMatrix<R, N> {
+    /// The determinant `\sum_\sigma \operatorname{sgn}(\sigma) \prod_i a_{i
+    /// \sigma(i)}`.
+    ///
+    /// It is computed without division, so it is defined over every
+    /// commutative ring, by a sum over subsets of the columns: the cost is
+    /// of order `2^N N` ring operations.
+    pub fn determinant(&self) -> RingElem<R> {
+        const {
+            assert!(
+                N < 28,
+                "the determinant is summed over subsets of the columns"
+            )
+        };
+
+        // NOTE: `partial[mask]` is the sum, over the ways to give the first
+        // `mask.count_ones()` rows the columns in `mask`, of the signed
+        // products of those entries. A column added below the used ones
+        // contributes one inversion for each larger column already used.
+        let mut partial: Vec<Option<RingElem<R>>> = vec![None; 1 << N];
+        partial[0] = Some(R::one());
+        for mask in 0..(1usize << N) {
+            let Some(value) = partial[mask].clone() else {
+                continue;
+            };
+            let row = mask.count_ones() as usize;
+            for column in (0..N).filter(|column| mask & (1 << column) == 0) {
+                let mut term = R::multiply(value.clone(), self.entry(row, column).clone());
+                if (mask >> (column + 1)).count_ones() % 2 == 1 {
+                    term = R::negate(term);
+                }
+                let target = &mut partial[mask | (1 << column)];
+                *target = Some(match target.take() {
+                    Some(sum) => R::add(sum, term),
+                    None => term,
+                });
+            }
+        }
+        partial[(1 << N) - 1].take().unwrap_or_else(R::zero)
+    }
+}
+
+impl<F: Field, const N: usize> SquareMatrix<F, N> {
+    /// The inverse matrix, or `None` when the matrix is singular.
+    pub fn inverse(&self) -> Option<Self> {
+        let mut augmented = self.0.clone().augment(Matrix::identity(N));
+        let pivots = augmented.reduce_rows();
+        if !pivots.iter().take(N).copied().eq(0..N) {
+            return None;
+        }
+        Some(Self(Matrix::from_rows(
+            augmented
+                .into_rows()
+                .into_iter()
+                .take(N)
+                .map(|row| row[N..].to_vec())
+                .collect(),
+        )))
+    }
+}
+
+impl<R: CommutativeRing, const N: usize> SquareMatrix<Complexes<R>, N> {
+    /// The conjugate transpose, with every entry conjugated and the rows
+    /// exchanged with the columns.
+    pub fn adjoint(&self) -> Self {
+        self.transpose()
+            .map(|entry| Complex::conjugate(entry.clone()))
     }
 }
 
@@ -330,6 +409,74 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn the_determinant_is_multiplicative_and_alternating() {
+        for a in samples() {
+            for b in samples() {
+                assert_eq!(
+                    M2::multiply(a.clone(), b.clone()).determinant(),
+                    Integers::multiply(a.determinant(), b.determinant())
+                );
+            }
+        }
+        assert_eq!(matrix([[1, 2], [3, 4]]).determinant(), Z::from(-2));
+        assert_eq!(matrix([[0, 1], [1, 0]]).determinant(), Z::from(-1));
+        assert_eq!(M2::one().determinant(), Z::from(1));
+    }
+
+    #[test]
+    fn the_determinant_of_a_larger_matrix_is_the_signed_sum_over_permutations() {
+        let a = SquareMatrix::<Integers, 3>::from_rows(
+            [[2, -1, 0], [5, 3, 4], [-2, 7, 1]].map(|row| row.map(Z::from)),
+        );
+        // Expansion along the first row: 2 (3 - 28) + 1 (5 + 8).
+        assert_eq!(a.determinant(), Z::from(-37));
+        assert_eq!(a.transpose().determinant(), a.determinant());
+    }
+
+    #[test]
+    fn the_inverse_is_a_two_sided_inverse_and_singular_matrices_have_none() {
+        use crate::number::{Q, QAdd, QMul};
+
+        type Rationals = (QAdd, QMul);
+        let rational = |text: &str| text.parse::<Q>().unwrap();
+        let a = SquareMatrix::<Rationals, 2>::from_rows([
+            [rational("1"), rational("2")],
+            [rational("3"), rational("4")],
+        ]);
+        let inverse = a.inverse().unwrap();
+
+        assert_eq!(inverse.entry(0, 0).clone(), rational("-2"),);
+        assert_eq!(inverse.clone() * a.clone(), SquareMatrix::identity());
+        assert_eq!(a * inverse, SquareMatrix::identity());
+
+        let singular = SquareMatrix::<Rationals, 2>::from_rows([
+            [rational("1"), rational("2")],
+            [rational("2"), rational("4")],
+        ]);
+        assert!(singular.inverse().is_none());
+    }
+
+    #[test]
+    fn the_adjoint_reverses_products_and_conjugates() {
+        use crate::ring::complex::Complex;
+
+        let complex = |re: i32, im: i32| Complex::<Integers>::new(Z::from(re), Z::from(im));
+        let a = SquareMatrix::<Complexes<Integers>, 2>::from_rows([
+            [complex(1, 2), complex(0, 1)],
+            [complex(3, 0), complex(-1, -1)],
+        ]);
+        let b = SquareMatrix::<Complexes<Integers>, 2>::from_rows([
+            [complex(0, 1), complex(2, 0)],
+            [complex(1, -1), complex(4, 3)],
+        ]);
+
+        assert_eq!(a.adjoint().entry(0, 1), &complex(3, 0));
+        assert_eq!(a.adjoint().entry(1, 0), &complex(0, -1));
+        assert_eq!(a.adjoint().adjoint(), a);
+        assert_eq!((a.clone() * b.clone()).adjoint(), b.adjoint() * a.adjoint());
     }
 
     #[test]
