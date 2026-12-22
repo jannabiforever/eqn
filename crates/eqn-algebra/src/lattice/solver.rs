@@ -22,6 +22,58 @@ use super::{BooleanAlgebra, LatticeExpr};
 /// after eliminating every unknown is a constant other than `\bot`, and
 /// [`SystemSolutionSet::Condition`] when it depends on the other symbols.
 ///
+/// # Mental model
+///
+/// Boolean algebra is linear algebra with idempotence: a system is a
+/// single condition `h = 0`, an unknown is removed by asking whether
+/// either of its two values works, and what is left says when a solution
+/// exists. The parameters of the answer are the freedom the system leaves.
+///
+/// # Examples
+///
+/// Two unknowns that must split the whole set between them: a free choice
+/// of `x`, and `y` is whatever is left.
+///
+/// ```
+/// use eqn_algebra::lattice::solver::BooleanSolver;
+/// use eqn_algebra::lattice::{And, LatticeExpr, Or};
+/// use eqn_core::solver::{System, SystemSolutionSet};
+/// use eqn_core::symbol::Symbol;
+///
+/// type Formula = LatticeExpr<(Or, And)>;
+///
+/// let system = "x | y = 1; x & y = 0".parse::<System<Formula>>().unwrap();
+/// let unknowns = [Symbol::new("x"), Symbol::new("y")];
+///
+/// assert_eq!(
+///     system.solve_for(&unknowns, &BooleanSolver::new()),
+///     SystemSolutionSet::Family {
+///         values: vec!["t1".parse().unwrap(), "~t1".parse().unwrap()],
+///         parameters: vec![Symbol::new("t1")],
+///     }
+/// );
+/// ```
+///
+/// An equation that holds only for some values of the other symbols is
+/// returned as the condition on them:
+///
+/// ```
+/// use eqn_algebra::lattice::solver::BooleanSolver;
+/// use eqn_algebra::lattice::{And, LatticeExpr, Or};
+/// use eqn_core::solver::{System, SystemSolutionSet};
+/// use eqn_core::symbol::Symbol;
+///
+/// type Formula = LatticeExpr<(Or, And)>;
+///
+/// let system = "x & a = b".parse::<System<Formula>>().unwrap();
+/// assert_eq!(
+///     system
+///         .clone()
+///         .solve_for(&[Symbol::new("x")], &BooleanSolver::new()),
+///     SystemSolutionSet::Condition(system)
+/// );
+/// ```
+///
 /// NOTE: the Blake form of the eliminated equations can grow
 /// exponentially with the number of symbols.
 #[derive_where::derive_where(Clone, Copy, Default)]

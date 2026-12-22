@@ -7,6 +7,112 @@
 //! the expansion of their argument, so the expansion is a Laurent series
 //! when it exists over the rationals, and [`SeriesError`] says why not
 //! when it does not.
+//!
+//! # Mental model
+//!
+//! A function seen through its Taylor or Laurent coefficients at a point:
+//! `\sum_n c_n t^n`, with a finite number of known terms and a stated
+//! order after which nothing is claimed. The elementary functions are
+//! composed through their own series, so the expansion of `\sin(x) / x` is
+//! the expansion of `\sin` divided by that of `x`, with the cancellation
+//! that division makes.
+//!
+//! # Why this shape
+//!
+//! A series over the rationals has rational coefficients or does not exist,
+//! so the cases that would need `e` or `\pi` are errors with names, not
+//! approximations. A result that quietly rounded would not be the exact
+//! coefficient of anything, and the rest of the library does not round.
+//!
+//! The order is part of the result, as a `O(t^N)` that is carried through
+//! every operation and dropped only when the expression is a Laurent
+//! polynomial and its expansion is exact. An expression that cancels leading
+//! terms is expanded again with more terms, so the order a caller asks for
+//! is the order they get when it can be had.
+//!
+//! # Examples
+//!
+//! The series of `\exp` about `0` has the inverse factorials as coefficients,
+//! and the known terms rebuild a polynomial that approximates it:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_algebra::ring::SemiRing;
+//! use eqn_analysis::ElementaryExpr;
+//! use eqn_analysis::rewriter::ElementaryRewriter;
+//! use eqn_core::rewriter::Expression;
+//! use eqn_core::symbol::Symbol;
+//!
+//! type Rationals = (QAdd, QMul);
+//! type Expr = ElementaryExpr<Rationals>;
+//! let x = Symbol::new("x");
+//! let origin = Rationals::zero();
+//!
+//! let series = "exp(x)"
+//!     .parse::<Expr>()
+//!     .unwrap()
+//!     .series(&x, &origin, 4)
+//!     .unwrap();
+//! assert_eq!(series.order(), Some(4));
+//!
+//! let rewriter = ElementaryRewriter::new();
+//! assert_eq!(
+//!     Expr::from_series(&series, &x, &origin).rewritten(&rewriter),
+//!     "1 + x + x^2 / 2 + x^3 / 6"
+//!         .parse::<Expr>()
+//!         .unwrap()
+//!         .rewritten(&rewriter)
+//! );
+//! ```
+//!
+//! A pole is a negative power in a Laurent series, and the expansion of a
+//! Laurent polynomial is exact, with no order left over:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_algebra::ring::SemiRing;
+//! use eqn_analysis::ElementaryExpr;
+//! use eqn_core::symbol::Symbol;
+//!
+//! type Rationals = (QAdd, QMul);
+//! type Expr = ElementaryExpr<Rationals>;
+//!
+//! let series = "(x + 1)^2 / x"
+//!     .parse::<Expr>()
+//!     .unwrap()
+//!     .series(&Symbol::new("x"), &Rationals::zero(), 3)
+//!     .unwrap();
+//! assert_eq!(series.valuation(), Some(-1));
+//! assert_eq!(series.order(), None);
+//! ```
+//!
+//! What is not a Laurent series over the rationals is an error that says
+//! why:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_algebra::ring::SemiRing;
+//! use eqn_analysis::ElementaryExpr;
+//! use eqn_analysis::series::SeriesError;
+//! use eqn_core::symbol::Symbol;
+//!
+//! type Rationals = (QAdd, QMul);
+//! type Expr = ElementaryExpr<Rationals>;
+//! let (x, origin) = (Symbol::new("x"), Rationals::zero());
+//!
+//! // An essential singularity.
+//! let essential = "exp(1 / x)".parse::<Expr>().unwrap().series(&x, &origin, 4);
+//! assert_eq!(essential, Err(SeriesError::NotLaurent));
+//! // The value of `exp` at `1` is not rational.
+//! let irrational = "exp(x + 1)".parse::<Expr>().unwrap().series(&x, &origin, 4);
+//! assert_eq!(irrational, Err(SeriesError::ConstantOutsideField));
+//! ```
+//!
+//! # See also
+//!
+//! [`ElementaryExpr::series`] and [`ElementaryExpr::from_series`] for the two
+//! directions, and `eqn_algebra::series::Series` for the type of the result
+//! and its arithmetic.
 
 use std::fmt;
 

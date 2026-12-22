@@ -2,6 +2,80 @@
 //! `a_0 y + a_1 y' + ... + a_n y^{(n)} = g` over the rationals, of any
 //! order: a solution of the equation from a fundamental system of its
 //! homogeneous part, by variation of parameters.
+//!
+//! # Mental model
+//!
+//! A linear equation `L y = g` is an operator `L` and a forcing `g`. The
+//! solutions of `L y = 0` form a vector space of dimension equal to the
+//! order, a fundamental system is a basis of it, and the general solution
+//! of `L y = g` is any one solution plus a combination of the basis.
+//! Variation of parameters finds that one solution from the basis: it lets
+//! the constants of the combination vary as functions and solves for them
+//! with the Wronskian.
+//!
+//! # Why this shape
+//!
+//! Finding a basis and using it are separate problems, with different
+//! hypotheses, and the module takes the basis as an argument. The caller
+//! brings a fundamental system from wherever it came (the characteristic
+//! polynomial, a polynomial or Liouvillian solution, a guess), and the
+//! module's contract is conditional on it: given a fundamental system, the
+//! result is a solution. The hypothesis is not checked, because the
+//! rewriter cannot always decide whether a function is a solution, and
+//! [`LinearEquation::image`] is there for a caller who wants to look.
+//!
+//! # Examples
+//!
+//! The equation `y'' - y = x` has the basis `e^x, e^{-x}`. A particular
+//! solution is computed from it, and applying the operator to the result
+//! gives the forcing back:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_analysis::ElementaryExpr;
+//! use eqn_analysis::linear::LinearEquation;
+//! use eqn_analysis::rewriter::ElementaryRewriter;
+//! use eqn_core::rewriter::Expression;
+//! use eqn_core::symbol::Symbol;
+//!
+//! type Expr = ElementaryExpr<(QAdd, QMul)>;
+//! let parse = |src: &str| src.parse::<Expr>().unwrap();
+//! let rewriter = ElementaryRewriter::new();
+//! let x = Symbol::new("x");
+//!
+//! let equation = LinearEquation::new(x, vec![parse("-1"), parse("0"), parse("1")], parse("x"));
+//! let basis = [parse("exp(x)"), parse("exp(-x)")];
+//!
+//! let particular = equation.particular_solution(&basis).unwrap();
+//! assert_eq!(equation.image(&particular), parse("x").rewritten(&rewriter));
+//! ```
+//!
+//! A basis with the wrong number of functions is not a fundamental system,
+//! and there is no solution to return:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_analysis::ElementaryExpr;
+//! use eqn_analysis::linear::LinearEquation;
+//! use eqn_core::symbol::Symbol;
+//!
+//! type Expr = ElementaryExpr<(QAdd, QMul)>;
+//! let parse = |src: &str| src.parse::<Expr>().unwrap();
+//!
+//! let equation = LinearEquation::new(
+//!     Symbol::new("x"),
+//!     vec![parse("-1"), parse("0"), parse("1")],
+//!     parse("x"),
+//! );
+//! assert_eq!(equation.particular_solution(&[parse("exp(x)")]), None);
+//! ```
+//!
+//! # See also
+//!
+//! [`DifferentialEquation`](crate::differential_equation::DifferentialEquation)
+//! for finding the basis of a homogeneous equation, `eqn_poly::ore` for the
+//! operators `L` that [`LinearEquation::of_operator`] takes, and
+//! [`ElementaryExpr::wronskian`] for the determinant it is built on.
 
 use eqn_algebra::field::fraction::FractionField;
 use eqn_algebra::number::{QAdd, QMul};

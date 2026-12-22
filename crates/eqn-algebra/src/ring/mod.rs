@@ -8,8 +8,6 @@ use eqn_core::symbol::Symbol;
 /// The ring `R[i]` of a commutative ring `R` with a square root of `-1`
 /// adjoined.
 pub mod complex;
-/// Integral domains, and the GCD, unique factorization and Euclidean
-/// domains between them and fields.
 pub mod domain;
 /// Ideals and maximal ideals of a ring.
 pub mod ideal;
@@ -37,6 +35,66 @@ pub type RingMul<S> = <S as SemiRing>::Multiplication;
 /// A semi-ring: addition forms a commutative monoid, multiplication forms a
 /// monoid. Distributivity and annihilation (`0 * a = 0`) relate the two
 /// operators and cannot be encoded as bounds; they are part of the contract.
+///
+/// # Mental model
+///
+/// Numbers you can add and multiply but not necessarily subtract: the
+/// naturals, the non-negative reals, truth values under "or" and "and", and
+/// the max-plus numbers of scheduling. Two operations on one set, linked by
+/// distributivity. A structure with only these laws has sums and products
+/// to simplify, and nothing to cancel.
+///
+/// # Why this shape
+///
+/// A semiring is a pair of operator types `(Add, Mul)`, and the two operators
+/// must agree on their domain. That the pair is a ring, a field or a
+/// tropical semiring is then decided by which further laws the two types
+/// declare, so a structure is not made by listing facts about it but found
+/// by what its operations already say. `from_usize` is the unique semiring
+/// map from the naturals, which every semiring has; it is how a literal
+/// `3` is read in any of them.
+///
+/// Distributivity relates two operators and cannot be a bound on either
+/// alone, so it stays part of the contract and is covered by each
+/// instance's tests, while the laws that can be bounds (associativity,
+/// commutativity of addition, identities) are.
+///
+/// # Examples
+///
+/// The natural numbers are a semiring and not a ring: there is no
+/// subtraction, so everything that needs negation is unavailable for them,
+/// and the compiler says so.
+///
+/// ```
+/// use eqn_algebra::number::{NAdd, NMul};
+/// use eqn_algebra::ring::SemiRing;
+///
+/// type Naturals = (NAdd, NMul);
+///
+/// assert_eq!(
+///     Naturals::from_usize(5),
+///     Naturals::add(Naturals::from_usize(2), Naturals::from_usize(3))
+/// );
+/// assert_eq!(
+///     Naturals::multiply(Naturals::zero(), Naturals::from_usize(7)),
+///     Naturals::zero()
+/// );
+/// ```
+///
+/// ```compile_fail,E0277
+/// use eqn_algebra::number::{NAdd, NMul};
+/// use eqn_algebra::ring::Ring;
+///
+/// fn needs_ring<R: Ring>() {}
+/// // The naturals cannot be negated.
+/// needs_ring::<(NAdd, NMul)>();
+/// ```
+///
+/// # See also
+///
+/// [`Ring`] when addition has inverses,
+/// [`IdempotentSemiRing`] and [`tropical`](crate::tropical) for semirings
+/// whose addition is idempotent.
 pub trait SemiRing {
     /// The underlying set.
     type Domain: Set;
@@ -107,6 +165,56 @@ where
 }
 
 /// A ring: a semi-ring whose addition also has inverses.
+///
+/// # Mental model
+///
+/// Numbers with `+`, `-` and `*`: the integers, polynomials, square
+/// matrices, the integers modulo `n`. Multiplication need not commute
+/// and need not be cancellable.
+///
+/// # Why this shape
+///
+/// A ring is a [`SemiRing`] whose additive operator declares an
+/// [`Inverse`]. There is no separate subtraction or negation to
+/// implement: the blanket impl derives it, so the moment an operator pair
+/// has additive inverses every ring rewriter applies.
+///
+/// # Examples
+///
+/// Subtraction and negation are the additive inverse. A rewriter spends
+/// exactly the laws its structure has. Both rewriters below cancel `x y`
+/// in `x * (y + 2) - x * y`, but only the commutative-ring one may move the
+/// constant in front of `x`; the ring rewriter must keep the factors in
+/// the order written.
+///
+/// ```
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_algebra::ring::rewriter::{CommutativeRingRewriter, RingRewriter};
+/// use eqn_algebra::ring::{Ring, RingExpr};
+/// use eqn_core::rewriter::Expression;
+/// use eqn_core::set::Z;
+///
+/// type Integers = (ZAdd, ZMul);
+/// type Expr = RingExpr<Integers>;
+///
+/// assert_eq!(Integers::negate(Z::from(4)), Z::from(-4));
+///
+/// let expr = "x * (y + 2) - x * y".parse::<Expr>().unwrap();
+/// assert_eq!(
+///     expr.rewritten(&CommutativeRingRewriter::new()),
+///     "2 * x".parse::<Expr>().unwrap()
+/// );
+/// assert_eq!(
+///     expr.rewritten(&RingRewriter::new()),
+///     "x * 2".parse::<Expr>().unwrap()
+/// );
+/// ```
+///
+/// # See also
+///
+/// [`CommutativeRing`], [`ideal`] and [`quotient`] for quotient rings,
+/// [`complex`] for adjoining `i`, and [`domain`] for the rungs between
+/// rings and fields.
 pub trait Ring: SemiRing<Addition: Inverse> {
     /// Source spelling of subtraction and negation.
     const SUB_SYMBOL: &'static str = <Self::Addition as Inverse>::INVERSE_SYMBOL;
@@ -129,6 +237,15 @@ where
 ///
 /// In addition to the ring laws, `a * b` must equal `b * a` for every pair of
 /// elements in the domain. [`Commutative`] declares this law.
+///
+/// # Why it matters
+///
+/// This is the rung where algebra starts to look like school algebra:
+/// factors sort, repeated factors become powers, `x y - y x` is `0`. It
+/// is also the hypothesis of almost everything polynomial: rings of
+/// polynomials, ideals with Groebner bases and resultants are built over a
+/// commutative ring, and matrix rings are the standard example of a ring
+/// that is not one.
 pub trait CommutativeRing: Ring<Multiplication: Commutative> {}
 
 /// Classifies every ring with a commutative multiplication as a commutative

@@ -10,6 +10,117 @@
 //! **Experimental.** This crate ships so that it can be tried, but its API is
 //! not settled and may break in 0.2. It is expected to change more than the
 //! rest of eqn.
+//!
+//! # Mental model
+//!
+//! On paper a differential form is a sum of terms `f \, dx^{i_1} \wedge ...
+//! \wedge dx^{i_k}`, a function times a wedge of basis one-forms, and `d` acts
+//! on it by differentiating the function and prepending the new basis form.
+//! This crate holds a form as the expression that was written, and the
+//! rewriters expand it into that sum. A [`Chart`] is the choice of basis
+//! (which symbols are the coordinates), so the same manifold has as many
+//! normal forms of a form as it has charts.
+//!
+//! # Why this shape
+//!
+//! A manifold is known only through its ring of functions. The exterior
+//! derivative needs derivations that are additive, Leibniz and commuting,
+//! and those are exactly what [`DifferentialRing`] declares, so `d^2 = 0`
+//! is not a rule of the rewriter: it is a consequence of the derivations
+//! commuting, and holds over every ring of functions that declares them.
+//! Elementary functions and polynomials over the integers are both rings of
+//! functions of a manifold below, with no code specific to either.
+//!
+//! The rewriters take the normalizer of the 0-forms as a parameter. What
+//! counts as the same function (collecting like terms, nothing at all) is
+//! the choice of the ring and the caller, and the form-level rewriter does the
+//! exterior algebra alone. The exterior algebra has two normalizers of its own,
+//! one without reordering and one with graded commutativity, for the same
+//! reason as in the rest of eqn: each uses only the laws it names.
+//!
+//! # Examples
+//!
+//! The exterior derivative in the chart `(r, \theta)` of the plane, where
+//! the radius is a coordinate and the function `r^2 \theta` is a 0-form:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_analysis::ElementaryFunctionRing;
+//! use eqn_analysis::rewriter::ElementaryRewriter;
+//! use eqn_core::rewriter::Expression;
+//! use eqn_core::symbol::Symbol;
+//! use eqn_diffgeom::rewriter::GradedCommutativeRewriter;
+//! use eqn_diffgeom::{Chart, DifferentialForm, Manifold};
+//!
+//! struct Plane;
+//! impl Manifold for Plane {
+//!     type Functions = ElementaryFunctionRing<(QAdd, QMul)>;
+//!     const DIM: usize = 2;
+//! }
+//!
+//! let polar = Chart::<Plane>::new([Symbol::new("r"), Symbol::new("theta")]);
+//! let rewriter = GradedCommutativeRewriter::new(polar, ElementaryRewriter::new());
+//! let rewrite = |src: &str| {
+//!     src.parse::<DifferentialForm<Plane>>()
+//!         .unwrap()
+//!         .rewritten(&rewriter)
+//! };
+//!
+//! assert_eq!(
+//!     rewrite("d(r^2 theta)"),
+//!     rewrite("2 r theta d(r) + r^2 d(theta)")
+//! );
+//! ```
+//!
+//! A manifold needs no analysis. The polynomials over the integers are the
+//! algebraic de Rham complex of the plane, with no function normalizer to
+//! pass because a polynomial is already in normal form:
+//!
+//! ```
+//! use eqn_algebra::number::{ZAdd, ZMul};
+//! use eqn_core::rewriter::{Rewriter, TrivialRewriter};
+//! use eqn_core::symbol::Symbol;
+//! use eqn_diffgeom::rewriter::GradedCommutativeRewriter;
+//! use eqn_diffgeom::{Chart, DifferentialForm, Manifold, ZeroForm};
+//! use eqn_poly::PolynomialRing;
+//!
+//! struct IntegerPlane;
+//! impl Manifold for IntegerPlane {
+//!     type Functions = PolynomialRing<(ZAdd, ZMul)>;
+//!     const DIM: usize = 2;
+//! }
+//!
+//! let chart = Chart::<IntegerPlane>::new([Symbol::new("x"), Symbol::new("y")]);
+//! let rewriter =
+//!     GradedCommutativeRewriter::new(chart, TrivialRewriter::<ZeroForm<IntegerPlane>>::new());
+//! let rewrite =
+//!     |src: &str| rewriter.rewritten_expr(src.parse::<DifferentialForm<IntegerPlane>>().unwrap());
+//!
+//! assert_eq!(rewrite("d(x^2 y)"), rewrite("2 x y dx + x^2 dy"));
+//! assert_eq!(rewrite("d(d(x^2 y))"), rewrite("0"));
+//! ```
+//!
+//! Functions that cannot be differentiated are not a manifold. The ring of
+//! the rationals has no derivations, and the compiler says so:
+//!
+//! ```compile_fail,E0277
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_diffgeom::Manifold;
+//!
+//! struct Line;
+//! impl Manifold for Line {
+//!     type Functions = (QAdd, QMul);
+//!     const DIM: usize = 1;
+//! }
+//! ```
+//!
+//! # See also
+//!
+//! [`DifferentialForm`] for the expressions, [`rewriter`] for the two
+//! normalizers, and `eqn_analysis::ElementaryFunctionRing` and
+//! `eqn_poly::PolynomialRing` for the rings used above. The wedge product
+//! of coordinate forms is a blade of `eqn_clifford`, which is where the
+//! sign of a permutation and the vanishing of a repeated factor come from.
 
 #![warn(missing_docs)]
 
@@ -34,6 +145,57 @@ pub struct CrateReadmeDoctests;
 pub(crate) const WEDGE_SYMBOLS: [&str; 2] = ["\u{2227}", r"\wedge"];
 
 /// A manifold is known to the library through its ring of functions.
+///
+/// # Mental model
+///
+/// What the exterior calculus needs of a space is its smooth functions, a
+/// differential ring, and its dimension. The points, the topology and the
+/// atlas are not asked for. A manifold here is that pair, given a name as a
+/// type, so that `Plane` and `Sphere` are different types even when their
+/// functions are the same ring.
+///
+/// # Why this shape
+///
+/// Naming the manifold by a type, and not by its functions, keeps forms on
+/// different spaces from being added: a form on one manifold is not a form
+/// on another, however alike their rings. The functions are an associated
+/// type so that any ring whose derivations obey the laws is a space of
+/// functions, and the dimension is a constant so that a [`Chart`] of the
+/// wrong size is caught when it is built and degrees above it vanish
+/// without a run-time dimension to carry.
+///
+/// # Examples
+///
+/// Two manifolds with one ring of functions are two types, and a form on one
+/// is not a form on the other:
+///
+/// ```compile_fail,E0308
+/// use eqn_algebra::number::{QAdd, QMul};
+/// use eqn_analysis::ElementaryFunctionRing;
+/// use eqn_diffgeom::{DifferentialForm, Manifold};
+///
+/// struct Plane;
+/// impl Manifold for Plane {
+///     type Functions = ElementaryFunctionRing<(QAdd, QMul)>;
+///     const DIM: usize = 2;
+/// }
+/// struct Sphere;
+/// impl Manifold for Sphere {
+///     type Functions = ElementaryFunctionRing<(QAdd, QMul)>;
+///     const DIM: usize = 2;
+/// }
+///
+/// fn on_the_plane(_: DifferentialForm<Plane>) {}
+/// fn on_the_sphere() -> DifferentialForm<Sphere> {
+///     DifferentialForm::Add(vec![])
+/// }
+/// on_the_plane(on_the_sphere());
+/// ```
+///
+/// # See also
+///
+/// [`Chart`] to choose coordinates, [`DifferentialForm`] for the forms on it,
+/// and `eqn_algebra::differential` for [`DifferentialRing`].
 pub trait Manifold {
     /// The ring of 0-forms along the [`Chart`].
     type Functions: DifferentialRing<
@@ -51,6 +213,46 @@ pub type ZeroForm<M> = RingElem<<M as Manifold>::Functions>;
 pub type Coordinate<M> = DerivationIndex<<M as Manifold>::Functions>;
 
 /// A differential form on the manifold `M`, as an expression tree.
+///
+/// # Mental model
+///
+/// A form as written: functions, sums, wedge products and `d` in a tree, with
+/// the 0-forms as leaves. Like `eqn_analysis::ElementaryExpr`, the tree
+/// records how the form is written, and one of the rewriters in [`rewriter`]
+/// is what reads it as a sum of basis terms in a chart.
+///
+/// # Why this shape
+///
+/// `d` is a node and not a method, so a form such as `d(f \wedge g)` can be
+/// stated without a chart and normalized in whichever chart is wanted. The
+/// degree of a form is not in the type, because it is a property of the normal
+/// form: a tree may add forms of different degrees, and it is the rewriter,
+/// not the type, that reads it.
+///
+/// # Examples
+///
+/// The parser reads the notation of the page, and the printer writes it
+/// back:
+///
+/// ```
+/// use eqn_algebra::number::{QAdd, QMul};
+/// use eqn_analysis::ElementaryFunctionRing;
+/// use eqn_diffgeom::{DifferentialForm, Manifold};
+///
+/// struct Plane;
+/// impl Manifold for Plane {
+///     type Functions = ElementaryFunctionRing<(QAdd, QMul)>;
+///     const DIM: usize = 2;
+/// }
+///
+/// let form: DifferentialForm<Plane> = r"x dx \wedge dy".parse().unwrap();
+/// assert_eq!(form.to_string(), "x \u{2227} dx \u{2227} dy");
+/// ```
+///
+/// # See also
+///
+/// [`Chart`] for the basis forms, and [`rewriter`] for how a form is
+/// normalized.
 #[derive_where::derive_where(Clone, Debug, Eq, PartialEq; ZeroForm<M>)]
 pub enum DifferentialForm<M: Manifold> {
     /// A 0-form: any element of `M`'s ring of functions.
@@ -139,6 +341,66 @@ where
 /// A coordinate chart: names, for each position `i`, the derivation
 /// `\partial_i` and the coordinate function `x^i`. The contract is `\partial_i
 /// x^j = \delta_ij`.
+///
+/// # Mental model
+///
+/// An ordered list of the symbols that are coordinates. Position `i` names a
+/// function `x^i`, its differential `dx^i`, and the derivation `\partial_i`
+/// that differentiates in it and holds the other coordinates fixed. The
+/// differentials, in order, are the basis in which a form is expanded.
+///
+/// # Why this shape
+///
+/// A chart is data about a manifold, not a part of it, so a form is
+/// independent of the chart it is written in until it is normalized, and two
+/// charts on one manifold are two values of the same type. The list is
+/// ordered because the basis is: the order is what makes `dx \wedge dy` and
+/// `dy \wedge dx` different terms to be compared.
+///
+/// # Examples
+///
+/// Coordinates are named by position, and the differentials follow the same
+/// order:
+///
+/// ```
+/// use eqn_algebra::number::{QAdd, QMul};
+/// use eqn_analysis::ElementaryFunctionRing;
+/// use eqn_core::symbol::Symbol;
+/// use eqn_diffgeom::{Chart, Manifold};
+///
+/// struct Plane;
+/// impl Manifold for Plane {
+///     type Functions = ElementaryFunctionRing<(QAdd, QMul)>;
+///     const DIM: usize = 2;
+/// }
+///
+/// let chart = Chart::<Plane>::new([Symbol::new("x"), Symbol::new("y")]);
+/// assert_eq!(chart.coordinates().len(), Plane::DIM);
+/// assert_eq!(chart.differential(1).unwrap().to_string(), "dy");
+/// assert!(chart.differential(2).is_none());
+/// ```
+///
+/// A chart with a coordinate missing is a contract violation, and panics:
+///
+/// ```should_panic
+/// use eqn_algebra::number::{QAdd, QMul};
+/// use eqn_analysis::ElementaryFunctionRing;
+/// use eqn_core::symbol::Symbol;
+/// use eqn_diffgeom::{Chart, Manifold};
+///
+/// struct Plane;
+/// impl Manifold for Plane {
+///     type Functions = ElementaryFunctionRing<(QAdd, QMul)>;
+///     const DIM: usize = 2;
+/// }
+///
+/// Chart::<Plane>::new([Symbol::new("x")]);
+/// ```
+///
+/// # See also
+///
+/// [`Manifold`] for the dimension it must match, and
+/// [`rewriter::GradedCommutativeRewriter`] for the normalizer that uses it.
 #[derive_where::derive_where(Clone, Debug, Eq, PartialEq; Coordinate<M>)]
 pub struct Chart<M: Manifold> {
     coordinates: Vec<Coordinate<M>>,

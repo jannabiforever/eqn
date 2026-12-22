@@ -1,5 +1,110 @@
 //! Linear differential and recurrence equations with constant
 //! coefficients, solved from the roots of the characteristic polynomial.
+//!
+//! # Mental model
+//!
+//! Applying `\partial` to `e^{r x}` multiplies it by `r`, so an operator
+//! with constant coefficients acts on `e^{r x}` as the polynomial in `\partial`
+//! it is, evaluated at `r`: `L e^{r x} = \chi(r) e^{r x}`. The exponentials
+//! that solve `L y = 0` are therefore the roots of the characteristic
+//! polynomial `\chi`, and a root of multiplicity `m` contributes `x^j e^{r x}`
+//! for `j < m`. For a recurrence the shift multiplies `r^k` by `r`, and
+//! the same polynomial gives the sequences `k^j r^k`.
+//!
+//! # Why this shape
+//!
+//! The differential equation and the recurrence share their code, because
+//! the characteristic polynomial and its roots are all that either needs
+//! and both are operators over the same ring. What differs is only how a
+//! root is read, as `e^{r x}` or as `r^k`, which is
+//! [`ExponentialSolutions::functions`] against
+//! [`ExponentialSolutions::sequences`].
+//!
+//! The roots are found in the coefficient field `F`, and a root outside it is
+//! simply not there. A solution space says whether it is complete,
+//! [`ExponentialSolutions::is_complete`], and so a short list is never
+//! mistaken for the whole space. Passing to the algebraic numbers
+//! completes it.
+//!
+//! # Examples
+//!
+//! The roots of `\chi = x^2 - 3 x + 2` are `1` and `2`, and the multiple
+//! root of `x^2 - 2 x + 1` gives a polynomial factor:
+//!
+//! ```
+//! use eqn_algebra::field::fraction::{Fraction, FractionField};
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_core::quotient::Quotient;
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::ore::{Differentiation, OrePolynomial};
+//! use eqn_poly::univariate::{Univariate, UnivariateRing};
+//!
+//! type Rationals = (QAdd, QMul);
+//! type D = Differentiation<FractionField<UnivariateRing<Rationals>>>;
+//!
+//! // The operator whose characteristic polynomial is `src`.
+//! fn operator(src: &str) -> OrePolynomial<D> {
+//!     let p = Univariate::try_from(src.parse::<Polynomial<Rationals>>().unwrap()).unwrap();
+//!     OrePolynomial::new(
+//!         p.into_coefficients()
+//!             .into_iter()
+//!             .map(|c| Quotient::new(Fraction::integral(Univariate::constant(c))))
+//!             .collect(),
+//!     )
+//! }
+//!
+//! let distinct = operator("x^2 - 3 x + 2").exponential_solutions().unwrap();
+//! assert_eq!(distinct.functions("x").to_string(), "{exp(x), exp(2*x)}");
+//!
+//! let repeated = operator("x^2 - 2 x + 1").exponential_solutions().unwrap();
+//! assert_eq!(repeated.functions("x").to_string(), "{exp(x), x*exp(x)}");
+//! ```
+//!
+//! The Fibonacci recurrence `u(k + 2) = u(k + 1) + u(k)` has no rational
+//! root, so over the rationals the answer is empty and says it is
+//! incomplete; over the algebraic numbers it is the two powers of the
+//! golden ratio and its conjugate:
+//!
+//! ```
+//! use eqn_algebra::field::fraction::{Fraction, FractionField};
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_core::quotient::Quotient;
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::ore::{OrePolynomial, Shift};
+//! use eqn_poly::univariate::{Univariate, UnivariateRing};
+//!
+//! type Rationals = (QAdd, QMul);
+//!
+//! let characteristic = "x^2 - x - 1".parse::<Polynomial<Rationals>>().unwrap();
+//! let characteristic = Univariate::try_from(characteristic).unwrap();
+//! let recurrence = OrePolynomial::<Shift<Rationals>>::new(
+//!     characteristic
+//!         .into_coefficients()
+//!         .into_iter()
+//!         .map(|c| Quotient::new(Fraction::integral(Univariate::constant(c))))
+//!         .collect::<Vec<_>>(),
+//! );
+//!
+//! let over_q = recurrence.exponential_solutions().unwrap();
+//! assert!(!over_q.is_complete());
+//!
+//! let over_algebraic = recurrence.algebraic_exponential_solutions().unwrap();
+//! assert!(over_algebraic.is_complete());
+//! assert_eq!(
+//!     over_algebraic.sequences("k").to_string(),
+//!     "{(1/2 - 1/2*sqrt(5))^k, (1/2 + 1/2*sqrt(5))^k}"
+//! );
+//! ```
+//!
+//! # See also
+//!
+//! - [`crate::ore`]: the operators solved here, and `\partial a` against `a
+//!   \partial`.
+//! - [`crate::polynomial_solutions`], [`crate::rational_solutions`]: the next
+//!   step, coefficients that are not constants.
+//! - [`inhomogeneous`], [`system`]: right-hand sides, and first-order systems
+//!   `y' = A y`.
+//! - [`crate::algebraic`]: the field the roots are completed in.
 
 use std::fmt;
 
@@ -15,12 +120,7 @@ use crate::factor::FactorableField;
 use crate::ore::{Differentiation, OrePolynomial, Shift, SkewDerivation};
 use crate::univariate::{Univariate, UnivariateRing};
 
-/// Right-hand sides that are exponential polynomials: particular solutions
-/// by undetermined coefficients, and the solution with given initial
-/// values.
 pub mod inhomogeneous;
-/// Systems `y' = A y` of linear differential equations with a constant
-/// matrix `A`.
 pub mod system;
 
 /// The rational functions `F(x)`, the coefficients of the operators.

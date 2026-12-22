@@ -30,6 +30,119 @@ enum Unit {
 /// `v` goes to the slashed matrix `v^\mu \gamma_\mu`, which squares to
 /// `v \cdot v`. Over the complex numbers it is the whole Clifford algebra of
 /// complexified Minkowski space.
+///
+/// # Mental model
+///
+/// The gamma matrices are four matrices that multiply like the axes of
+/// spacetime: `\gamma^\mu \gamma^\nu + \gamma^\nu \gamma^\mu =
+/// 2 \eta^{\mu\nu}`. Slashing a vector, `\not{v} = v^\mu \gamma_\mu`,
+/// turns it into a matrix with the same square as the vector has, so
+/// matrix arithmetic stands in for the product of spacetime. Physicists
+/// meet the matrices first, and the algebra they generate is the spacetime
+/// algebra written in a basis of columns.
+///
+/// # Why this shape
+///
+/// The matrices are one [`Clifford`] algebra of Minkowski space among
+/// others, so they are specified by the relation and are not a new
+/// kind of object: every identity that follows from the relation holds
+/// for them, and [`represent`](Self::represent) is the homomorphism from
+/// the spacetime algebra that sends each axis to its gamma matrix. Another
+/// choice of matrices that satisfy the relation is another representation
+/// of the same algebra.
+///
+/// # Examples
+///
+/// The gamma matrices anticommute to twice the metric:
+///
+/// ```
+/// use eqn_algebra::algebra::Algebra;
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_algebra::ring::complex::Complex;
+/// use eqn_algebra::ring::{Ring, SemiRing};
+/// use eqn_core::set::Z;
+/// use eqn_physics::dirac::DiracAlgebra;
+/// use eqn_physics::lorentz::Axis;
+///
+/// type Dirac = DiracAlgebra<(ZAdd, ZMul)>;
+///
+/// let anticommutator = |mu: Axis, nu: Axis| {
+///     Dirac::add(
+///         Dirac::multiply(Dirac::gamma(mu), Dirac::gamma(nu)),
+///         Dirac::multiply(Dirac::gamma(nu), Dirac::gamma(mu)),
+///     )
+/// };
+/// let scalar = |c: i32| Dirac::from_scalar(Complex::from_real(Z::from(c)));
+///
+/// assert_eq!(anticommutator(Axis::T, Axis::T), scalar(2));
+/// assert_eq!(anticommutator(Axis::X, Axis::X), scalar(-2));
+/// assert_eq!(anticommutator(Axis::T, Axis::Y), Dirac::zero());
+/// ```
+///
+/// A product in the spacetime algebra and the product of its matrices
+/// agree, so a computation can be done in either:
+///
+/// ```
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_algebra::ring::SemiRing;
+/// use eqn_algebra::ring::complex::{Complex, Complexes};
+/// use eqn_clifford::blade::{Blade, Multivector};
+/// use eqn_physics::dirac::DiracAlgebra;
+/// use eqn_physics::lorentz::{Axis, SpacetimeAlgebra};
+///
+/// type Integers = (ZAdd, ZMul);
+/// type Gaussian = Complexes<Integers>;
+/// type Dirac = DiracAlgebra<Integers>;
+///
+/// let term = |axes: &[Axis]| -> Multivector<Gaussian, Axis> {
+///     [(
+///         axes.iter().copied().collect::<Blade<Axis>>(),
+///         Complex::one(),
+///     )]
+///     .into_iter()
+///     .collect()
+/// };
+/// let (a, b) = (term(&[Axis::T, Axis::X]), term(&[Axis::X, Axis::Z]));
+///
+/// let in_algebra = Dirac::represent(SpacetimeAlgebra::<Gaussian>::product(a.clone(), b.clone()));
+/// let in_matrices = Dirac::multiply(Dirac::represent(a), Dirac::represent(b));
+/// assert_eq!(in_algebra, in_matrices);
+/// ```
+///
+/// Traces of gamma matrices recover the metric, the first step of every
+/// trace computation:
+///
+/// ```
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_algebra::ring::SemiRing;
+/// use eqn_algebra::ring::complex::Complex;
+/// use eqn_core::set::Z;
+/// use eqn_physics::dirac::DiracAlgebra;
+/// use eqn_physics::lorentz::Axis;
+///
+/// type Dirac = DiracAlgebra<(ZAdd, ZMul)>;
+///
+/// let trace = |mu: Axis, nu: Axis| Dirac::multiply(Dirac::gamma(mu), Dirac::gamma(nu)).trace();
+/// assert_eq!(
+///     trace(Axis::T, Axis::T),
+///     Complex::new(Z::from(4), Z::from(0))
+/// );
+/// assert_eq!(
+///     trace(Axis::Y, Axis::Y),
+///     Complex::new(Z::from(-4), Z::from(0))
+/// );
+/// assert_eq!(
+///     trace(Axis::T, Axis::Y),
+///     Complex::new(Z::from(0), Z::from(0))
+/// );
+/// ```
+///
+/// # See also
+///
+/// [`MinkowskiSpace`] is the space whose vectors it slashes,
+/// [`SpacetimeAlgebra`] is the algebra it represents, and
+/// [`DiracSpinors`](crate::spinor::DiracSpinors) is the module of columns
+/// it acts on.
 pub struct DiracAlgebra<R: CommutativeRing>(PhantomData<R>);
 
 impl<R: CommutativeRing> DiracAlgebra<R> {

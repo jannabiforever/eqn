@@ -12,6 +12,41 @@ use super::ComplementedLattice;
 /// The subsets of `\{0, ..., N - 1\}`: the power set
 /// `\mathcal{P}(\{0, ..., N - 1\})`. Every finite Boolean algebra is
 /// isomorphic to one of these.
+///
+/// # Mental model
+///
+/// `N` switches, each on or off: union turns on a switch that either
+/// operand has on, intersection keeps the ones both have on, and the
+/// complement flips them all. The width `N` is part of the type, so the
+/// complement always knows what "all the others" means, which a bare set
+/// of naturals could not say.
+///
+/// # Examples
+///
+/// ```
+/// use eqn_algebra::lattice::power_set::PowerSet;
+///
+/// let evens = PowerSet::<4>::new([0, 2]);
+/// let small = PowerSet::<4>::new([0, 1]);
+///
+/// assert_eq!(evens.clone().union(small.clone()), PowerSet::new([0, 1, 2]));
+/// assert_eq!(evens.clone().intersection(small), PowerSet::new([0]));
+/// assert_eq!(evens.complement(), PowerSet::new([1, 3]));
+/// ```
+///
+/// The width is part of the type, so subsets of different sets cannot be
+/// mixed:
+///
+/// ```compile_fail,E0308
+/// use eqn_algebra::lattice::power_set::PowerSet;
+///
+/// let _ = PowerSet::<3>::empty().union(PowerSet::<4>::empty());
+/// ```
+///
+/// # See also
+///
+/// [`PowerSetAlgebra`] for the lattice they form, and
+/// [`BooleanAlgebra`](super::BooleanAlgebra) for what that gives.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub struct PowerSet<const N: usize> {
     members: [bool; N],

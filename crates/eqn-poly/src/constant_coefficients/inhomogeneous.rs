@@ -1,3 +1,90 @@
+//! Right-hand sides of linear equations with constant coefficients, and
+//! initial values.
+//!
+//! # Mental model
+//!
+//! An exponential polynomial `\sum_r p_r(x) e^{r x}` is closed under the
+//! operations an equation with constant coefficients performs: differentiating
+//! one gives another, and so does shifting it. So if the right-hand side of
+//! `L y = f` is of that form, a solution is too, and it can be found by
+//! writing the answer with unknown coefficients and solving for them. The
+//! only subtlety is resonance: when `e^{s x}` already solves the homogeneous
+//! equation, the answer needs an extra factor `x^m`, with `m` the
+//! multiplicity of `s` as a root of the characteristic polynomial.
+//!
+//! A particular solution plus the span of the homogeneous solutions is
+//! every solution, and the initial values pick one out of it.
+//!
+//! # Why this shape
+//!
+//! The answer is a particular solution and a basis, kept as separate values,
+//! and not one object that mixes them. The set of solutions of an
+//! inhomogeneous equation is an affine space, not a vector space, so no
+//! single basis describes it, and a type that pretended otherwise would
+//! have wrong sums and scalar multiples.
+//!
+//! Initial values are an interface onto the basis, which is why they are
+//! methods of the homogeneous solutions: they ask for a combination of the
+//! basis that takes the given values, and say so by `None` when the basis
+//! is not complete or no combination does.
+//!
+//! # Examples
+//!
+//! `y'' - 3 y' + 2 y = e^{3 x}` has the particular solution
+//! `e^{3 x} / 2`, and with `y(0) = 0` and `y'(0) = 1` the solution
+//! `(e^{3 x} - e^x) / 2`:
+//!
+//! ```
+//! use eqn_algebra::field::fraction::Fraction;
+//! use eqn_algebra::number::{Q, QAdd, QMul};
+//! use eqn_core::quotient::Quotient;
+//! use eqn_core::set::Z;
+//!
+//! type Rationals = (QAdd, QMul);
+//!
+//! fn q(n: i64) -> Q {
+//!     Quotient::new(Fraction::integral(Z::from(n)))
+//! }
+//! use eqn_algebra::field::fraction::FractionField;
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::constant_coefficients::inhomogeneous::ExponentialPolynomial;
+//! use eqn_poly::ore::{Differentiation, OrePolynomial};
+//! use eqn_poly::univariate::{Univariate, UnivariateRing};
+//!
+//! type D = Differentiation<FractionField<UnivariateRing<Rationals>>>;
+//!
+//! let characteristic = "x^2 - 3 x + 2".parse::<Polynomial<Rationals>>().unwrap();
+//! let operator = OrePolynomial::<D>::new(
+//!     Univariate::try_from(characteristic)
+//!         .unwrap()
+//!         .into_coefficients()
+//!         .into_iter()
+//!         .map(|c| Quotient::new(Fraction::integral(Univariate::constant(c))))
+//!         .collect(),
+//! );
+//!
+//! let right_hand_side = ExponentialPolynomial::term(q(3), Univariate::one());
+//! let particular = operator.particular_solution(&right_hand_side).unwrap();
+//! assert_eq!(particular.function("x").to_string(), "1/2*exp(3*x)");
+//!
+//! let basis = operator.exponential_solutions().unwrap();
+//! let solution = basis
+//!     .function_with_initial_values(&particular, &[q(0), q(1)])
+//!     .unwrap();
+//! assert_eq!(
+//!     solution.function("x").to_string(),
+//!     "1/2*exp(3*x) - 1/2*exp(x)"
+//! );
+//! ```
+//!
+//! # See also
+//!
+//! - [`super`]: the homogeneous equation, whose basis the initial values
+//!   combine.
+//! - [`crate::ore`]: the operators that act on exponential polynomials.
+//! - [`super::system`]: first-order systems, which have no right-hand side
+//!   here.
+
 use std::fmt;
 use std::ops::{Add, Neg};
 

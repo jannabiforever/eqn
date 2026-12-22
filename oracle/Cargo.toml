@@ -1,0 +1,15 @@
+[package]
+name = "eqn-oracle"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+description = "Test-only harness that answers cross-check queries for scripts/flint_oracle.py. Not part of the published crates."
+
+# Its own workspace: the harness must never join the published crates, so
+# nothing here reaches their dependency graph, lockfile or feature set.
+[workspace]
+
+[dependencies]
+eqn-algebra = { path = "../crates/eqn-algebra" }
+eqn-poly = { path = "../crates/eqn-poly" }

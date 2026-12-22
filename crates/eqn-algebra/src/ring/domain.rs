@@ -1,3 +1,131 @@
+//! Integral domains, and the GCD, unique factorization and Euclidean
+//! domains between them and fields.
+//!
+//! # Mental model
+//!
+//! The integers, seen by what can be done in them. Cancel a common
+//! factor (integral domain), find the largest common factor of two
+//! elements (GCD domain), break an element into primes (unique
+//! factorization domain), divide with a smaller remainder (Euclidean
+//! domain). Each is a stronger promise than the one before it, except that
+//! the Euclidean one is a different route to the GCD, not a step after
+//! unique factorization:
+//!
+//! ```text
+//! IntegralDomain -> GcdDomain -> UniqueFactorizationDomain
+//! IntegralDomain -> EuclideanDomain -> GcdDomain
+//! Field is a EuclideanDomain and a UniqueFactorizationDomain
+//! ```
+//!
+//! In the integers and in the polynomials in one variable over a field,
+//! division with remainder is the way in. For polynomials in
+//! several variables there is no division with remainder, but there is a
+//! GCD and a unique factorization, and those are what a fraction in
+//! lowest terms needs.
+//!
+//! # Why this shape
+//!
+//! Each rung is a trait with the operation it promises, so a function
+//! that needs a gcd asks for a [`GcdDomain`] and receives one from any
+//! domain that has it. The relations that are theorems are blanket impls:
+//! the Euclidean algorithm makes every Euclidean domain a GCD domain, and
+//! a field is a Euclidean domain whose remainder is always zero. The ones
+//! that need an algorithm for each domain are not: unique factorization
+//! is declared separately by every domain that has a factoring algorithm,
+//! since there is no uniform way to find one.
+//!
+//! The choice of which associate to call "the" gcd, and which residue to
+//! call "the" remainder, is data and not a law, and each is made once, in
+//! `normal_unit` and in [`ResidueSystem`]. That is what makes a gcd, a
+//! fraction in lowest terms and a Hermite normal form single values and
+//! not families of equal ones.
+//!
+//! # Examples
+//!
+//! The same four questions of the integers, one per rung:
+//!
+//! ```
+//! use eqn_algebra::number::{ZAdd, ZMul};
+//! use eqn_algebra::ring::domain::{
+//!     EuclideanDomain, GcdDomain, IntegralDomain, UniqueFactorizationDomain,
+//! };
+//! use eqn_core::set::Z;
+//!
+//! type Integers = (ZAdd, ZMul);
+//!
+//! // The associate that is chosen to stand for the class of `-7`.
+//! assert_eq!(Integers::normalize(Z::from(-7)), Z::from(7));
+//! // A gcd, normalized, is never negative.
+//! assert_eq!(Integers::gcd(Z::from(-12), Z::from(18)), Z::from(6));
+//! // Division with remainder.
+//! assert_eq!(
+//!     Integers::div_rem(Z::from(17), &Z::from(5)),
+//!     (Z::from(3), Z::from(2))
+//! );
+//! // Unique factorization: a unit and primes with multiplicities.
+//! assert_eq!(
+//!     Integers::factor(Z::from(-360)).to_string(),
+//!     "-1 * 2^3 * 3^2 * 5"
+//! );
+//! ```
+//!
+//! A division with remainder need not be unique. The Euclidean division
+//! of `-17` by `5` has a remainder of smaller norm, and the residue
+//! system picks the nonnegative one:
+//!
+//! ```
+//! use eqn_algebra::number::{ZAdd, ZMul};
+//! use eqn_algebra::ring::domain::{EuclideanDomain, ResidueSystem};
+//! use eqn_core::set::Z;
+//!
+//! type Integers = (ZAdd, ZMul);
+//!
+//! let (a, b) = (Z::from(-17), Z::from(5));
+//! let (quotient, remainder) = Integers::div_rem(a.clone(), &b);
+//! assert_eq!(quotient * b.clone() + remainder, a.clone());
+//!
+//! assert_eq!(Integers::div_residue(a, &b), (Z::from(-4), Z::from(3)));
+//! ```
+//!
+//! A function written against the rung it needs works for every domain
+//! that reaches it, a field included, with no impl written for either:
+//!
+//! ```
+//! use eqn_algebra::field::{Fp, PrimeField};
+//! use eqn_algebra::number::{ZAdd, ZMul};
+//! use eqn_algebra::ring::RingElem;
+//! use eqn_algebra::ring::domain::GcdDomain;
+//! use eqn_core::set::Z;
+//!
+//! /// Whether two elements share no common factor but units.
+//! fn coprime<D: GcdDomain>(a: RingElem<D>, b: RingElem<D>) -> bool {
+//!     D::gcd(a, b) == D::one()
+//! }
+//!
+//! assert!(coprime::<(ZAdd, ZMul)>(Z::from(8), Z::from(15)));
+//! assert!(!coprime::<(ZAdd, ZMul)>(Z::from(6), Z::from(15)));
+//! // In a field every nonzero pair is coprime.
+//! assert!(coprime::<PrimeField<5>>(Fp::new(2), Fp::new(3)));
+//! ```
+//!
+//! Natural numbers cannot be subtracted, so they are not even a ring, and
+//! the rungs above a ring are refused them:
+//!
+//! ```compile_fail,E0277
+//! use eqn_algebra::number::{NAdd, NMul};
+//! use eqn_algebra::ring::domain::IntegralDomain;
+//!
+//! fn needs_integral_domain<D: IntegralDomain>() {}
+//! needs_integral_domain::<(NAdd, NMul)>();
+//! ```
+//!
+//! # See also
+//!
+//! [`crate::field::fraction`] for the field of fractions of a GCD domain,
+//! and [`crate::matrix::normal_form`] for the Hermite and Smith forms,
+//! which are canonical only after the residues are chosen. `eqn-poly`
+//! declares unique factorization for its polynomial rings.
+
 use std::fmt;
 use std::num::NonZeroUsize;
 

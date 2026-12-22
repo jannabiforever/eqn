@@ -1,6 +1,83 @@
 //! The algebraic numbers: the complex roots of polynomials over the
 //! rationals, as a field with exact arithmetic. A number is held by its
 //! real and imaginary parts, which are real algebraic numbers.
+//!
+//! # Mental model
+//!
+//! The algebraic numbers are the complex numbers that are roots of
+//! polynomials with rational coefficients, and they are closed under
+//! arithmetic and division: the field `\overline{\mathbb{Q}}`, the smallest
+//! field in which every rational polynomial splits into linear factors. A
+//! number is `a + b i` with `a` and `b` real algebraic, so a complex
+//! computation is two exact real ones.
+//!
+//! # Why this shape
+//!
+//! This is the completion of the rationals the solvers need. A solver
+//! answers with the roots that lie in its coefficient ring, and when the
+//! ring is this field there is no root it can miss: every polynomial of
+//! degree `n` has `n` roots, with multiplicity. Equations with constant
+//! coefficients, and the cases of Kovacic's algorithm, use it to make
+//! their answers complete where the rationals leave them partial.
+//!
+//! The real and imaginary parts are real algebraic numbers, so an algebraic
+//! number inherits exact arithmetic and decidable equality from them, and
+//! the field needs no new technique of its own.
+//!
+//! The order on [`Algebraic`] is a total order for sorting, not an order
+//! of the field: `i` is neither positive nor negative.
+//!
+//! # Examples
+//!
+//! The four fourth roots of unity are the roots of `x^4 - 1`, and `i` is
+//! exactly a square root of `-1`:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::algebraic::Algebraic;
+//! use eqn_poly::univariate::Univariate;
+//!
+//! let f = "x^4 - 1".parse::<Polynomial<(QAdd, QMul)>>().unwrap();
+//! let roots = Algebraic::roots_of(&Univariate::try_from(f).unwrap());
+//!
+//! assert_eq!(roots.len(), 4);
+//! assert!(roots.contains(&Algebraic::i()));
+//!
+//! let minus_one = "-1".parse::<Algebraic>().unwrap();
+//! assert_eq!(Algebraic::i().product(Algebraic::i()), minus_one);
+//! assert_eq!(minus_one.square_root(), Algebraic::i());
+//! ```
+//!
+//! Multiplicities add up to the degree, which the real roots alone would
+//! not give:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::algebraic::Algebraic;
+//! use eqn_poly::univariate::Univariate;
+//!
+//! let f = "(x^2 + 1)^2 (x - 1)"
+//!     .parse::<Polynomial<(QAdd, QMul)>>()
+//!     .unwrap();
+//! let roots = Algebraic::roots_with_multiplicities_of(&Univariate::try_from(f).unwrap());
+//!
+//! assert_eq!(
+//!     roots
+//!         .iter()
+//!         .map(|(_, multiplicity)| multiplicity)
+//!         .sum::<usize>(),
+//!     5
+//! );
+//! ```
+//!
+//! # See also
+//!
+//! - [`crate::real_algebraic`]: the real parts and the ordered field they form.
+//! - [`crate::constant_coefficients`], [`crate::kovacic`],
+//!   [`crate::integration`]: results that are complete over these numbers.
+//! - [`crate::factor`]: the factoring of the minimal polynomials.
 
 use std::fmt;
 use std::ops::{Add, Mul, Neg};

@@ -1,3 +1,93 @@
+//! Systems `y' = A y` of linear differential equations with a constant
+//! matrix `A`.
+//!
+//! # Mental model
+//!
+//! For one equation `y' = a y` the solution is `e^{a x}`. For a system the
+//! role of `a` is taken by the eigenvalues of `A`, and of the number `1`
+//! by the eigenvectors: if `A v = r v` then `y = e^{r x} v` solves the system.
+//! When `A` lacks enough eigenvectors for a repeated eigenvalue, the
+//! generalized eigenvectors supply the rest, with polynomial coefficients
+//! multiplying `e^{r x}`, the same way a repeated root of the characteristic
+//! polynomial gives `x e^{r x}` for one equation.
+//!
+//! # Why this shape
+//!
+//! This is the same theory as the single equation of higher order, with a
+//! matrix in place of an operator, and it is set out in the same terms: a
+//! characteristic polynomial, its roots in a field, a basis that says whether
+//! it is complete, and the choice of constants as a type, where the rationals
+//! may miss the eigenvalues and the algebraic numbers cannot.
+//!
+//! A solution is a vector of polynomials times one exponential, so what is
+//! returned can be checked by differentiating, and the values at zero of a
+//! basis are what an initial condition is matched against.
+//!
+//! # Examples
+//!
+//! An upper triangular matrix has its diagonal as eigenvalues. Here the
+//! solutions are `e^x (1, 0)` and `e^{2 x} (1, 1)`:
+//!
+//! ```
+//! use eqn_algebra::field::fraction::Fraction;
+//! use eqn_algebra::number::{Q, QAdd, QMul};
+//! use eqn_core::quotient::Quotient;
+//! use eqn_core::set::Z;
+//!
+//! type Rationals = (QAdd, QMul);
+//!
+//! fn q(n: i64) -> Q {
+//!     Quotient::new(Fraction::integral(Z::from(n)))
+//! }
+//! use eqn_algebra::matrix::Matrix;
+//! use eqn_poly::constant_coefficients::system::ExponentialVectorSolutions;
+//!
+//! let a = Matrix::<Rationals>::from_rows(vec![vec![q(1), q(1)], vec![q(0), q(2)]]);
+//! let solutions = ExponentialVectorSolutions::of_rational(&a);
+//!
+//! assert!(solutions.is_complete());
+//! assert_eq!(
+//!     solutions.functions("x").to_string(),
+//!     "{exp(x)*[1, 0], exp(2*x)*[1, 1]}"
+//! );
+//! ```
+//!
+//! A rotation has no real eigenvalues. Over the rationals the answer is
+//! incomplete, and over the algebraic numbers it is the pair of complex
+//! exponentials:
+//!
+//! ```
+//! use eqn_algebra::field::fraction::Fraction;
+//! use eqn_algebra::number::{Q, QAdd, QMul};
+//! use eqn_core::quotient::Quotient;
+//! use eqn_core::set::Z;
+//!
+//! type Rationals = (QAdd, QMul);
+//!
+//! fn q(n: i64) -> Q {
+//!     Quotient::new(Fraction::integral(Z::from(n)))
+//! }
+//! use eqn_algebra::matrix::Matrix;
+//! use eqn_poly::constant_coefficients::system::ExponentialVectorSolutions;
+//!
+//! let rotation = Matrix::<Rationals>::from_rows(vec![vec![q(0), q(1)], vec![q(-1), q(0)]]);
+//!
+//! assert!(!ExponentialVectorSolutions::of(&rotation).is_complete());
+//!
+//! let complete = ExponentialVectorSolutions::of_rational(&rotation);
+//! assert!(complete.is_complete());
+//! assert_eq!(
+//!     complete.functions("x").to_string(),
+//!     "{exp(-i*x)*[i, 1], exp(i*x)*[-i, 1]}"
+//! );
+//! ```
+//!
+//! # See also
+//!
+//! - [`super`]: the higher-order equation in one unknown.
+//! - [`crate::algebraic`]: the field the eigenvalues are completed in.
+//! - `eqn_algebra::matrix`: the matrices and their kernels.
+
 use std::fmt;
 use std::ops::Mul;
 

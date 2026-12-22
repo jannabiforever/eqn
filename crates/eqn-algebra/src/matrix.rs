@@ -16,6 +16,99 @@ pub mod square;
 /// `\bigcup_{m, n} R^{m \times n}`. Sum and product are defined between
 /// matrices whose shapes agree, and the elementary row operations are the
 /// invertible ones over any ring.
+///
+/// # Mental model
+///
+/// A rectangle of entries, with row operations as the way to ask questions
+/// of it: swapping rows, scaling a row, adding a multiple of one row to
+/// another. What those operations can reach depends on what the entries
+/// can do. Over a ring they never lose information; over a Euclidean
+/// domain, such as the integers, the Euclidean algorithm on two entries
+/// clears one of them, so a matrix can be brought to echelon form; over a
+/// field every nonzero entry can be inverted, so the form is fully
+/// reduced and the kernel can be read off.
+///
+/// # Why this shape
+///
+/// The shape is a run-time property, not part of the type, because the
+/// operations that matter change it: augmenting a matrix by the identity,
+/// splitting off a block. Operations between matrices of the wrong shape
+/// panic and say so under `# Panics`. The size is in the type only for
+/// [`square::SquareMatrix`], where it buys a ring: `N \times N` matrices
+/// can be added and multiplied with no shape to check.
+///
+/// Each operation is available exactly where its entries support it: the
+/// product needs a semiring, elimination needs a Euclidean domain and
+/// the kernel needs a field. A question that only a field can answer,
+/// asked of integer entries, does not compile, rather than quietly
+/// computing something else.
+///
+/// # Examples
+///
+/// The product of integer matrices, which is associative and in general
+/// not commutative:
+///
+/// ```
+/// use eqn_algebra::matrix::Matrix;
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_core::set::Z;
+///
+/// type M = Matrix<(ZAdd, ZMul)>;
+///
+/// let a = M::from_rows(vec![
+///     vec![Z::from(1), Z::from(2)],
+///     vec![Z::from(3), Z::from(4)],
+/// ]);
+/// let swap = M::from_rows(vec![
+///     vec![Z::from(0), Z::from(1)],
+///     vec![Z::from(1), Z::from(0)],
+/// ]);
+///
+/// assert_eq!((&a * &a).to_string(), "[[7, 10], [15, 22]]");
+/// assert_eq!((&a * &swap).to_string(), "[[2, 1], [4, 3]]");
+/// assert_eq!((&swap * &a).to_string(), "[[3, 4], [1, 2]]");
+/// ```
+///
+/// The kernel over a field. Over the integers modulo 5 the rows
+/// `(1, 2, 3)` and `(2, 4, 1)` have two vectors left over:
+///
+/// ```
+/// use eqn_algebra::field::{Fp, PrimeField};
+/// use eqn_algebra::matrix::Matrix;
+///
+/// let a = Matrix::<PrimeField<5>>::from_rows(vec![
+///     vec![Fp::new(1), Fp::new(2), Fp::new(3)],
+///     vec![Fp::new(2), Fp::new(4), Fp::new(1)],
+/// ]);
+///
+/// let kernel = a.kernel();
+/// assert_eq!(kernel.len(), 2);
+/// for v in &kernel {
+///     assert!(a.rows().iter().all(|row| {
+///         row.iter()
+///             .zip(v)
+///             .fold(Fp::<5>::new(0), |sum, (a, x)| sum + *a * *x)
+///             == Fp::new(0)
+///     }));
+/// }
+/// ```
+///
+/// and the integers, which are not a field, do not offer it:
+///
+/// ```compile_fail,E0599
+/// use eqn_algebra::matrix::Matrix;
+/// use eqn_algebra::number::{ZAdd, ZMul};
+///
+/// let a = Matrix::<(ZAdd, ZMul)>::identity(2);
+/// let _ = a.kernel();
+/// ```
+///
+/// # See also
+///
+/// [`normal_form`] for the Hermite and Smith forms,
+/// [`square::MatrixRing`] for the ring of square matrices, and
+/// [`crate::tropical`] for linear systems over semirings that have no
+/// subtraction.
 #[derive_where::derive_where(Clone, Debug, Eq, Hash, PartialEq; RingElem<R>)]
 pub struct Matrix<R: SemiRing> {
     cols: usize,

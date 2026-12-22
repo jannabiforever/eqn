@@ -119,6 +119,86 @@ pub struct DiracSpinorAdd<R: CommutativeRing>(PhantomData<R>);
 /// The module of Dirac spinors over `R[i]`, free of rank four, with the
 /// action of the Dirac algebra and the invariant pairing
 /// `\bar{u} v = u^\dagger \gamma^0 v`.
+///
+/// # Mental model
+///
+/// The columns that the gamma matrices multiply: the things a field takes
+/// as values, and on which the Dirac equation `(\not{p} - m) u = 0` is
+/// written. The pairing `\bar{u} v` is the invariant way to compare two of
+/// them. It is not positive: two components count positively and two
+/// negatively, according to the sign of `\gamma^0` on them, so it is a
+/// bilinear form like the metric of spacetime and not a norm.
+///
+/// # Why this shape
+///
+/// Spinors are a module of their own over the complex scalars, and the
+/// matrices act on them by [`act`](Self::act), instead of being identified
+/// with them. The action and the pairing are tied by one identity,
+/// `\bar{u} (m v) = \bar{(\bar{m} u)} v`: the Dirac adjoint of a matrix is
+/// its transpose for the pairing.
+///
+/// # Examples
+///
+/// A particle at rest solves the Dirac equation, and so does an
+/// antiparticle with the opposite sign of the mass:
+///
+/// ```
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_core::set::Z;
+/// use eqn_physics::dirac::DiracAlgebra;
+/// use eqn_physics::lorentz::MinkowskiSpace;
+/// use eqn_physics::spinor::{DiracSpinor, DiracSpinors};
+///
+/// type Integers = (ZAdd, ZMul);
+///
+/// let rest = MinkowskiSpace::<Integers>::vector([2, 0, 0, 0].map(Z::from));
+/// let slashed = DiracAlgebra::<Integers>::slash_of_real(rest);
+///
+/// let particle = DiracSpinor::<Integers>::basis(0);
+/// let antiparticle = DiracSpinor::<Integers>::basis(2);
+///
+/// // (\not{p} - m) u = 0 and (\not{p} + m) v = 0, for m = 2.
+/// let twice = |u: &DiracSpinor<Integers>| u.clone() + u.clone();
+/// assert_eq!(DiracSpinors::act(&slashed, &particle), twice(&particle));
+/// assert_eq!(
+///     DiracSpinors::act(&slashed, &antiparticle),
+///     -twice(&antiparticle)
+/// );
+/// ```
+///
+/// The pairing is positive on the particle at rest, negative on the
+/// antiparticle, and zero between them:
+///
+/// ```
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_algebra::ring::complex::Complex;
+/// use eqn_core::set::Z;
+/// use eqn_physics::spinor::{DiracSpinor, DiracSpinors};
+///
+/// type Integers = (ZAdd, ZMul);
+///
+/// let (u, v) = (
+///     DiracSpinor::<Integers>::basis(0),
+///     DiracSpinor::<Integers>::basis(2),
+/// );
+/// assert_eq!(
+///     DiracSpinors::pairing(&u, &u),
+///     Complex::new(Z::from(1), Z::from(0))
+/// );
+/// assert_eq!(
+///     DiracSpinors::pairing(&v, &v),
+///     Complex::new(Z::from(-1), Z::from(0))
+/// );
+/// assert_eq!(
+///     DiracSpinors::pairing(&u, &v),
+///     Complex::new(Z::from(0), Z::from(0))
+/// );
+/// ```
+///
+/// # See also
+///
+/// [`DiracAlgebra`](crate::dirac::DiracAlgebra) is the algebra that acts,
+/// and [`DiracSpinor`] is an element.
 pub struct DiracSpinors<R: CommutativeRing>(PhantomData<R>);
 
 impl<R: CommutativeRing> DiracSpinors<R> {

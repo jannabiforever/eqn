@@ -8,6 +8,142 @@
 //! rationals and finite fields ([`factor`]), the finite fields `F_{p^n}`
 //! as quotients of `F_p[x]` ([`finite_field`]), and solvers for polynomial
 //! equations ([`solver`]).
+//!
+//! # Mental model
+//!
+//! A polynomial ring is its ring of coefficients with symbols adjoined: a
+//! polynomial is a finite sum of monomials, each with a coefficient from
+//! `R`. What a polynomial ring can do is not decided here but handed down
+//! from `R`. A GCD domain gives a GCD domain (Gauss's lemma), a field `F`
+//! makes `F[x]` Euclidean, and a field that knows how to split
+//! square-free polynomials makes `F[x]` factor. So to ask what can be done
+//! with `x^2 + 1`, ask what the coefficients are, not what the polynomial
+//! looks like.
+//!
+//! The rest of the crate is what that structure is good for. Factoring
+//! and gcds feed the solvers. The solvers read an equation as a polynomial
+//! in the unknown and answer in the ring they were given. Fields built from
+//! polynomials (`F_{p^n}`, the algebraic numbers) are themselves
+//! coefficient rings, so they can be fed back in. The modules below that
+//! reach into calculus (differential operators, integration, Liouvillian
+//! solutions) use these tools on polynomial and rational-function
+//! coefficients.
+//!
+//! # Why this shape
+//!
+//! Capabilities are bounds, not runtime tests, so an operation exists
+//! exactly where its hypothesis holds. There is no `div_rem` on `Z[x]`,
+//! because dividing with remainder is false there, and there is no
+//! `factor` over a ring for which no splitting algorithm is declared. A
+//! call that would be wrong does not compile, instead of failing or
+//! returning a plausible answer.
+//!
+//! A polynomial in one symbol and a polynomial in many are different
+//! types. [`univariate::Univariate`] is the setting for division,
+//! Euclid and the algorithms that need a degree, and a [`Polynomial`] is
+//! converted into it where an algorithm is about one unknown. Multivariate
+//! algorithms reduce to the univariate ones through that conversion, so
+//! each has one place to be right.
+//!
+//! A solver finds the roots that lie in the ring it is given, and says
+//! when that is not the whole story: an equation that cannot be settled
+//! over that ring (its roots depend on other symbols, say) is returned as
+//! a condition, never guessed. Roots outside the coefficient ring are the
+//! job of the number fields in [`real_algebraic`] and [`algebraic`], not of
+//! a larger solver.
+//!
+//! # Examples
+//!
+//! Over the integers, polynomials in any number of symbols have gcds, even
+//! though `Z` is not a field:
+//!
+//! ```
+//! use eqn_algebra::number::{ZAdd, ZMul};
+//! use eqn_algebra::ring::domain::GcdDomain;
+//! use eqn_poly::{Polynomial, PolynomialRing};
+//!
+//! type P = Polynomial<(ZAdd, ZMul)>;
+//!
+//! let a = "x^2 - y^2".parse::<P>().unwrap();
+//! let b = "x^2 + 2 x y + y^2".parse::<P>().unwrap();
+//!
+//! assert_eq!(PolynomialRing::gcd(a, b), "x + y".parse::<P>().unwrap());
+//! ```
+//!
+//! The same polynomial factors differently over different coefficients:
+//! `x^2 + 1` is irreducible over the rationals, and over `F_5`, where
+//! `2^2 = -1`, it is `(x - 2)(x + 2)`.
+//!
+//! ```
+//! use eqn_algebra::field::PrimeField;
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_algebra::ring::domain::UniqueFactorizationDomain;
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::univariate::{Univariate, UnivariateRing};
+//!
+//! let over_q = "x^2 + 1".parse::<Polynomial<(QAdd, QMul)>>().unwrap();
+//! let over_f5 = "x^2 + 1".parse::<Polynomial<PrimeField<5>>>().unwrap();
+//!
+//! let over_q = Univariate::try_from(over_q).unwrap();
+//! let over_f5 = Univariate::try_from(over_f5).unwrap();
+//! assert_eq!(UnivariateRing::factor(over_q).factors.len(), 1);
+//! assert_eq!(UnivariateRing::factor(over_f5).factors.len(), 2);
+//! ```
+//!
+//! A solver answers in the ring it is given. `x^2 = 2` has no rational
+//! root, so the answer over the rationals is the empty set, and the roots
+//! that exist elsewhere come from the real algebraic numbers:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_algebra::ring::RingExpr;
+//! use eqn_core::solver::{Equation, SolutionSet};
+//! use eqn_core::symbol::Symbol;
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::real_algebraic::RealAlgebraic;
+//! use eqn_poly::solver::PolynomialSolver;
+//! use eqn_poly::univariate::Univariate;
+//!
+//! type Rationals = (QAdd, QMul);
+//!
+//! let equation = "x^2 = 2".parse::<Equation<RingExpr<Rationals>>>().unwrap();
+//! let x = Symbol::new("x");
+//! assert_eq!(
+//!     equation.solve_for(&x, &PolynomialSolver::new()),
+//!     SolutionSet::Finite(vec![])
+//! );
+//!
+//! let f = Univariate::try_from("x^2 - 2".parse::<Polynomial<Rationals>>().unwrap()).unwrap();
+//! assert_eq!(RealAlgebraic::roots_of(&f).len(), 2);
+//! ```
+//!
+//! and a ring that lacks the hypothesis does not get the operation.
+//! Division with remainder needs a field of coefficients, so `Z[x]` is not
+//! a Euclidean domain:
+//!
+//! ```compile_fail,E0277
+//! use eqn_algebra::number::{ZAdd, ZMul};
+//! use eqn_algebra::ring::domain::EuclideanDomain;
+//! use eqn_poly::univariate::UnivariateRing;
+//!
+//! fn needs_euclidean<R: EuclideanDomain>() {}
+//! needs_euclidean::<UnivariateRing<(ZAdd, ZMul)>>();
+//! ```
+//!
+//! # See also
+//!
+//! - [`univariate`] and [`factor`]: one unknown, division, and where factoring
+//!   is available.
+//! - [`finite_field`], [`real_algebraic`], [`algebraic`]: fields built from
+//!   polynomials, which are coefficient rings in turn.
+//! - [`solver`], [`linear_system`], [`polynomial_system`]: equations in one
+//!   unknown and systems of equations, over a ring.
+//! - [`groebner`]: ideals, and the elimination the system solver rests on.
+//! - [`ore`], [`constant_coefficients`], [`polynomial_solutions`],
+//!   [`rational_solutions`], [`kovacic`], [`integration`]: linear differential
+//!   and recurrence equations, and integrals.
+//! - `eqn_algebra::ring::domain`: the ladder of domains whose rungs this
+//!   crate's rings climb.
 
 #![warn(missing_docs)]
 
@@ -29,40 +165,25 @@ use eqn_core::quotient::Quotient;
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
-/// The field of algebraic numbers.
 pub mod algebraic;
 mod arithmetic;
-/// Polynomial congruences modulo `n`, and systems of congruences to
-/// several moduli.
 pub mod congruence;
 pub mod constant_coefficients;
-/// Rings of ordinary differential polynomials and Ritt's reduction.
 pub mod differential;
 mod domain;
 pub mod factor;
-/// Finite fields `F_{p^n}` as quotients `F_p[x] / (M)` by an irreducible `M`.
 pub mod finite_field;
-/// Monomial orders, Groebner bases and ideals of polynomial rings over a
-/// field.
 pub mod groebner;
-/// Integration of rational functions.
 pub mod integration;
-/// Liouvillian solutions of second-order linear differential equations.
 pub mod kovacic;
 pub mod linear_system;
-/// Ore polynomial rings: linear differential and recurrence operators.
 pub mod ore;
 mod parse;
-/// Polynomial solutions of linear differential and recurrence equations.
 pub mod polynomial_solutions;
 pub mod polynomial_system;
 mod print;
-/// Rational solutions of linear differential and recurrence equations.
 pub mod rational_solutions;
-/// The ordered field of real algebraic numbers.
 pub mod real_algebraic;
-/// Differential elimination: radical differential ideals and their
-/// regular components.
 pub mod rosenfeld_groebner;
 pub mod solver;
 pub mod univariate;
@@ -131,6 +252,62 @@ impl<D: Set> Mul for Monomial<D> {
 /// An element of `R[x_1, ..., x_n]` on the symbols of `R`'s domain: a finite
 /// sum of monomials with nonzero coefficients, so equality is equality of
 /// polynomials.
+///
+/// # Mental model
+///
+/// A polynomial is a formal combination, not a function: `x^2 + x` is not
+/// the zero polynomial over `F_2` although it vanishes at every point of
+/// it. The operations are the ring operations of `R` carried
+/// through the symbols, plus the two that only symbols make possible,
+/// differentiation with respect to a symbol and substitution for one.
+///
+/// # Why this shape
+///
+/// A polynomial is kept in a form with one representative per value: no
+/// zero coefficient is stored, and monomials are ordered. Equality of
+/// values is then equality of polynomials, so a test, a rewriter or a
+/// solver can compare polynomials with `==` and never has to ask whether
+/// two spellings are the same.
+///
+/// Symbols are typed by the domain of the coefficients, so a symbol can be
+/// replaced only by something that lives in the same set; this is what
+/// lets a solver substitute a root into an equation without a conversion.
+///
+/// # Examples
+///
+/// ```
+/// use eqn_algebra::differential::{Composition, DifferentialRing};
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_core::symbol::Symbol;
+/// use eqn_poly::{Polynomial, PolynomialRing};
+///
+/// type P = Polynomial<(ZAdd, ZMul)>;
+///
+/// // Equality is equality of polynomials, however they are spelled.
+/// assert_eq!(
+///     "(x + 1) (x - 1)".parse::<P>().unwrap(),
+///     "x^2 - 1".parse::<P>().unwrap()
+/// );
+///
+/// // The partial derivative with respect to a symbol.
+/// let f = "x^2 y + y".parse::<P>().unwrap();
+/// let derivative = PolynomialRing::derive(f.clone(), &Symbol::new("x"));
+/// assert_eq!(derivative, "2 x y".parse::<P>().unwrap());
+///
+/// // Substitution of polynomials for symbols.
+/// let y = Symbol::new("y");
+/// let g = "x + 1".parse::<P>().unwrap();
+/// let composed = PolynomialRing::compose(&f, &[(y, g)]).unwrap();
+/// assert_eq!(composed, "x^3 + x^2 + x + 1".parse::<P>().unwrap());
+/// ```
+///
+/// # See also
+///
+/// - [`univariate::Univariate`]: a polynomial in one symbol, where division and
+///   gcds by Euclid's algorithm live.
+/// - [`Polynomial::in_symbol`]: a polynomial seen as one in a chosen symbol
+///   with polynomial coefficients.
+/// - [`groebner::PolynomialIdeal`]: ideals of polynomials over a field.
 #[derive_where::derive_where(Clone, Debug, Eq, Hash, PartialEq; RingElem<R>)]
 pub struct Polynomial<R: CommutativeRing> {
     constant: RingElem<R>,

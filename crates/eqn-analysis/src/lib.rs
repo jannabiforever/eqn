@@ -12,6 +12,152 @@
 //! **Experimental.** This crate ships so that it can be tried, but its API is
 //! not settled and may break in 0.2. It is expected to change more than the
 //! rest of eqn.
+//!
+//! # Mental model
+//!
+//! Calculus as an algebra, not as a limit. A function is a finite tree whose
+//! leaves are exact constants and symbols, and the symbols are the only
+//! things that vary: `D(f, x)` says "differentiate in `x`" and treats every
+//! other symbol as a constant. Nothing is evaluated at a point and nothing is
+//! approximated. Two functions are the same when the rewriter reduces them
+//! to the same tree, which is a statement about the identities it applies
+//! (expansion, collection, and the rules of `exp`, `log`, `sin` and `cos`)
+//! and not about every real number.
+//!
+//! The same picture covers the rest of the crate. An integral is the inverse
+//! of `D`, so it is a node that stays in the tree until a method evaluates
+//! it. A differential equation is an equation between such trees in which
+//! `D(y, x)` names the unknown, and its solution is again a tree, with fresh
+//! symbols for the arbitrary constants. A series is a function written in
+//! the one basis `t^n` about a point.
+//!
+//! # Why this shape
+//!
+//! The constants are a type parameter bounded by [`Field`], so the crate
+//! never mentions a number type: a rewriter or a derivative written once
+//! holds over any field that declares itself one, and a type that is not a
+//! field, such as the integers, is refused by the compiler instead of
+//! failing on the first division.
+//!
+//! Differentiation is declared as a derivation of a differential ring, so
+//! that the properties that make it differentiation (additive, Leibniz,
+//! commuting) are bounds that other code can ask for. A crate that needs
+//! "functions you can differentiate", such as `eqn-diffgeom`, depends on
+//! [`DifferentialRing`] and not on this crate's trees.
+//!
+//! The unevaluated `D` and `Integral` nodes keep a question and its answer
+//! in the same language. An equation is written before it is solved, an
+//! integral that has no closed form stays correct instead of becoming an
+//! error, and a solver that cannot classify an equation answers with a value
+//! that says so rather than a wrong function.
+//!
+//! # Examples
+//!
+//! A function is a field's constants and symbols under the elementary
+//! operations, and differentiation is a rewrite:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_analysis::ElementaryExpr;
+//! use eqn_analysis::rewriter::ElementaryRewriter;
+//! use eqn_core::rewriter::Expression;
+//!
+//! type Expr = ElementaryExpr<(QAdd, QMul)>;
+//! let rewrite = |src: &str| {
+//!     src.parse::<Expr>()
+//!         .unwrap()
+//!         .rewritten(&ElementaryRewriter::new())
+//! };
+//!
+//! // The chain rule, with `y` held constant.
+//! assert_eq!(rewrite("D(sin(x^2) y, x)"), rewrite("2 x cos(x^2) y"));
+//! // The product rule gives the double-angle identity.
+//! assert_eq!(
+//!     rewrite("D(sin(x) cos(x), x)"),
+//!     rewrite("cos(x)^2 - sin(x)^2")
+//! );
+//! ```
+//!
+//! The coefficients must form a field. The integers do not, and the
+//! compiler says so:
+//!
+//! ```compile_fail,E0277
+//! use eqn_algebra::number::{ZAdd, ZMul};
+//! use eqn_analysis::ElementaryExpr;
+//!
+//! fn refused(_: ElementaryExpr<(ZAdd, ZMul)>) {}
+//! ```
+//!
+//! An integral and a derivative undo each other, and the result is a tree
+//! that can be compared:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_analysis::ElementaryExpr;
+//! use eqn_analysis::rewriter::ElementaryRewriter;
+//! use eqn_core::rewriter::Expression;
+//! use eqn_core::symbol::Symbol;
+//!
+//! type Expr = ElementaryExpr<(QAdd, QMul)>;
+//! let rewriter = ElementaryRewriter::new();
+//! let x = Symbol::new("x");
+//!
+//! let integrand = "x exp(x^2)".parse::<Expr>().unwrap();
+//! let antiderivative = integrand.clone().integrated(&x);
+//! assert_eq!(
+//!     Expr::d(x, antiderivative).rewritten(&rewriter),
+//!     integrand.rewritten(&rewriter)
+//! );
+//! ```
+//!
+//! A differential equation is written with `D(y, x)` for the unknown, and
+//! the solution comes back as a family with one fresh symbol per constant:
+//!
+//! ```
+//! use eqn_analysis::differential_equation::DifferentialEquation;
+//!
+//! let equation = "D(y, x) = 2 x y".parse::<DifferentialEquation>().unwrap();
+//! assert_eq!(equation.solution().to_string(), "{C1*exp(x^2) : C1}");
+//! ```
+//!
+//! A function about a point is a Laurent series, known up to a stated order:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_algebra::ring::SemiRing;
+//! use eqn_analysis::ElementaryExpr;
+//! use eqn_analysis::rewriter::ElementaryRewriter;
+//! use eqn_core::rewriter::Expression;
+//! use eqn_core::symbol::Symbol;
+//!
+//! type Rationals = (QAdd, QMul);
+//! type Expr = ElementaryExpr<Rationals>;
+//! let rewriter = ElementaryRewriter::new();
+//! let x = Symbol::new("x");
+//! let origin = Rationals::zero();
+//!
+//! let series = "sin(x) / x"
+//!     .parse::<Expr>()
+//!     .unwrap()
+//!     .series(&x, &origin, 5)
+//!     .unwrap();
+//! assert_eq!(
+//!     Expr::from_series(&series, &x, &origin).rewritten(&rewriter),
+//!     "1 - x^2 / 6 + x^4 / 120"
+//!         .parse::<Expr>()
+//!         .unwrap()
+//!         .rewritten(&rewriter)
+//! );
+//! ```
+//!
+//! # See also
+//!
+//! - [`ElementaryExpr`] and [`rewriter::ElementaryRewriter`] for the trees and
+//!   their normal form;
+//! - [`ElementaryFunctionRing`] for the differential ring, which `eqn-diffgeom`
+//!   uses as the 0-forms of a manifold;
+//! - [`differential_equation`], [`first_order`] and [`linear`] for the solvers,
+//!   and [`series`] for expansions.
 
 #![warn(missing_docs)]
 
@@ -45,7 +191,30 @@ pub mod series;
 #[doc = include_str!("../README.md")]
 pub struct ReadmeDoctests;
 
-/// Elementary transcendental functions.
+/// Elementary transcendental functions: the four whose derivatives close
+/// over themselves, so that differentiation never leaves the tree.
+///
+/// # Examples
+///
+/// Each is a node that wraps one argument, and the rewriter folds it where
+/// its value is known:
+///
+/// ```
+/// use eqn_algebra::number::{QAdd, QMul};
+/// use eqn_analysis::ElementaryExpr;
+/// use eqn_analysis::rewriter::ElementaryRewriter;
+/// use eqn_core::rewriter::Expression;
+///
+/// type Expr = ElementaryExpr<(QAdd, QMul)>;
+/// let rewrite = |src: &str| {
+///     src.parse::<Expr>()
+///         .unwrap()
+///         .rewritten(&ElementaryRewriter::new())
+/// };
+///
+/// assert_eq!(rewrite("exp(0) + cos(0) + sin(0) + log(1)"), rewrite("2"));
+/// assert_eq!(rewrite("exp(log(x))"), rewrite("x"));
+/// ```
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum Elementary {
     /// The exponential, `e^x`.
@@ -63,6 +232,75 @@ pub enum Elementary {
 /// division. `Integral` is an unevaluated antiderivative, which stays in
 /// normal forms. `D` is the unevaluated derivative `d(inner)/d(wrt)`; the
 /// rewriter eliminates it.
+///
+/// # Mental model
+///
+/// A formula as it is written on paper, held as data. A node is a sum, a
+/// product, an integer power, an elementary function of a subtree, or a
+/// request to differentiate or integrate one, and a leaf is a constant of
+/// the field or a symbol. The tree says how a function is written, not
+/// what it equals: `x + x` and `2 x` are different trees of one function,
+/// and the [`ElementaryRewriter`](rewriter::ElementaryRewriter) is what
+/// identifies them.
+///
+/// # Why this shape
+///
+/// Division is a negative power and subtraction is a sum with a negation, so
+/// the node set is closed under the operations of a field with no node of its
+/// own for either, and a rewriter has one case less per operation. `D` and
+/// `Integral` are nodes rather than methods so that a derivative can be
+/// stated before it is evaluated, which is what lets a differential
+/// equation be an equation between trees. The tree builds and does not
+/// simplify, so a caller sees what they wrote and chooses when to normalize.
+///
+/// # Examples
+///
+/// Parsing and building give the same tree, and the tree prints back in the
+/// syntax it was read from:
+///
+/// ```
+/// use eqn_algebra::number::{QAdd, QMul};
+/// use eqn_analysis::{Elementary, ElementaryExpr};
+/// use eqn_core::symbol::Symbol;
+///
+/// type Expr = ElementaryExpr<(QAdd, QMul)>;
+/// let x = Expr::Symbol(Symbol::new("x"));
+///
+/// let built = Expr::elementary(Elementary::Sin, x.clone().pow(2));
+/// assert_eq!(built, "sin(x^2)".parse::<Expr>().unwrap());
+/// assert_eq!(built.to_string(), "sin(x^2)");
+/// ```
+///
+/// A derivative is a node until the rewriter evaluates it. Symbols other
+/// than the variable are constants for it, and an integer power may be
+/// negative:
+///
+/// ```
+/// use eqn_algebra::number::{QAdd, QMul};
+/// use eqn_analysis::ElementaryExpr;
+/// use eqn_analysis::rewriter::ElementaryRewriter;
+/// use eqn_core::rewriter::Expression;
+/// use eqn_core::symbol::Symbol;
+///
+/// type Expr = ElementaryExpr<(QAdd, QMul)>;
+/// let rewriter = ElementaryRewriter::new();
+///
+/// let pending = Expr::d(Symbol::new("x"), "a / x".parse::<Expr>().unwrap());
+/// assert_eq!(
+///     pending.rewritten(&rewriter),
+///     "-a x^-2".parse::<Expr>().unwrap().rewritten(&rewriter)
+/// );
+/// ```
+///
+/// # See also
+///
+/// [`ElementaryRewriter`](rewriter::ElementaryRewriter) to normalize,
+/// [`ElementaryExpr::integrated`] to evaluate an `Integral`,
+/// [`ElementaryExpr::series`] to expand, and
+/// [`DifferentialEquation`](differential_equation::DifferentialEquation) for
+/// trees in which `D` names an unknown function. `eqn_poly` has the
+/// polynomial and rational-function views that integration and the solvers
+/// reduce to.
 #[derive_where::derive_where(Clone, Debug, Eq, PartialEq)]
 pub enum ElementaryExpr<F: Field> {
     /// An element of the field.
@@ -199,6 +437,65 @@ pub struct ElementaryMul<F: Field>(std::marker::PhantomData<F>);
 /// The differential ring of elementary functions over `F`; a differential
 /// field in fact, but coefficient inversion is a rewriting matter, so only
 /// the ring is declared.
+///
+/// # Mental model
+///
+/// The algebra that the trees of [`ElementaryExpr`] are elements of: addition
+/// and multiplication build nodes, scalars of `F` act by multiplying by a
+/// constant, and the derivations are the partial derivatives, one for each
+/// symbol. It is the structure, as [`ElementaryExpr`] is the data.
+///
+/// # Why this shape
+///
+/// A function ring is exactly what a client of differentiation should ask
+/// for. A bound on [`DifferentialRing`] says "a ring with derivations that
+/// are additive, satisfy Leibniz and commute", and everything that follows
+/// from those laws, as `d^2 = 0` does for differential forms, holds for
+/// this ring and for any other that declares them. The operators only build
+/// trees and the derivation only differentiates, so normal forms stay the
+/// rewriter's business.
+///
+/// # Examples
+///
+/// The derivation is the rewriter's differentiation, applied at once, and
+/// the laws it declares are the ones the rewriter satisfies:
+///
+/// ```
+/// use eqn_algebra::differential::DifferentialRing;
+/// use eqn_algebra::number::{QAdd, QMul};
+/// use eqn_analysis::rewriter::ElementaryRewriter;
+/// use eqn_analysis::{ElementaryExpr, ElementaryFunctionRing};
+/// use eqn_core::rewriter::Expression;
+/// use eqn_core::symbol::Symbol;
+///
+/// type Expr = ElementaryExpr<(QAdd, QMul)>;
+/// type Functions = ElementaryFunctionRing<(QAdd, QMul)>;
+/// let rewriter = ElementaryRewriter::new();
+/// let (x, y) = (Symbol::new("x"), Symbol::new("y"));
+///
+/// let f = "x^2 y".parse::<Expr>().unwrap();
+/// // Partial derivatives commute.
+/// assert_eq!(
+///     Functions::derive(Functions::derive(f.clone(), &x), &y).rewritten(&rewriter),
+///     Functions::derive(Functions::derive(f, &y), &x).rewritten(&rewriter),
+/// );
+/// ```
+///
+/// Anything written against the structure takes this ring unchanged:
+///
+/// ```
+/// use eqn_algebra::differential::DifferentialRing;
+/// use eqn_algebra::number::{QAdd, QMul};
+/// use eqn_analysis::ElementaryFunctionRing;
+///
+/// fn differentiable<R: DifferentialRing>() {}
+/// differentiable::<ElementaryFunctionRing<(QAdd, QMul)>>();
+/// ```
+///
+/// # See also
+///
+/// [`ElementaryDerivative`] for the derivation, and `eqn_diffgeom::Manifold`
+/// for the use of this ring as the 0-forms of a manifold.
 pub struct ElementaryFunctionRing<F: Field>(std::marker::PhantomData<F>);
 
 impl<F: Field> SemiRing for ElementaryFunctionRing<F> {

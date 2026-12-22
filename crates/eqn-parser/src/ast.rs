@@ -3,6 +3,56 @@ use std::fmt;
 /// An untyped syntax tree. Operators are carried by their spelling: the
 /// [`Grammar`](crate::Grammar) decided how they parse, and the lowering
 /// decides what they mean.
+///
+/// # Mental model
+///
+/// The shape of an expression and nothing more: seven kinds of node, no types
+/// and no positions. It is what the parser returns and what a lowering
+/// consumes; `2 x` and `2 * x` are the same node because juxtaposition is
+/// read as the operator the grammar assigns it.
+///
+/// # Why this shape
+///
+/// The enum is closed on purpose. Every lowering must answer every kind of
+/// node, so a type's notation is fully described by what its `from_ast`
+/// accepts, and no node can slip through unhandled. Operators are carried by
+/// spelling, not by an enum of known operators, which is what lets each
+/// grammar bring its own. Groups are nodes, so the tree records what was
+/// written and lowering, not parsing, chooses whether to look through it.
+///
+/// # Examples
+///
+/// Build a tree by hand and write it as source with a grammar, the way a
+/// [`ToAst`](crate::ToAst) type does; unnecessary parentheses are dropped and
+/// needed ones added:
+///
+/// ```
+/// use eqn_parser::{Assoc, Ast, Grammar};
+///
+/// let grammar = Grammar::new()
+///     .infix("+", 1, Assoc::Left)?
+///     .infix("*", 2, Assoc::Left)?;
+///
+/// let (a, b, c) = (
+///     || Ast::Ident("a".into()),
+///     || Ast::Ident("b".into()),
+///     || Ast::Ident("c".into()),
+/// );
+/// let sum = Ast::infix("+", a(), b());
+///
+/// assert_eq!(
+///     grammar.unparse(&Ast::infix("*", sum.clone(), c())),
+///     "(a + b) * c"
+/// );
+/// assert_eq!(grammar.unparse(&Ast::infix("+", sum, c())), "a + b + c");
+/// # Ok::<(), anyhow::Error>(())
+/// ```
+///
+/// # See also
+///
+/// [`Grammar::parse`](crate::Grammar::parse) makes one,
+/// [`FromAst`](crate::FromAst) reads one, and [`ToAst`](crate::ToAst) writes
+/// one.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub enum Ast {
     /// A literal, a numeral or text in braces, kept as written so the
@@ -101,6 +151,34 @@ impl Ast {
     /// continues it and `Some(true)` continues it while marking the right
     /// operand as inverted (`a - b - c` is `a`, `-b`, `-c`). Parentheses are
     /// never looked through. A node that is not a chain yields itself.
+    ///
+    /// This is how a lowering turns the binary tree a parser must build into
+    /// the n-ary node of a type that treats a sum or product as one
+    /// operation:
+    ///
+    /// ```
+    /// use eqn_parser::{Assoc, Ast, Grammar};
+    ///
+    /// let grammar = Grammar::new()
+    ///     .infix("+", 1, Assoc::Left)?
+    ///     .infix("-", 1, Assoc::Left)?
+    ///     .infix("*", 2, Assoc::Left)?;
+    ///
+    /// let sum = |op: &str| match op {
+    ///     "+" => Some(false),
+    ///     "-" => Some(true),
+    ///     _ => None,
+    /// };
+    /// let terms = grammar.parse("a - b + (c - d) - e * f")?.operands(sum);
+    ///
+    /// // The flags mark the negated terms; the group stays one term; the
+    /// // product is not a chain of this role, so it ends the chain.
+    /// let flags: Vec<bool> = terms.iter().map(|(negated, _)| *negated).collect();
+    /// assert_eq!(flags, [false, true, false, true]);
+    /// assert!(matches!(terms[2].1, Ast::Group(_)));
+    /// assert_eq!(terms[3].1.to_string(), "e * f");
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
     pub fn operands(self, role: impl Fn(&str) -> Option<bool>) -> Vec<(bool, Ast)> {
         let mut out = Vec::new();
         self.collect_operands(&role, false, &mut out);

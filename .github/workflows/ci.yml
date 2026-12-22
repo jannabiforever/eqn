@@ -17,6 +17,7 @@ jobs:
         with:
           components: rustfmt
       - run: cargo fmt --all -- --check
+      - run: cargo fmt --manifest-path oracle/Cargo.toml -- --check
 
   clippy:
     runs-on: ubuntu-latest
@@ -76,3 +77,27 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: scripts/check-fresh-consumers.sh
+
+  flint-oracle:
+    # Differential test against FLINT: random factoring and gcd problems over
+    # Z must agree with python-flint. FLINT is installed here only, and the
+    # harness in oracle/ is its own workspace, so no published crate depends
+    # on it, on pip, or on a C toolchain.
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: oracle
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install python-flint==0.9.0
+      - run: cargo build --release --manifest-path oracle/Cargo.toml
+      - run: |
+          for seed in 1 2 3; do
+            python3 scripts/flint_oracle.py --seed "$seed"
+          done

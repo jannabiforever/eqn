@@ -17,6 +17,32 @@ pub type ModuleScalar<M> = RingElem<<M as Module>::Scalars>;
 /// Addition makes the domain an abelian group. Scalar multiplication is
 /// unital, distributes over both additions, and respects scalar
 /// multiplication.
+///
+/// # Mental model
+///
+/// A vector space where the scalars need only be a ring: vectors you can
+/// add and scale. `Z^n`, polynomials with integer coefficients, a ring
+/// acting on itself. Over a field this is linear algebra; over a ring it is
+/// the more general setting where division is not available.
+///
+/// # Why this shape
+///
+/// A module is not a tuple of operators because it carries data: the ring
+/// of scalars. It is therefore a trait implemented by a type of its own,
+/// with the scalars an associated type. The addition is required to be
+/// that of an abelian group, bound by bound, and the laws that tie scaling
+/// to the ring are part of the contract and tested by each instance.
+///
+/// Keeping scalars as an associated type is what lets
+/// [`Algebra`](crate::algebra::Algebra) state "the module addition is the ring
+/// addition" as an equality of types, so the compiler checks the two structures
+/// were not built from different additions.
+///
+/// # See also
+///
+/// [`free`] for formal linear combinations,
+/// [`Algebra`](crate::algebra::Algebra) for a module that is also a ring, and
+/// [`matrix`](crate::matrix) for matrices over a ring.
 pub trait Module {
     /// The ring of scalars.
     type Scalars: Ring;
