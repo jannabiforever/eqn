@@ -37,9 +37,16 @@ declare is a law the rewriter cannot use.
 
 EQN is pre-1.0: any release may change the public API.
 
-- `eqn-analysis`, `eqn-diffgeom` and `eqn-clifford` are experimental: they
-  ship so they can be tried, their API may break in any release, and they
-  will change more than the rest.
+- **Stable crates** (`eqn-parser`, `eqn-macros`, `eqn-core`, `eqn-algebra`
+  and `eqn-poly`) change their public API incompatibly only in a release
+  that bumps the 0.x minor version, such as 0.1 to 0.2. Every such change is
+  declared in its pull request and listed in the changelog, and CI checks
+  the rule with
+  [cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks).
+- **Experimental crates** (`eqn-analysis`, `eqn-diffgeom` and
+  `eqn-clifford`) ship so they can be tried. Their API may break in any
+  release, and they will change more than the rest. The same holds for the
+  modules of `eqn` that re-export them.
 - A solver covers the structures and kinds of equation its docs name, and
   nothing beyond them. The docs of `eqn::core::solver` and of each crate
   say where to look.
@@ -155,14 +162,15 @@ assert_eq!(
 | Crate          | Contents                                                                                                                  |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `eqn-parser`   | The lexer and grammar shared by every expression type.                                                                    |
-| `eqn-core`     | `Set`, `BinaryOperator`, the law markers, `Expression` and `Rewriter`, quotients, `Equation` and `Solver`; `N`, `Z`. |
+| `eqn-core`     | `Set`, `BinaryOperator`, the law markers, `Expression` and `Rewriter`, quotients, `Equation` and `Solver`; `N`, `Z`.       |
 | `eqn-macros`   | Derives for sets, operators and law markers.                                                                              |
 | `eqn-algebra`  | Monoids through fields, modules and algebras, quotients, integral and Euclidean domains, prime fields; group solvers.     |
 | `eqn-poly`     | Polynomial rings, `R[x]`, finite fields `F_{p^n}`, gcd and factoring, linear and polynomial solvers.                      |
-| `eqn-analysis` | Elementary functions over a field and symbolic differentiation. Experimental: may break in any release.                   |
-| `eqn-diffgeom` | Manifolds, differential forms, charts and the exterior derivative. Experimental: may break in any release.                |
-| `eqn-clifford` | Clifford algebras of quadratic forms and exterior algebras. Experimental: may break in any release.                       |
-| `eqn`          | Every crate above, one module per crate.                                                                                  |
+| `eqn-analysis` | Elementary functions over a field and symbolic differentiation. Experimental.                                              |
+| `eqn-clifford` | Clifford algebras of quadratic forms and exterior algebras. Experimental.                                                  |
+| `eqn-diffgeom` | Manifolds, differential forms, charts and the exterior derivative. Experimental.                                           |
+| `eqn-physics`  | Minkowski space, Dirac matrices and spinors. Experimental, not published.                                                  |
+| `eqn`          | All of the above, one module per crate.                                                                                   |
 
 ## Building and contributing
 
@@ -172,9 +180,10 @@ cargo test --workspace
 
 CI runs `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D
 warnings`, and the tests on both the pinned nightly and stable; all must
-pass, with no warnings allowed. The nightly in `rust-toolchain.toml` is
-there only for the formatting options in `.rustfmt.toml`: if the `fmt` job
-fails, run `cargo fmt` with that toolchain. The examples in this README run
+pass, with no warnings allowed. Pull requests also run `cargo-semver-checks`
+on the stable crates and `cargo-deny` on the dependencies. The nightly in
+`rust-toolchain.toml` is there only for the formatting options in
+`.rustfmt.toml`: if the `fmt` job fails, run `cargo fmt` with that toolchain. The examples in this README run
 as doctests, so an API change that breaks one fails `cargo test`. A
 `flake.nix` and `.devcontainer` provide the toolchain.
 

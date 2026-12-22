@@ -50,6 +50,50 @@ tooling pass without one. For a crate change that should not appear in the
 changelog (an internal refactor, test-only changes, a release PR), add the
 `no changeset` label instead.
 
+## Compatibility
+
+The crates are split in two tiers, and the table in the README says which is
+which.
+
+- **Stable** (`eqn-parser`, `eqn-macros`, `eqn-core`, `eqn-algebra`,
+  `eqn-poly`): the public API breaks only in a release that bumps the 0.x
+  minor version (0.1 to 0.2). A PR that breaks it adds a `major` change file
+  and says in it what callers must change.
+- **Experimental** (`eqn-analysis`, `eqn-diffgeom`, `eqn-clifford`,
+  `eqn-physics`): the API may break in any release. Use `major` for the
+  change file all the same when callers must change, because the changelog
+  is how they find out.
+
+CI enforces the stable tier. The `semver` job in `ci.yml` runs
+`scripts/check-semver.sh pr <base>`, which compares the stable crates with
+the base branch using [cargo-semver-checks](https://github.com/obi1kenobi/cargo-semver-checks)
+and fails on an incompatible change unless the PR adds a `major` change file.
+Run it before pushing:
+
+```sh
+cargo install cargo-semver-checks --locked
+scripts/check-semver.sh pr origin/main
+```
+
+Moving a stable crate to the experimental list, or the reverse, changes the
+`stable` array in that script, the README and this section together.
+
+The release repeats the check against the previous tag
+(`scripts/check-semver.sh release v0.1.1`). There the tool reads the version
+bump itself, so a break passes in 0.1.1 to 0.2.0 and fails in 0.2.0 to 0.2.1.
+
+## Dependencies
+
+`deny.toml` sets the policy: no RustSec advisory, no yanked crate, only
+permissive licenses, and crates.io as the only source. The `Deny` workflow
+runs `cargo deny check` on every PR that touches a manifest or lockfile and
+every Monday, since an advisory can land against an unchanged dependency.
+The advisory check does not block a PR (it is not the PR's fault), but a
+failure on `main` or on the weekly run is worth a look the same day.
+Dependabot opens one grouped PR a week for Cargo and one for GitHub Actions;
+merge it once CI is green. To allow a new license or ignore an advisory,
+edit `deny.toml` and give the reason beside the entry.
+
 ## Releasing
 
 Releases are cut by the maintainer; never publish without their go-ahead.

@@ -78,6 +78,25 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: scripts/check-fresh-consumers.sh
 
+  semver:
+    # The stable crates keep their public API unless the PR declares a break
+    # with a `major` change file; see scripts/check-semver.sh. Experimental
+    # crates are not checked.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-semver-checks
+      - run: scripts/check-semver.sh pr "${{ github.event.pull_request.base.sha }}"
+
   flint-oracle:
     # Differential test against FLINT: random factoring and gcd problems over
     # Z must agree with python-flint. FLINT is installed here only, and the
