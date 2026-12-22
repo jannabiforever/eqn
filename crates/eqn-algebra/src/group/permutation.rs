@@ -7,6 +7,79 @@ use eqn_core::op::BinaryOperator;
 use eqn_core::set::{N as Naturals, Set};
 
 /// The permutations of `\{0, ..., N - 1\}`: the set `S_N`.
+///
+/// # Mental model
+///
+/// A reshuffling of `N` labelled positions. Two shuffles in a row are one
+/// shuffle, `a.compose(b)` doing `b` first, and every shuffle can be
+/// undone, which makes `S_N` the model of a group: composition is not
+/// commutative, and everything about the order of factors is visible in
+/// it. The cycle notation `(0 1 2)(3 4)` is how a shuffle is read, and the
+/// lengths of its cycles, its cycle type, are what conjugation preserves
+/// and all that it preserves: two permutations are conjugate exactly when
+/// they have the same cycle type.
+///
+/// # Why this shape
+///
+/// The number of points is part of the type, so a permutation of three
+/// points cannot be composed with one of four, and the identity and the
+/// inverse are defined with no further data. The conjugacy equation
+/// `x a x^{-1} = b` is answered from the cycle structure alone, without
+/// searching: the solutions are one conjugator times the centralizer of
+/// `a`, and the type of the answer says so ([`Conjugators`]).
+///
+/// # Examples
+///
+/// ```
+/// use eqn_algebra::group::permutation::Permutation;
+///
+/// type P = Permutation<5>;
+///
+/// let rotate = P::from_cycles(&[&[0, 1, 2]]);
+/// let swap = P::from_cycles(&[&[3, 4]]);
+///
+/// // First `swap`, then `rotate`; the two commute because they are
+/// // disjoint.
+/// assert_eq!(rotate.compose(swap), swap.compose(rotate));
+/// assert_eq!(rotate.compose(swap).to_string(), "(0 1 2)(3 4)");
+/// assert_eq!(rotate.compose(rotate.inverse()), P::identity());
+/// assert_eq!(rotate.compose(swap).cycle_type(), [2, 3]);
+/// ```
+///
+/// Conjugacy is cycle type. All the `x` that carry `(0 1 2)` to `(1 2 3)`
+/// are one of them times the centralizer, which here has six elements; and
+/// a 3-cycle is not conjugate to a 2-cycle at all:
+///
+/// ```
+/// use eqn_algebra::group::permutation::Permutation;
+///
+/// type P = Permutation<5>;
+///
+/// let a = P::from_cycles(&[&[0, 1, 2]]);
+/// let b = P::from_cycles(&[&[1, 2, 3]]);
+///
+/// let conjugators = a.conjugators_to(&b).unwrap();
+/// assert_eq!(conjugators.count(), 6u8.into());
+/// assert!(conjugators.contains(&conjugators.particular));
+/// assert_eq!(conjugators.particular.conjugate(a), b);
+///
+/// assert!(a.conjugators_to(&P::from_cycles(&[&[0, 1]])).is_none());
+/// ```
+///
+/// Permutations of different sets are different types:
+///
+/// ```compile_fail,E0308
+/// use eqn_algebra::group::permutation::Permutation;
+///
+/// let a = Permutation::<3>::identity();
+/// let _ = a.compose(Permutation::<4>::identity());
+/// ```
+///
+/// # See also
+///
+/// [`SymmetricGroup`] for `S_N` as a [`Group`](super::Group), and
+/// [`PermutationGroup`](super::permutation_group::PermutationGroup) for
+/// the subgroups of it.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct Permutation<const N: usize> {
     images: [usize; N],

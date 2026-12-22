@@ -2,6 +2,85 @@
 //! rationals, as an ordered field with exact arithmetic. A number is held
 //! by its minimal polynomial and its place among the real roots, located
 //! by Sturm sequences.
+//!
+//! # Mental model
+//!
+//! A real algebraic number is a name: "the third real root of this
+//! irreducible polynomial". The polynomial and the place among its real
+//! roots determine the number, and nothing else is stored. To add or
+//! multiply two of them, build a polynomial that has the answer as a root
+//! (a resultant of the two minimal polynomials), find which of its roots is
+//! the answer by squeezing intervals around the operands, and factor out
+//! the minimal polynomial. To compare two, count roots with a Sturm sequence
+//! until the intervals separate.
+//!
+//! # Why this shape
+//!
+//! Numbers are held exactly, so equality is decidable and not a matter of
+//! tolerance: `\sqrt{2} \cdot \sqrt{2}` is the rational number `2`, and
+//! `\sqrt{2} - \sqrt{2}` is zero, not something small. That is what it
+//! takes for the real algebraic numbers to be a field the rest of the
+//! library can use as coefficients, with the laws that rewriters rely on,
+//! and for a root of a polynomial to be a value that can be compared and
+//! computed with instead of an approximation.
+//!
+//! The order is part of the structure. The result is an ordered field,
+//! which the complex numbers in [`crate::algebraic`] are not, so
+//! the real ones are the setting in which a sign and an inequality are
+//! meaningful.
+//!
+//! # Examples
+//!
+//! Exact arithmetic: `\sqrt{2} \cdot \sqrt{2}` is `2`, and
+//! `\sqrt{2} + \sqrt{3}` is a root of a degree-four polynomial, which sits
+//! above `3`:
+//!
+//! ```
+//! use eqn_poly::real_algebraic::RealAlgebraic;
+//!
+//! let two = "sqrt(2)".parse::<RealAlgebraic>().unwrap();
+//! let three = "sqrt(3)".parse::<RealAlgebraic>().unwrap();
+//!
+//! assert_eq!(
+//!     two.clone().product(two.clone()),
+//!     "2".parse::<RealAlgebraic>().unwrap()
+//! );
+//! assert_eq!(
+//!     two.clone().sum(two.clone().negative()),
+//!     RealAlgebraic::zero()
+//! );
+//!
+//! let sum = two.sum(three);
+//! assert_eq!(sum.degree(), 4);
+//! assert!(sum > "3".parse::<RealAlgebraic>().unwrap());
+//! ```
+//!
+//! The real roots of a rational polynomial, ordered, which is what a
+//! solver over the rationals leaves out:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::real_algebraic::RealAlgebraic;
+//! use eqn_poly::univariate::Univariate;
+//!
+//! let f = "x^2 - 2".parse::<Polynomial<(QAdd, QMul)>>().unwrap();
+//! let roots = RealAlgebraic::roots_of(&Univariate::try_from(f).unwrap());
+//!
+//! assert_eq!(roots.len(), 2);
+//! assert!(roots[0] < roots[1]);
+//! assert_eq!(roots[0].clone().negative(), roots[1]);
+//! ```
+//!
+//! # See also
+//!
+//! - [`crate::algebraic`]: the complex roots, built from pairs of real
+//!   algebraic numbers.
+//! - [`crate::factor`]: the factoring of the minimal polynomials.
+//! - [`crate::solver`]: roots that lie in the coefficient ring, and so the
+//!   reason these numbers are needed.
+//! - [`crate::constant_coefficients`], [`crate::integration`]: callers that
+//!   complete their answers with roots found here.
 
 use std::cmp::Ordering;
 use std::fmt;

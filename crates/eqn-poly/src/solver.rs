@@ -1,6 +1,89 @@
 //! Equations between ring expressions over a commutative ring, solved by
 //! reading `lhs - rhs` as a polynomial in the unknown whose coefficients are
 //! polynomials in the other symbols.
+//!
+//! # Mental model
+//!
+//! Solving `f = g` for `x` is asking where the polynomial `f - g`, read in
+//! `x`, vanishes. A root of a polynomial is a linear factor of it, so
+//! solving is factoring: factor `f - g`, and each factor `a x + b` with `a`
+//! a constant dividing `b` contributes the root `-b / a`. A factor of degree
+//! two or more in `x` alone is irreducible and has no root in the ring.
+//!
+//! # Why this shape
+//!
+//! A solver answers in the ring the equation is written in. `2 x = 1` has
+//! no solution over the integers, and that is the answer, `Finite([])`, not
+//! a failure or a rational number the integers cannot hold. Which roots
+//! exist is a fact about the ring, so the solver is parametrized by it.
+//!
+//! When what the roots are depends on the other symbols (`a x = 1` has a
+//! root only where `a` is a unit), no list of roots is right for all of
+//! them, and the solver returns the equation as a [`SolutionSet::Condition`]
+//! instead of guessing. A solver may describe a solution set coarsely, but
+//! never wrongly.
+//!
+//! [`PolynomialSolver`] needs the polynomial ring to be a unique
+//! factorization domain, so it exists where [`crate::factor`] does, and
+//! [`LinearSolver`] needs only division, so it works where factoring does
+//! not.
+//!
+//! # Examples
+//!
+//! Over the integers the roots are the integer roots, and an irreducible
+//! factor like `x^2 + 1` contributes none:
+//!
+//! ```
+//! use eqn_algebra::number::{ZAdd, ZMul};
+//! use eqn_algebra::ring::RingExpr;
+//! use eqn_core::solver::{Equation, SolutionSet};
+//! use eqn_core::symbol::Symbol;
+//! use eqn_poly::solver::PolynomialSolver;
+//!
+//! type Equ = Equation<RingExpr<(ZAdd, ZMul)>>;
+//! let x = Symbol::new("x");
+//!
+//! let equation = "(x - 1) (x + 2) (x^2 + 1) = 0".parse::<Equ>().unwrap();
+//! let SolutionSet::Finite(roots) = equation.solve_for(&x, &PolynomialSolver::new()) else {
+//!     panic!("the roots are finite");
+//! };
+//!
+//! assert_eq!(roots.len(), 2);
+//! assert!(roots.contains(&"1".parse().unwrap()));
+//! ```
+//!
+//! An equation that is true for every `x` has every `x` as a solution, and
+//! one with a symbolic coefficient is left as the condition it is:
+//!
+//! ```
+//! use eqn_algebra::number::{ZAdd, ZMul};
+//! use eqn_algebra::ring::RingExpr;
+//! use eqn_core::solver::{Equation, SolutionSet};
+//! use eqn_core::symbol::Symbol;
+//! use eqn_poly::solver::LinearSolver;
+//!
+//! type Equ = Equation<RingExpr<(ZAdd, ZMul)>>;
+//! let x = Symbol::new("x");
+//! let solver = LinearSolver::new();
+//!
+//! let identity = "x + 1 = 1 + x".parse::<Equ>().unwrap();
+//! assert_eq!(identity.solve_for(&x, &solver), SolutionSet::All);
+//!
+//! let depends = "a x = 1".parse::<Equ>().unwrap();
+//! assert!(matches!(
+//!     depends.solve_for(&x, &solver),
+//!     SolutionSet::Condition(_)
+//! ));
+//! ```
+//!
+//! # See also
+//!
+//! - [`crate::factor`]: the factoring `PolynomialSolver` is built on.
+//! - [`crate::linear_system`], [`crate::polynomial_system`]: several equations
+//!   in several unknowns.
+//! - [`crate::real_algebraic`], [`crate::algebraic`]: the roots that lie
+//!   outside the coefficient ring.
+//! - `eqn_core::solver`: `Solver`, `SolutionSet` and the other solvers.
 
 use eqn_algebra::ring::domain::{EuclideanDomain, UniqueFactorizationDomain};
 use eqn_algebra::ring::rewriter::CommutativeRingRewriter;

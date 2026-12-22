@@ -184,6 +184,63 @@ impl<M: Manifold> DifferentialForm<M> {
 /// and vanishing above degree `M::DIM` -- the exterior derivative in
 /// `chart`, with 0-forms canonicalized by `functions`. Wedge factors keep
 /// their written order.
+///
+/// # Mental model
+///
+/// The exterior algebra with nothing assumed about the order of its
+/// factors: `d` is evaluated, `\wedge` is distributed over `+`, the form is
+/// flattened into a list of terms `f \, dx^{i_1} \wedge ... \wedge dx^{i_k}`,
+/// and the terms are returned as they came, with a coefficient that is a
+/// normal form of the function ring.
+///
+/// # Why this shape
+///
+/// This is the rewriter for what holds without graded commutativity. It
+/// is weaker than [`GradedCommutativeRewriter`] on purpose: it lets a caller
+/// see a form before the sign of a reordering is applied, and it says what
+/// the exterior derivative alone does.
+///
+/// # Examples
+///
+/// Written order is kept, so `dy \wedge dx` is not identified with
+/// `-dx \wedge dy`, which the graded rewriter does identify:
+///
+/// ```
+/// use eqn_algebra::number::{QAdd, QMul};
+/// use eqn_analysis::ElementaryFunctionRing;
+/// use eqn_analysis::rewriter::ElementaryRewriter;
+/// use eqn_core::rewriter::Rewriter;
+/// use eqn_core::symbol::Symbol;
+/// use eqn_diffgeom::rewriter::{ExteriorRewriter, GradedCommutativeRewriter};
+/// use eqn_diffgeom::{Chart, DifferentialForm, Manifold};
+///
+/// struct Plane;
+/// impl Manifold for Plane {
+///     type Functions = ElementaryFunctionRing<(QAdd, QMul)>;
+///     const DIM: usize = 2;
+/// }
+///
+/// let chart = Chart::<Plane>::new([Symbol::new("x"), Symbol::new("y")]);
+/// let exterior = ExteriorRewriter::new(chart.clone(), ElementaryRewriter::new());
+/// let graded = GradedCommutativeRewriter::new(chart, ElementaryRewriter::new());
+/// let form = |src: &str| src.parse::<DifferentialForm<Plane>>().unwrap();
+///
+/// let swapped = form(r"dy \wedge dx");
+/// let negated = form(r"-(dx \wedge dy)");
+/// assert_ne!(
+///     exterior.rewritten_expr(swapped.clone()),
+///     exterior.rewritten_expr(negated.clone())
+/// );
+/// assert_eq!(
+///     graded.rewritten_expr(swapped),
+///     graded.rewritten_expr(negated)
+/// );
+/// ```
+///
+/// # See also
+///
+/// [`GradedCommutativeRewriter`] for the one that also sorts, and
+/// [`Chart`] for the basis it expands in.
 pub struct ExteriorRewriter<M: Manifold, N: Rewriter<Expr = ZeroForm<M>>> {
     chart: Chart<M>,
     functions: N,
@@ -208,6 +265,93 @@ impl<M: Manifold, N: Rewriter<Expr = ZeroForm<M>>> Rewriter for ExteriorRewriter
 /// a canonical order with the permutation sign, `dx \wedge dx = 0`, and like
 /// terms collect into one coefficient -- the exterior derivative in
 /// `chart`, with 0-forms canonicalized by `functions`.
+///
+/// # Mental model
+///
+/// The normal form of a form in a chart: a sum over increasing index sets
+/// `i_1 < ... < i_k` of a function times `dx^{i_1} \wedge ... \wedge
+/// dx^{i_k}`, with the signs of the reorderings already in the
+/// coefficients. Two forms are equal when this sum agrees and the
+/// function normalizer identifies the coefficients, so it is the one to
+/// compare with.
+///
+/// # Why this shape
+///
+/// The basis of the exterior algebra is indexed by subsets, not sequences,
+/// so a canonical form must sort, and sorting is where the sign and the
+/// vanishing of a repeated factor come from. The terms are the free module
+/// on blades of coordinate indices, so terms with the same blade merge by
+/// adding coefficients, and no form-specific merging code is needed.
+/// A term of degree above the dimension repeats an index, so it vanishes the
+/// same way, and a term whose coefficient normalizes to zero is dropped.
+///
+/// # Examples
+///
+/// The exterior derivative squares to zero, a wedge square vanishes, and
+/// `d` of a 1-form is its curl:
+///
+/// ```
+/// use eqn_algebra::number::{QAdd, QMul};
+/// use eqn_analysis::ElementaryFunctionRing;
+/// use eqn_analysis::rewriter::ElementaryRewriter;
+/// use eqn_core::rewriter::Expression;
+/// use eqn_core::symbol::Symbol;
+/// use eqn_diffgeom::rewriter::GradedCommutativeRewriter;
+/// use eqn_diffgeom::{Chart, DifferentialForm, Manifold};
+///
+/// struct Plane;
+/// impl Manifold for Plane {
+///     type Functions = ElementaryFunctionRing<(QAdd, QMul)>;
+///     const DIM: usize = 2;
+/// }
+///
+/// let chart = Chart::<Plane>::new([Symbol::new("x"), Symbol::new("y")]);
+/// let rewriter = GradedCommutativeRewriter::new(chart, ElementaryRewriter::new());
+/// let rewrite = |src: &str| {
+///     src.parse::<DifferentialForm<Plane>>()
+///         .unwrap()
+///         .rewritten(&rewriter)
+/// };
+///
+/// assert_eq!(rewrite("d(d(x^3 sin(y)))"), rewrite("0"));
+/// assert_eq!(rewrite(r"dx \wedge dx"), rewrite("0"));
+/// assert_eq!(rewrite(r"d(-y dx + x dy)"), rewrite(r"2 dx \wedge dy"));
+/// ```
+///
+/// On a plane there is no 3-form, so a form of degree above the dimension
+/// is zero:
+///
+/// ```
+/// use eqn_algebra::number::{QAdd, QMul};
+/// use eqn_analysis::ElementaryFunctionRing;
+/// use eqn_analysis::rewriter::ElementaryRewriter;
+/// use eqn_core::rewriter::Expression;
+/// use eqn_core::symbol::Symbol;
+/// use eqn_diffgeom::rewriter::GradedCommutativeRewriter;
+/// use eqn_diffgeom::{Chart, DifferentialForm, Manifold};
+///
+/// struct Plane;
+/// impl Manifold for Plane {
+///     type Functions = ElementaryFunctionRing<(QAdd, QMul)>;
+///     const DIM: usize = 2;
+/// }
+///
+/// let chart = Chart::<Plane>::new([Symbol::new("x"), Symbol::new("y")]);
+/// let rewriter = GradedCommutativeRewriter::new(chart, ElementaryRewriter::new());
+/// let rewrite = |src: &str| {
+///     src.parse::<DifferentialForm<Plane>>()
+///         .unwrap()
+///         .rewritten(&rewriter)
+/// };
+///
+/// assert_eq!(rewrite(r"x dx \wedge dy \wedge d(x y)"), rewrite("0"));
+/// ```
+///
+/// # See also
+///
+/// [`ExteriorRewriter`] for the one that keeps the written order,
+/// [`Chart`] for the basis, and `eqn_clifford::blade::Blade`, which the
+/// sorted index sets are.
 pub struct GradedCommutativeRewriter<M: Manifold, N: Rewriter<Expr = ZeroForm<M>>> {
     chart: Chart<M>,
     functions: N,

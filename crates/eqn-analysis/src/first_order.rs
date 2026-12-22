@@ -5,6 +5,76 @@
 //! homogeneous, through `u = y / x`. An equation `M \, dx + N \, dy = 0`
 //! is solved when it is exact, by a potential of the differential form.
 //! Integrals that do not close stay unevaluated.
+//!
+//! # Mental model
+//!
+//! Every method here turns an equation about a function into an equation
+//! about its antiderivative. A linear equation becomes one integral through
+//! an integrating factor, a separable one is `\int dy / h = \int g \, dx`,
+//! a Bernoulli or homogeneous one is a substitution that makes it one of
+//! those, and an exact one is the statement that a differential form is
+//! `dF`. So the solver is a short dispatch over shapes of the slope, and the
+//! work is in the integrals.
+//!
+//! # Why this shape
+//!
+//! The two equations are different objects. [`FirstOrderEquation`] is
+//! `y' = f(x, y)`, a slope field, and [`PfaffianEquation`] is
+//! `M \, dx + N \, dy = 0`, a differential form. The second does not single
+//! out which variable is the function, so the same curves can be found with
+//! `x` as the unknown, and exactness is a property of the form and not of
+//! either slope. Each converts to the other where that is meaningful, so a
+//! method is written once on whichever object it is natural for.
+//!
+//! A shape test is a question to the rewriter ("is the slope free of `y`
+//! after dividing out `x`?"), and its answer is `None` when the rewriter
+//! cannot show it. The solution is a
+//! [`FirstOrderSolution`], so a family that is only implicit, or an
+//! equation outside the classes, is a value and not a panic.
+//!
+//! # Examples
+//!
+//! A linear equation `y' = a + b y` is solved by an integrating factor, and
+//! the arbitrary constant is a symbol the caller names:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_analysis::ElementaryExpr;
+//! use eqn_analysis::first_order::FirstOrderEquation;
+//! use eqn_core::symbol::Symbol;
+//!
+//! type Expr = ElementaryExpr<(QAdd, QMul)>;
+//! let (x, y, c) = (Symbol::new("x"), Symbol::new("y"), Symbol::new("C"));
+//!
+//! let equation = FirstOrderEquation::new(x, y, "y + exp(x)".parse::<Expr>().unwrap());
+//! assert!(equation.linear_coefficients().is_some());
+//! assert_eq!(equation.solution(&c).to_string(), "C*exp(x) + x*exp(x)");
+//! ```
+//!
+//! A form `M \, dx + N \, dy` with `M_y = N_x` is exact, and the solution is
+//! a level curve of its potential:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_analysis::ElementaryExpr;
+//! use eqn_analysis::first_order::PfaffianEquation;
+//! use eqn_core::symbol::Symbol;
+//!
+//! type Expr = ElementaryExpr<(QAdd, QMul)>;
+//! let (x, y, c) = (Symbol::new("x"), Symbol::new("y"), Symbol::new("C"));
+//!
+//! let m = "2 x y".parse::<Expr>().unwrap();
+//! let n = "x^2 + 3 y^2".parse::<Expr>().unwrap();
+//! let equation = PfaffianEquation::new(x, y, m, n);
+//! assert!(equation.is_exact());
+//! assert_eq!(equation.solution(&c).to_string(), "-1*C + x^2*y + y^3 = 0");
+//! ```
+//!
+//! # See also
+//!
+//! [`DifferentialEquation::first_order`](crate::differential_equation::DifferentialEquation::first_order)
+//! to get a [`FirstOrderEquation`] from an equation as written, and
+//! [`ElementaryExpr::integrated`] for the integrals every method ends in.
 
 use std::fmt;
 

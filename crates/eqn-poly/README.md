@@ -14,9 +14,11 @@ and finds the roots that lie in that ring.
 ## Status
 
 Pre-1.0: any release may change the public API. The crate compiles on
-stable Rust. The solvers handle one equation in one unknown; systems of
-equations, Groebner bases and roots outside the coefficient ring
-(algebraic numbers) are outside the crate.
+stable Rust. A solver answers with the roots that lie in the coefficient
+ring it is given; roots outside it are the business of the algebraic
+numbers (`real_algebraic`, `algebraic`), and the module docs say which
+of the other modules (Groebner bases, systems, linear differential and
+recurrence equations) apply where.
 
 ## Install
 

@@ -3,6 +3,82 @@
 //! of the unknown function `y` of `x`. The equation is classified by
 //! its order and by how the derivatives of `y` enter it, and handed to
 //! the method that solves its class.
+//!
+//! # Mental model
+//!
+//! An equation `F(x, y, y', y'', ...) = 0` seen as an algebraic equation in
+//! the symbols `y, y', y'', ...`, which are treated as independent: the
+//! calculus is in how those symbols are related to each other, and the
+//! classification is a question about the shape of `F` in them. The
+//! solvers are a short list of classes, each with a method that is exact
+//! on it, and a front door that finds the class and calls the method.
+//!
+//! # Why this shape
+//!
+//! Solving a differential equation is not one algorithm but a catalogue, and
+//! a catalogue is honest only if it says what it did not cover. So the
+//! answer is a [`DifferentialSolution`] and not a function: it records
+//! whether the family is the whole solution set, only some of it, an implicit
+//! relation, or nothing found. A caller never has to guess whether a missing
+//! solution is a limit of the method or of the equation.
+//!
+//! The classes themselves live in the modules that solve them
+//! ([`first_order`](crate::first_order), [`linear`](crate::linear)), each
+//! usable on its own with the data it needs, so this module is only the
+//! parser and the dispatcher. The arbitrary constants are fresh symbols
+//! chosen not to collide with anything in the equation, so a solution can be
+//! substituted back without capture.
+//!
+//! # Examples
+//!
+//! The order and the class are read off the equation as written. Forms that
+//! are not solved are reported as unknown, not guessed:
+//!
+//! ```
+//! use eqn_analysis::differential_equation::DifferentialEquation;
+//!
+//! let solve = |src: &str| {
+//!     src.parse::<DifferentialEquation>()
+//!         .unwrap()
+//!         .solution()
+//!         .to_string()
+//! };
+//!
+//! // Separable, linear in `y`.
+//! assert_eq!(solve("D(y, x) = x y"), "{C1*exp(1/2*x^2) : C1}");
+//! // Homogeneous: through `u = y / x`.
+//! assert_eq!(solve("D(y, x) = (x + y) / x"), "{C1*x + x*log(x) : C1}");
+//! // Exact: the solutions are level curves of a potential, so the answer is
+//! // a relation.
+//! assert_eq!(
+//!     solve("2 x y + (x^2 + 3 y^2) D(y, x) = 0"),
+//!     "{-1*C1 + x^2*y + y^3 = 0 : C1}"
+//! );
+//! // Outside the classes.
+//! assert_eq!(solve("D(y, x) = sin(y) + x"), "unknown");
+//! ```
+//!
+//! A family that is not the whole solution set says so. A second-order
+//! equation with variable coefficients is solved only as far as one
+//! solution is found, which the trailing `...` records:
+//!
+//! ```
+//! use eqn_analysis::differential_equation::{DifferentialEquation, DifferentialSolution};
+//!
+//! let equation: DifferentialEquation = "x^2 D(D(y, x), x) + x D(y, x) - y = 0".parse().unwrap();
+//! assert!(matches!(
+//!     equation.solution(),
+//!     DifferentialSolution::Partial { .. }
+//! ));
+//! ```
+//!
+//! # See also
+//!
+//! [`DifferentialEquation`] and [`DifferentialSolution`] below,
+//! [`FirstOrderEquation`] and [`LinearEquation`](crate::linear::LinearEquation)
+//! for the data of a class, and `eqn_poly::constant_coefficients`,
+//! `eqn_poly::ore` and `eqn_poly::kovacic` for the algebraic methods that the
+//! linear classes reduce to.
 
 use std::collections::BTreeSet;
 use std::fmt;
@@ -34,6 +110,49 @@ type Operator = OrePolynomial<Differentiation<FractionField<UnivariateRing<Ratio
 /// `x`: an equation between expressions in which the symbol `y` stands
 /// for the function, so `D(y, x)` is `y'` and `D(D(y, x), x)` is `y''`.
 /// Every other symbol is a constant.
+///
+/// # Mental model
+///
+/// A left side and a right side in which the unknown is a symbol and its
+/// derivatives are written `D(y, x)`, as on a blackboard, together with the
+/// two names that say which symbol is the unknown and which the variable. The
+/// names are read off the derivatives when the equation is parsed, so
+/// `D(y, x) = x y` is an equation for `y` of `x` with no further setup.
+///
+/// # Why this shape
+///
+/// The equation is data, not a call. Classifying it (its order, whether it is
+/// linear, separable, exact, ...) is a set of questions that a caller can
+/// ask without solving, and a solver is one answer among several that could
+/// be built from the same value.
+///
+/// # Examples
+///
+/// ```
+/// use eqn_analysis::differential_equation::DifferentialEquation;
+///
+/// let equation: DifferentialEquation = "D(D(y, x), x) + 4 y = 0".parse().unwrap();
+/// assert_eq!(equation.order(), Some(2));
+/// assert_eq!(
+///     equation.solution().to_string(),
+///     "{C1*cos(2*x) + C2*sin(2*x) : C1, C2}"
+/// );
+/// ```
+///
+/// An equation with no derivative is not a differential equation, and the
+/// parser refuses it:
+///
+/// ```
+/// use eqn_analysis::differential_equation::DifferentialEquation;
+///
+/// assert!("y = x".parse::<DifferentialEquation>().is_err());
+/// ```
+///
+/// # See also
+///
+/// [`DifferentialSolution`] for the answer,
+/// [`Self::first_order`] and [`Self::operator`] for the class data that
+/// the solvers take, and the crate documentation for how it fits the rest.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DifferentialEquation {
     /// The independent variable `x`.
@@ -46,6 +165,39 @@ pub struct DifferentialEquation {
 
 /// The solutions of a [`DifferentialEquation`], as a solver describes
 /// them: functions of `x` with arbitrary constants, each a fresh symbol.
+///
+/// # Mental model
+///
+/// A set of functions described by a formula with free constants, labelled
+/// with how much of the solution set the formula covers.
+///
+/// # Why this shape
+///
+/// Whether a family is complete is part of the answer. A method that finds
+/// one solution of a second-order equation has found something true that a
+/// caller who treats it as the general solution would misuse, and an implicit
+/// family has no `y = ...` to substitute. Each case is a variant, so the
+/// difference is matched on and not remembered.
+///
+/// # Examples
+///
+/// ```
+/// use eqn_analysis::differential_equation::{DifferentialEquation, DifferentialSolution};
+///
+/// let solution = "D(y, x) = y"
+///     .parse::<DifferentialEquation>()
+///     .unwrap()
+///     .solution();
+/// let DifferentialSolution::General { value, parameters } = solution else {
+///     panic!("an equation with constant coefficients has a general solution");
+/// };
+/// assert_eq!(parameters.len(), 1);
+/// assert_eq!(value.to_string(), "C1*exp(x)");
+/// ```
+///
+/// # See also
+///
+/// [`DifferentialEquation::solution`] for how one is produced.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum DifferentialSolution {
     /// Every solution: `y = value` as each of `parameters` ranges over

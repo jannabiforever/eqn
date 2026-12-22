@@ -1,6 +1,95 @@
 //! Rings of ordinary differential polynomials `R\{y_1, ..., y_n\}` over a
 //! ring of constants `R`: rankings, leaders, initials and separants, and
 //! Ritt's reduction, the division step of differential elimination.
+//!
+//! # Mental model
+//!
+//! A differential polynomial is an ordinary polynomial whose variables are
+//! `y`, `y'`, `y''`, and so on, treated as independent symbols. The
+//! derivative of a polynomial in them is the chain rule, `y` going to `y'`,
+//! `y'` to `y''`, and so on. What a differential equation lets one do is
+//! use `y'' = y` to eliminate `y''` wherever it occurs, as division by a
+//! polynomial eliminates its leading term. Which derivative is the highest,
+//! and so the one to eliminate, is a choice, a ranking, in the way that a
+//! monomial order is for Groebner bases.
+//!
+//! Ritt's reduction is division with that rule. The dividend `p` is
+//! reduced by differentiating the divisor as many times as it takes for its
+//! leader to meet the highest derivative of `p` that can be eliminated, and
+//! then pseudo-dividing. What is left is reduced with respect to the
+//! divisors, and a combination of the divisors and their derivatives gives
+//! back `p`, up to a multiplier made of initials and separants.
+//!
+//! # Why this shape
+//!
+//! Derivatives are symbols read from their names, `y_1` for `y'`, so a
+//! differential polynomial is a [`Polynomial`] underneath and every
+//! polynomial algorithm applies to it unchanged. Differentiation adds only
+//! the chain rule, and the derivation is declared as one, so the laws a
+//! rewriter or a solver relies on are the ones the ring declares.
+//!
+//! The ranking is a type, [`Ranking`], so that a computation fixed in one
+//! ranking cannot be continued in another by mistake. [`Orderly`] ranks by
+//! order first; [`Eliminating`] ranks by indeterminate first, so that
+//! every derivative of a smaller indeterminate ranks lower.
+//!
+//! The multiplier of a reduction is returned and not hidden. A reduction by
+//! a divisor with a non-constant initial multiplies by it, which loses
+//! the solutions on which the initial vanishes, and a caller who needs them
+//! must know what was multiplied by.
+//!
+//! # Examples
+//!
+//! The derivative follows the chain rule, and `y'' - y` reduces to zero by
+//! `y' - y`, because it is the derivative of `y' - y` plus `y' - y`
+//! itself:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::differential::{DifferentialPolynomial, Orderly};
+//!
+//! type P = DifferentialPolynomial<(QAdd, QMul)>;
+//! let poly = |src: &str| P::from(src.parse::<Polynomial<(QAdd, QMul)>>().unwrap());
+//!
+//! assert_eq!(poly("y_2 + y").derive(), poly("y_1 + y_3"));
+//!
+//! let chain = [poly("y_1 - y")];
+//! let reduction = poly("y_2 - y").reduce::<Orderly>(&chain);
+//! assert_eq!(reduction.remainder, poly("0"));
+//! ```
+//!
+//! The leader is the highest derivative that occurs, in the ranking
+//! chosen, and the two rankings differ on `y'` against `z`:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_core::symbol::Symbol;
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::differential::{DifferentialPolynomial, Eliminating, Orderly};
+//!
+//! type P = DifferentialPolynomial<(QAdd, QMul)>;
+//! let p = P::from("y_1 + z".parse::<Polynomial<(QAdd, QMul)>>().unwrap());
+//!
+//! // By order, `y'` is above `z`; by indeterminate, `z` is above every `y`.
+//! assert_eq!(
+//!     p.leader::<Orderly>().unwrap().indeterminate,
+//!     Symbol::new("y")
+//! );
+//! assert_eq!(
+//!     p.leader::<Eliminating>().unwrap().indeterminate,
+//!     Symbol::new("z")
+//! );
+//! ```
+//!
+//! # See also
+//!
+//! - [`crate::rosenfeld_groebner`]: differential elimination, which uses this
+//!   reduction to split a system into cases.
+//! - [`crate::groebner`]: the algebraic analogue, with monomial orders in the
+//!   place of rankings.
+//! - [`crate::ore`]: linear operators, where the same equations are written as
+//!   operators and not as polynomials in derivatives.
 
 use std::cmp::Ordering;
 use std::collections::BTreeSet;

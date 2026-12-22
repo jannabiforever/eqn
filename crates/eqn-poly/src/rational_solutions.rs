@@ -2,6 +2,103 @@
 //! with polynomial coefficients over the rationals: a universal
 //! denominator, a polynomial that the denominator of every rational
 //! solution divides, then polynomial solutions for the numerators.
+//!
+//! # Mental model
+//!
+//! A rational solution `y = p / q` has poles, and the poles of a solution
+//! of a linear equation cannot be anywhere: a pole can only sit where the
+//! leading coefficient of the operator vanishes, and its order is bounded
+//! by an indicial polynomial at that point. So there is a polynomial `q_0`,
+//! the universal denominator, that is divisible by the denominator of
+//! every rational solution. Substituting `y = p / q_0` turns the problem
+//! into one about the polynomial `p`.
+//!
+//! For a recurrence, the universal denominator is built from the integer
+//! translates of the roots of the extreme coefficients (Abramov's
+//! algorithm).
+//!
+//! # Why this shape
+//!
+//! The reduction is to a problem that is already solved. Once the universal
+//! denominator is known the rest is [`crate::polynomial_solutions`], so
+//! this module is only the denominator and the substitution, and any
+//! improvement to the polynomial solver improves this one too.
+//!
+//! The universal denominator is a bound and not a guess: a solution with a
+//! denominator outside it does not exist, so the basis returned is of all
+//! rational solutions.
+//!
+//! # Examples
+//!
+//! `x y' + y = 0` is solved by `1 / x`, and by no nonzero polynomial:
+//!
+//! ```
+//! use eqn_algebra::field::fraction::{Frac, Fraction, FractionField};
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_core::quotient::Quotient;
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::ore::{Differentiation, OrePolynomial};
+//! use eqn_poly::univariate::{Univariate, UnivariateRing};
+//!
+//! type Rationals = (QAdd, QMul);
+//! type Functions = FractionField<UnivariateRing<Rationals>>;
+//! type D = Differentiation<Functions>;
+//!
+//! fn function(numerator: &str, denominator: &str) -> Frac<UnivariateRing<Rationals>> {
+//!     let p =
+//!         |s: &str| Univariate::try_from(s.parse::<Polynomial<Rationals>>().unwrap()).unwrap();
+//!     Quotient::new(Fraction::new(p(numerator), p(denominator)))
+//! }
+//!
+//! let zero = function("0", "1");
+//!
+//! // 1 + x D
+//! let operator = OrePolynomial::<D>::new(vec![function("1", "1"), function("x", "1")]);
+//!
+//! assert!(operator.polynomial_solutions().unwrap().is_empty());
+//!
+//! let basis = operator.rational_solutions().unwrap();
+//! assert_eq!(basis.len(), 1);
+//! assert_eq!(operator.apply(basis[0].clone()), zero);
+//! ```
+//!
+//! The universal denominator of that equation is `x` itself, the root of
+//! the leading coefficient:
+//!
+//! ```
+//! use eqn_algebra::field::fraction::{Frac, Fraction, FractionField};
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_core::quotient::Quotient;
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::ore::{Differentiation, OrePolynomial};
+//! use eqn_poly::univariate::{Univariate, UnivariateRing};
+//!
+//! type Rationals = (QAdd, QMul);
+//! type Functions = FractionField<UnivariateRing<Rationals>>;
+//! type D = Differentiation<Functions>;
+//!
+//! fn function(numerator: &str, denominator: &str) -> Frac<UnivariateRing<Rationals>> {
+//!     let p =
+//!         |s: &str| Univariate::try_from(s.parse::<Polynomial<Rationals>>().unwrap()).unwrap();
+//!     Quotient::new(Fraction::new(p(numerator), p(denominator)))
+//! }
+//!
+//! let zero = function("0", "1");
+//!
+//! let operator = OrePolynomial::<D>::new(vec![function("1", "1"), function("x", "1")]);
+//! let denominator = operator.universal_denominator().unwrap();
+//!
+//! assert_eq!(denominator.degree(), Some(1));
+//! ```
+//!
+//! # See also
+//!
+//! - [`crate::polynomial_solutions`]: the numerators.
+//! - [`crate::ore`]: the operators, differential and recurrence.
+//! - [`crate::kovacic`]: Liouvillian solutions of order two, which need not be
+//!   rational.
+//! - [`crate::factor`]: the factorization of the leading coefficient that
+//!   locates the poles.
 
 use std::collections::BTreeSet;
 

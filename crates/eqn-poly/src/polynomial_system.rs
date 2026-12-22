@@ -1,5 +1,92 @@
 //! Systems of polynomial equations over a field, solved through a
 //! lexicographic Groebner basis of the ideal the equations generate.
+//!
+//! # Mental model
+//!
+//! Solving a system is eliminating unknowns one at a time, as in
+//! Gaussian elimination, except that the equations are not linear. The
+//! lexicographic Groebner basis of the ideal the equations generate is the
+//! triangular form: one element involves only the last unknown, the next
+//! the last two, and so on. Solve the one-unknown polynomial, substitute
+//! each root back, and what is left is a smaller system of the same
+//! kind.
+//!
+//! # Why this shape
+//!
+//! The solver reads the system as an ideal, so what it answers depends only
+//! on the ideal and not on how the equations were written down. It works
+//! over a field whose polynomial ring factors, because the roots of the
+//! eliminant are the factors of degree one, and it is the same
+//! [`PolynomialSolver`] that finds them.
+//!
+//! Points of the system in the coefficient field are what is returned, so
+//! a system whose solutions are irrational has none *over that field*.
+//! Where the solutions are not isolated (a curve), it says so, with the
+//! basis of the ideal as the condition, which is a correct and complete
+//! description and not a failed attempt.
+//!
+//! # Examples
+//!
+//! A circle meets a line in two rational points:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_algebra::ring::RingExpr;
+//! use eqn_core::solver::{System, SystemSolutionSet};
+//! use eqn_core::symbol::Symbol;
+//! use eqn_poly::polynomial_system::PolynomialSystemSolver;
+//!
+//! type Sys = System<RingExpr<(QAdd, QMul)>>;
+//! let unknowns = [Symbol::new("x"), Symbol::new("y")];
+//!
+//! let system = "x^2 + y^2 = 25; x - y = 1".parse::<Sys>().unwrap();
+//! let solved = system.solve_for(&unknowns, &PolynomialSystemSolver::new());
+//!
+//! let SystemSolutionSet::Union(points) = solved else {
+//!     panic!("two points were expected");
+//! };
+//! assert_eq!(points.len(), 2);
+//! assert!(points.contains(&SystemSolutionSet::point(vec![
+//!     "4".parse().unwrap(),
+//!     "3".parse().unwrap()
+//! ])));
+//! ```
+//!
+//! The diagonal meets the unit circle at irrational points, so over the
+//! rationals the system has no solution, while the circle alone is a curve
+//! and is returned as the condition it is:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_algebra::ring::RingExpr;
+//! use eqn_core::solver::{System, SystemSolutionSet};
+//! use eqn_core::symbol::Symbol;
+//! use eqn_poly::polynomial_system::PolynomialSystemSolver;
+//!
+//! type Sys = System<RingExpr<(QAdd, QMul)>>;
+//! let unknowns = [Symbol::new("x"), Symbol::new("y")];
+//! let solver = PolynomialSystemSolver::new();
+//!
+//! let diagonal = "x^2 + y^2 = 1; x = y".parse::<Sys>().unwrap();
+//! assert_eq!(
+//!     diagonal.solve_for(&unknowns, &solver),
+//!     SystemSolutionSet::Empty
+//! );
+//!
+//! let circle = "x^2 + y^2 = 1".parse::<Sys>().unwrap();
+//! assert!(matches!(
+//!     circle.solve_for(&unknowns, &solver),
+//!     SystemSolutionSet::Condition(_)
+//! ));
+//! ```
+//!
+//! # See also
+//!
+//! - [`crate::groebner`]: the ideals and bases the solver computes with.
+//! - [`crate::solver`]: the one-unknown solver run on each eliminant.
+//! - [`crate::linear_system`]: the linear case, solved without a basis.
+//! - [`crate::real_algebraic`], [`crate::algebraic`]: the coordinates of the
+//!   irrational points.
 
 use std::collections::BTreeMap;
 

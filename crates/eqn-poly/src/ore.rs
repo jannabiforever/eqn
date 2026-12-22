@@ -1,6 +1,105 @@
 //! Ore polynomial rings `K[\partial; \sigma, \delta]`: linear differential
 //! and difference operators with coefficients in a field `K`, which do not
 //! commute with their coefficients.
+//!
+//! # Mental model
+//!
+//! An operator `a_0 + a_1 \partial + ... + a_n \partial^n` is a polynomial
+//! in a symbol `\partial` whose coefficients sit on the left, and the one
+//! difference from an ordinary polynomial is that `\partial` does not
+//! commute with them: `\partial a = \sigma(a) \partial + \delta(a)`. With
+//! `\sigma` the identity and `\delta` the derivative this is the Leibniz
+//! rule, so `\partial` is `d/dx`. With `\sigma` the shift `x \mapsto x + 1`
+//! and `\delta = 0`, it is the shift operator of a recurrence. Operators
+//! multiply as composition, so the product `L_1 L_2` applies `L_2` first,
+//! and a right factor of `L` has solutions that are solutions of `L`.
+//!
+//! # Why this shape
+//!
+//! Differential and difference equations are one algebra with two choices of
+//! `(\sigma, \delta)`, and [`SkewDerivation`] is that choice. Right
+//! division, gcrd, lclm, and the solvers built on them are written against
+//! the skew rule alone, so each exists once and serves both kinds of
+//! equation: a theorem about operators is not proved twice.
+//!
+//! The coefficients are in a field, because division by the leading
+//! coefficient is what makes the order a Euclidean norm. Right division
+//! with remainder, the gcrd as the last nonzero remainder and so on exist
+//! for the same reason as for polynomials in one symbol.
+//!
+//! # Examples
+//!
+//! The rule that separates operators from polynomials: `\partial x` is not
+//! `x \partial`.
+//!
+//! ```
+//! use eqn_algebra::field::fraction::{Frac, Fraction, FractionField};
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_core::quotient::Quotient;
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::ore::{Differentiation, OrePolynomial};
+//! use eqn_poly::univariate::{Univariate, UnivariateRing};
+//!
+//! type Rationals = (QAdd, QMul);
+//! type Function = Frac<UnivariateRing<Rationals>>;
+//! type D = Differentiation<FractionField<UnivariateRing<Rationals>>>;
+//!
+//! fn function(numerator: &str) -> Function {
+//!     let p =
+//!         |s: &str| Univariate::try_from(s.parse::<Polynomial<Rationals>>().unwrap()).unwrap();
+//!     Quotient::new(Fraction::new(p(numerator), p("1")))
+//! }
+//!
+//! let d = OrePolynomial::<D>::indeterminate();
+//! let x = OrePolynomial::<D>::coefficient(function("x"));
+//!
+//! // D x = x D + 1, and an operator acts on a function by differentiating.
+//! assert_eq!(
+//!     d.clone() * x.clone(),
+//!     OrePolynomial::new(vec![function("1"), function("x")])
+//! );
+//! assert_eq!(d.apply(function("x^3")), function("3 x^2"));
+//! ```
+//!
+//! The least common left multiple has the solutions of both operators as
+//! its own. The solutions of `D` are the constants and those of
+//! `D - 1/x` are the multiples of `x`, so the lclm is the operator of order
+//! two annihilating `1` and `x`, namely `D^2`:
+//!
+//! ```
+//! use eqn_algebra::field::fraction::{Frac, Fraction, FractionField};
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_core::quotient::Quotient;
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::ore::{Differentiation, OrePolynomial};
+//! use eqn_poly::univariate::{Univariate, UnivariateRing};
+//!
+//! type Rationals = (QAdd, QMul);
+//! type Function = Frac<UnivariateRing<Rationals>>;
+//! type D = Differentiation<FractionField<UnivariateRing<Rationals>>>;
+//!
+//! fn function(numerator: &str, denominator: &str) -> Function {
+//!     let p =
+//!         |s: &str| Univariate::try_from(s.parse::<Polynomial<Rationals>>().unwrap()).unwrap();
+//!     Quotient::new(Fraction::new(p(numerator), p(denominator)))
+//! }
+//!
+//! let d = OrePolynomial::<D>::indeterminate();
+//! let multiples_of_x = OrePolynomial::new(vec![function("-1", "x"), function("1", "1")]);
+//!
+//! let lclm = d.clone().lclm(multiples_of_x);
+//! assert_eq!(lclm, d.clone() * d);
+//! ```
+//!
+//! # See also
+//!
+//! - [`crate::constant_coefficients`], [`crate::polynomial_solutions`],
+//!   [`crate::rational_solutions`], [`crate::kovacic`]: solving `L y = 0` for
+//!   operators of increasing generality.
+//! - [`DifferentialOperators`], [`RecurrenceOperators`]: the two rings of
+//!   operators.
+//! - [`crate::univariate`]: the commutative case, `\sigma = \mathrm{id}` and
+//!   `\delta = 0`.
 
 use std::fmt;
 use std::marker::PhantomData;

@@ -445,6 +445,77 @@ impl<F: Field> Term<F> {
 /// differentiation (`D` never survives). The canonical form is a sum of
 /// terms `coeff \cdot \prod atom_i^e_i`, factors and terms sorted structurally
 /// with like ones collected.
+///
+/// # Mental model
+///
+/// The expansion of an expression into a sum of monomials in "atoms" (a
+/// symbol, an elementary function of a normal form, an inverted sum, an
+/// unevaluated integral), with
+/// the constants of the field collected in front. Everything that
+/// can be decided from the laws of a field and the derivatives of the four
+/// functions is decided by reaching this form, so equal expressions meet at
+/// the same tree.
+///
+/// # Why this shape
+///
+/// Differentiation is part of the rewriter, not a separate pass, so a
+/// derivative in the middle of an expression is evaluated with the rest and
+/// `D` never survives into a normal form. The form is canonical for the
+/// identities the rewriter applies and no further: an equality it does not
+/// show is not a proof of inequality, and it applies `exp(log(x)) = x` and
+/// `x x^-1 = 1` without stating where they hold.
+///
+/// # Examples
+///
+/// Equality of functions is equality of normal forms, so it can be
+/// asserted:
+///
+/// ```
+/// use eqn_algebra::number::{QAdd, QMul};
+/// use eqn_analysis::ElementaryExpr;
+/// use eqn_analysis::rewriter::ElementaryRewriter;
+/// use eqn_core::rewriter::Expression;
+///
+/// type Expr = ElementaryExpr<(QAdd, QMul)>;
+/// let rewrite = |src: &str| {
+///     src.parse::<Expr>()
+///         .unwrap()
+///         .rewritten(&ElementaryRewriter::new())
+/// };
+///
+/// // Expansion and collection.
+/// assert_eq!(rewrite("(x + y)^2 - (x - y)^2"), rewrite("4 x y"));
+/// // Powers of a symbol add, negative ones included.
+/// assert_eq!(rewrite("x^3 x^-1"), rewrite("x^2"));
+/// // A derivative is evaluated in place.
+/// assert_eq!(rewrite("x D(exp(x^2), x)"), rewrite("2 x^2 exp(x^2)"));
+/// ```
+///
+/// The normal form is not a decision procedure. Unrelated trees stay
+/// different:
+///
+/// ```
+/// use eqn_algebra::number::{QAdd, QMul};
+/// use eqn_analysis::ElementaryExpr;
+/// use eqn_analysis::rewriter::ElementaryRewriter;
+/// use eqn_core::rewriter::Expression;
+///
+/// type Expr = ElementaryExpr<(QAdd, QMul)>;
+/// let rewrite = |src: &str| {
+///     src.parse::<Expr>()
+///         .unwrap()
+///         .rewritten(&ElementaryRewriter::new())
+/// };
+///
+/// assert_ne!(rewrite("sin(x)"), rewrite("cos(x)"));
+/// ```
+///
+/// # See also
+///
+/// [`Rewriter`] for the trait, [`ElementaryExpr`] for what it rewrites, and
+/// [`ElementaryExpr::integrated`] for the integrals it leaves in place.
+/// `eqn_diffgeom::rewriter` takes one of these as the canonicalizer of its
+/// 0-forms.
 #[derive_where::derive_where(Default)]
 pub struct ElementaryRewriter<F: Field> {
     _marker: std::marker::PhantomData<F>,

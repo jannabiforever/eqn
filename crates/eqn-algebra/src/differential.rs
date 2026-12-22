@@ -54,6 +54,116 @@ pub type DerivationIndex<R> = <<R as DifferentialRing>::Derivation as Derivation
 
 /// A differential ring: a commutative ring with a family of commuting
 /// derivations.
+///
+/// # Mental model
+///
+/// A ring in which "rate of change" makes sense: each derivation
+/// `\partial_i` is additive, obeys the product rule, and commutes with the
+/// others, and nothing else is assumed. Polynomials in some variables
+/// with `\partial_i = \partial / \partial x_i`, rational functions, and
+/// elementary expressions are the standard cases. The elements with
+/// `\partial_i a = 0` for every `i` are the constants, and form a subring.
+///
+/// # Why this shape
+///
+/// A derivation is data, a family of maps, and the laws that make it one
+/// are three marker traits, [`Additive`], [`Leibniz`] and [`Commuting`],
+/// each stated for the operations of the ring they refer to. A ring
+/// can name only a derivation that declares all three for its own
+/// addition and multiplication, so code that relies on the product rule
+/// cannot be handed a map that does not obey it, and the same machinery
+/// serves rings of functions of one variable and of many, by the type
+/// that names the members of the family.
+///
+/// The extension to fractions is a function of the laws alone: the
+/// quotient rule is the only way to extend a derivation to
+/// the field of fractions, so a differential ring that is a GCD domain
+/// gets a differential field of fractions without a line of its own.
+///
+/// # Examples
+///
+/// The smallest instance: the integers with the derivation that sends every
+/// element to zero, so that every element is constant. The three laws are
+/// declared, each against the operations they refer to.
+///
+/// ```
+/// use eqn_algebra::differential::{Additive, Commuting, Derivation, DifferentialRing, Leibniz};
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_algebra::ring::SemiRing;
+/// use eqn_core::set::Z;
+///
+/// struct Constants;
+///
+/// impl SemiRing for Constants {
+///     type Domain = Z;
+///     type Addition = ZAdd;
+///     type Multiplication = ZMul;
+/// }
+///
+/// struct Zero;
+///
+/// impl Derivation for Zero {
+///     type Domain = Z;
+///     type Index = ();
+///
+///     fn apply(_: Z, _: &()) -> Z {
+///         Z::from(0)
+///     }
+/// }
+///
+/// impl Additive<ZAdd> for Zero {}
+/// impl Leibniz<ZAdd, ZMul> for Zero {}
+/// impl Commuting for Zero {}
+///
+/// impl DifferentialRing for Constants {
+///     type Derivation = Zero;
+/// }
+///
+/// assert!(Constants::is_constant(&Z::from(5), &()));
+/// assert_eq!(Constants::derive(Z::from(5), &()), Z::from(0));
+/// ```
+///
+/// A map that does not declare the laws is refused as the derivation of
+/// a ring:
+///
+/// ```compile_fail,E0277
+/// use eqn_algebra::differential::{Derivation, DifferentialRing};
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_algebra::ring::SemiRing;
+/// use eqn_core::set::Z;
+///
+/// struct Constants;
+///
+/// impl SemiRing for Constants {
+///     type Domain = Z;
+///     type Addition = ZAdd;
+///     type Multiplication = ZMul;
+/// }
+///
+/// // Adding one is not additive and does not obey the product rule.
+/// struct AddOne;
+///
+/// impl Derivation for AddOne {
+///     type Domain = Z;
+///     type Index = ();
+///
+///     fn apply(a: Z, _: &()) -> Z {
+///         a + Z::from(1)
+///     }
+/// }
+///
+/// impl DifferentialRing for Constants {
+///     type Derivation = AddOne;
+/// }
+/// ```
+///
+/// # See also
+///
+/// [`DifferentialField`] for the case with division, [`Composition`] for
+/// substituting functions for the variables, and [`QuotientRule`] for the
+/// extension to fractions. The polynomial rings of `eqn-poly` and the
+/// elementary expressions of `eqn-analysis` are instances, and
+/// `eqn-diffgeom` and `eqn-physics` are written against the trait.
 pub trait DifferentialRing: CommutativeRing {
     /// The derivations of this ring.
     ///

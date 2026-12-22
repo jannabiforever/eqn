@@ -18,6 +18,57 @@ pub mod fraction;
 /// A field: a commutative ring whose multiplication has inverses for every
 /// element except `zero()`. `invert(zero())` is a contract violation, not an
 /// error; the operator's `Inverse` impl is only consulted for non-zero input.
+///
+/// # Mental model
+///
+/// Numbers with all four operations: the rationals, the finite fields
+/// `F_p`, the complex numbers. Division by anything but zero is allowed,
+/// so a linear equation `a x = b` with `a` nonzero has exactly one
+/// solution, `b / a`.
+///
+/// # Why this shape
+///
+/// A field is a commutative ring whose multiplication also declares
+/// [`Inverse`]. The one subtlety is zero, which has no inverse, so the
+/// contract is that `invert(zero())` is never asked for. That is a hypothesis
+/// about a value, so it is a documented panic rather than a type, in contrast
+/// to `Fp<P>`, whose hypothesis (the prime) is about a constant and fails to
+/// compile.
+///
+/// Fields are inferred in the same way as everything else, so `Fp<P>`
+/// and the field of fractions of an integral domain are fields by their
+/// operators alone.
+///
+/// # Examples
+///
+/// A prime field, with the characteristic checked when the program
+/// compiles, and division as multiplication by the inverse:
+///
+/// ```
+/// use eqn_algebra::field::{Field, Fp, PrimeField};
+///
+/// type F7 = PrimeField<7>;
+///
+/// let three = Fp::<7>::new(3);
+/// let inverse = F7::invert(three);
+/// assert_eq!(inverse, Fp::<7>::new(5));
+/// assert_eq!(three * inverse, Fp::<7>::one());
+/// ```
+///
+/// The rationals are not a type of their own but the field of fractions
+/// of the integers, a quotient by equality of ratios:
+///
+/// ```
+/// use eqn_algebra::number::Q;
+///
+/// assert_eq!("6/4".parse::<Q>().unwrap(), "3/2".parse::<Q>().unwrap());
+/// ```
+///
+/// # See also
+///
+/// [`fraction`] for the field of fractions of an integral domain,
+/// [`FieldExtension`] and [`FiniteExtension`] for towers, and
+/// `eqn_poly::finite_field` for `F_{p^n}`.
 pub trait Field: Ring<Multiplication: Commutative + Inverse> {
     /// Source spelling of division.
     const DIV_SYMBOL: &'static str = <Self::Multiplication as Inverse>::INVERSE_SYMBOL;

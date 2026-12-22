@@ -1,6 +1,99 @@
 //! Indefinite integrals of rational functions over the rationals: the
 //! polynomial part termwise, the rational part by Hermite reduction, and
 //! the logarithms whose coefficients are rational numbers.
+//!
+//! # Mental model
+//!
+//! The integral of a rational function has three kinds of term, and each
+//! comes from a different part of the denominator. A polynomial integrates
+//! termwise. A repeated factor in the denominator integrates to a rational
+//! function, as `1 / x^2` does to `-1 / x`, and Hermite reduction peels
+//! those off until what is left has a square-free denominator. That
+//! remainder has simple poles, and a simple pole with residue `c` at `a`
+//! integrates to `c \log(x - a)`: all the logarithms in an integral come
+//! from there, with the residues as coefficients.
+//!
+//! # Why this shape
+//!
+//! The result, [`RationalIntegral`], is not a closed formula but the
+//! three parts, separately: a rational function, the logarithms whose
+//! coefficients are rational, and a remainder that is zero exactly when the
+//! integral needs no further constants. The integral of `1 / (x^2 + 1)`
+//! is `\arctan x`, a sum of logarithms with the coefficients `\pm i / 2`,
+//! which is not over the rationals, so it is left as a remainder and its
+//! logarithms are available separately, over the algebraic numbers,
+//! by [`RationalIntegral::algebraic_logarithms`]. The reader sees what
+//! was possible with the constants they had, and what more would take.
+//!
+//! The answer can be checked by differentiating it, so
+//! [`RationalIntegral::derivative`] is part of the interface.
+//!
+//! # Examples
+//!
+//! A repeated factor gives a rational function, and a simple pole a
+//! logarithm:
+//!
+//! ```
+//! use eqn_algebra::field::fraction::{Frac, Fraction};
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_core::quotient::Quotient;
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::integration::RationalIntegral;
+//! use eqn_poly::univariate::{Univariate, UnivariateRing};
+//!
+//! type Rationals = (QAdd, QMul);
+//!
+//! fn function(numerator: &str, denominator: &str) -> Frac<UnivariateRing<Rationals>> {
+//!     let p =
+//!         |s: &str| Univariate::try_from(s.parse::<Polynomial<Rationals>>().unwrap()).unwrap();
+//!     Quotient::new(Fraction::new(p(numerator), p(denominator)))
+//! }
+//!
+//! let double_pole = RationalIntegral::of(function("1", "x^2"));
+//! assert_eq!(double_pole.to_string(), "-1/x");
+//!
+//! let logarithm = RationalIntegral::of(function("2 x + 1", "x^2 + x + 1"));
+//! assert_eq!(logarithm.to_string(), "log(x^2 + x + 1)");
+//! assert!(logarithm.is_complete());
+//! ```
+//!
+//! Where the residues are not rational the integral is not complete over
+//! the rationals, and the logarithms that remain are over the algebraic
+//! numbers. Whatever the case, differentiating gives back the integrand:
+//!
+//! ```
+//! use eqn_algebra::field::fraction::{Frac, Fraction};
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_core::quotient::Quotient;
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::integration::RationalIntegral;
+//! use eqn_poly::univariate::{Univariate, UnivariateRing};
+//!
+//! type Rationals = (QAdd, QMul);
+//!
+//! fn function(numerator: &str, denominator: &str) -> Frac<UnivariateRing<Rationals>> {
+//!     let p =
+//!         |s: &str| Univariate::try_from(s.parse::<Polynomial<Rationals>>().unwrap()).unwrap();
+//!     Quotient::new(Fraction::new(p(numerator), p(denominator)))
+//! }
+//!
+//! let f = function("1", "x^2 + 1");
+//! let integral = RationalIntegral::of(f.clone());
+//!
+//! assert!(!integral.is_complete());
+//! assert_eq!(integral.algebraic_logarithms().len(), 2);
+//! assert_eq!(integral.derivative(), f);
+//! ```
+//!
+//! # See also
+//!
+//! - [`crate::factor`]: the factoring of the denominator that this module
+//!   relies on.
+//! - [`crate::algebraic`]: the constants that complete an integral.
+//! - [`crate::kovacic`]: Liouvillian solutions, which are exponentials of
+//!   integrals of this kind.
+//! - `eqn_analysis::integral`: integration from expressions, which calls this
+//!   module for rational integrands.
 
 use std::fmt;
 

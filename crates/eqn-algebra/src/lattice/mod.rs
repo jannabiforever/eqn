@@ -2,6 +2,128 @@
 //! each other, with the distributive, bounded and Boolean refinements,
 //! the expressions over a lattice with their rewriters, and the usual
 //! instances on truth values, integers, naturals and power sets.
+//!
+//! # Mental model
+//!
+//! A lattice is an order seen as two operations. Any two elements have a
+//! least upper bound, the join `\vee`, and a greatest lower bound, the
+//! meet `\wedge`; "at most" is recovered as `a \le b` exactly when
+//! `a \vee b = b`. Subsets under union and intersection, truth values
+//! under "or" and "and", integers under `max` and `min`, and naturals
+//! under least common multiple and greatest common divisor are the
+//! standard pictures. A [`DistributiveLattice`] is one where the two
+//! operations distribute over each other, as in all four pictures, and a
+//! [`BooleanAlgebra`] adds a complement, as in the subsets and the truth
+//! values.
+//!
+//! # Why this shape
+//!
+//! A lattice is a pair of operators, the same way a ring is, and each
+//! refinement is a bound: distributivity is `DistributesOver`, bounds are
+//! identities, and only the complement is data, so it is the one
+//! refinement that is implemented by hand. A rewriter that needs
+//! distributivity cannot be built on a lattice whose operators do not
+//! declare it, and the answer it gives is valid in every lattice that
+//! does.
+//!
+//! The three rewriters are three strengths of the same normalization, and
+//! each is complete only for what its laws can decide. The lattice laws
+//! alone do not decide equality of free lattices, the distributive laws
+//! decide it when no constants are present, and a Boolean algebra decides
+//! it for every formula whose constants are the bounds. Pick the weakest one
+//! that your structure satisfies, because a stronger one would rewrite with a
+//! law that does not hold.
+//!
+//! # Examples
+//!
+//! Absorption needs only the lattice laws, so the weakest rewriter
+//! applies it, and distributing a meet over a join needs the distributive
+//! laws, so only the distributive rewriter sees that the two sides agree.
+//!
+//! ```
+//! use eqn_algebra::lattice::rewriter::{DistributiveLatticeRewriter, LatticeRewriter};
+//! use eqn_algebra::lattice::{And, LatticeExpr, Or};
+//! use eqn_core::rewriter::Expression;
+//!
+//! type Formula = LatticeExpr<(Or, And)>;
+//!
+//! let absorbed = "x | x & y".parse::<Formula>().unwrap();
+//! assert_eq!(
+//!     absorbed.rewritten(&LatticeRewriter::new()),
+//!     "x".parse::<Formula>().unwrap()
+//! );
+//!
+//! let factored = "x & (y | z)".parse::<Formula>().unwrap();
+//! let expanded = "x & y | x & z".parse::<Formula>().unwrap();
+//! let lattice = LatticeRewriter::new();
+//! let distributive = DistributiveLatticeRewriter::new();
+//! assert_ne!(
+//!     factored.clone().rewritten(&lattice),
+//!     expanded.clone().rewritten(&lattice)
+//! );
+//! assert_eq!(
+//!     factored.rewritten(&distributive),
+//!     expanded.rewritten(&distributive)
+//! );
+//! ```
+//!
+//! The Boolean rewriter proves identities between formulas by reducing
+//! both sides to the same form: De Morgan's law, and the excluded middle.
+//!
+//! ```
+//! use eqn_algebra::lattice::rewriter::BooleanRewriter;
+//! use eqn_algebra::lattice::{And, LatticeExpr, Or};
+//! use eqn_core::rewriter::Expression;
+//!
+//! type Formula = LatticeExpr<(Or, And)>;
+//! let boolean = BooleanRewriter::new();
+//!
+//! let lhs = "~(x & y)".parse::<Formula>().unwrap();
+//! let rhs = "~x | ~y".parse::<Formula>().unwrap();
+//! assert_eq!(lhs.rewritten(&boolean), rhs.rewritten(&boolean));
+//!
+//! let always = "x | ~x".parse::<Formula>().unwrap();
+//! assert_eq!(always.rewritten(&boolean), "1".parse::<Formula>().unwrap());
+//! ```
+//!
+//! The same machinery runs on subsets. Here the unknown `x` is found from
+//! its meet with `\{0, 1\}` and its join with `\{1\}`:
+//!
+//! ```
+//! use eqn_algebra::lattice::LatticeExpr;
+//! use eqn_algebra::lattice::power_set::PowerSetAlgebra;
+//! use eqn_algebra::lattice::solver::BooleanSolver;
+//! use eqn_core::solver::{System, SystemSolutionSet};
+//! use eqn_core::symbol::Symbol;
+//!
+//! type Subsets = LatticeExpr<PowerSetAlgebra<3>>;
+//!
+//! let system = "x & {0, 1} = {0}; x | {1} = {0, 1}"
+//!     .parse::<System<Subsets>>()
+//!     .unwrap();
+//! assert_eq!(
+//!     system.solve_for(&[Symbol::new("x")], &BooleanSolver::new()),
+//!     SystemSolutionSet::point(vec!["{0}".parse().unwrap()])
+//! );
+//! ```
+//!
+//! A structure that does not declare a law cannot be used where the law
+//! is needed. The naturals under `lcm` and `gcd` declare no complement,
+//! so they are a distributive lattice and not a Boolean algebra:
+//!
+//! ```compile_fail,E0277
+//! use eqn_algebra::lattice::{BooleanAlgebra, NGcd, NLcm};
+//!
+//! fn needs_boolean_algebra<B: BooleanAlgebra>() {}
+//! needs_boolean_algebra::<(NLcm, NGcd)>();
+//! ```
+//!
+//! # See also
+//!
+//! [`rewriter`] for the three normalizations, [`solver`] for systems over
+//! a Boolean algebra, [`power_set`] for the finite Boolean algebras, and
+//! [`crate::ring::IdempotentSemiRing`] for the order a lattice shares
+//! with a semiring whose addition is idempotent.
 
 use std::fmt;
 use std::str::FromStr;
@@ -30,6 +152,10 @@ pub type LatticeElem<L> = <L as Lattice>::Domain;
 /// associative, commutative and idempotent, that absorb each other:
 /// `a \vee (a \wedge b) = a` and `a \wedge (a \vee b) = a`. Every law is
 /// demanded as a bound, so the operators must declare them to qualify.
+///
+/// The module documentation has the mental model and the examples; the
+/// refinements are [`DistributiveLattice`], [`BoundedLattice`],
+/// [`ComplementedLattice`] and [`BooleanAlgebra`].
 pub trait Lattice {
     /// The underlying set.
     type Domain: Set;

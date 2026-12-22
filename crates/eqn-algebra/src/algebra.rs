@@ -5,6 +5,29 @@ use crate::ring::{CommutativeRing, Ring, RingElem, SemiRing};
 ///
 /// The module and ring additions are the same. Scalar multiplication is
 /// compatible with multiplication in the algebra and acts centrally.
+///
+/// # Mental model
+///
+/// A ring that is also a module over a commutative ring of scalars:
+/// matrices over a field, polynomials over a ring, a field extension over
+/// its base. You can multiply two elements, and you can also scale one by a
+/// scalar, and scaling is the same as multiplying by the scalar's image.
+///
+/// # Why this shape
+///
+/// The trait is a conjunction of [`Ring`] and [`Module`] plus the
+/// equalities of types that say they share one domain and one addition. A
+/// blanket impl classifies every pair that fits, so a type becomes an
+/// algebra by being a ring and a module that agree, and the compiler
+/// rejects a pair that does not. The one method,
+/// [`from_scalar`](Algebra::from_scalar), is the structure map `R -> A`, which
+/// every algebra has and which is how scalars enter expressions.
+///
+/// # See also
+///
+/// [`FieldExtension`](crate::field::FieldExtension) for an algebra that is a
+/// field over its base field. `eqn-clifford` builds Clifford algebras as
+/// algebras over a scalar ring.
 pub trait Algebra:
     Ring
     + Module<

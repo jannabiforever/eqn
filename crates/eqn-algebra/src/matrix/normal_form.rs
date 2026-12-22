@@ -140,6 +140,75 @@ impl<R: ResidueSystem> Matrix<R> {
 /// Two matrices of one shape have the same Hermite normal form exactly
 /// when one is `U` times the other for an invertible `U`, which is when
 /// their rows span the same module.
+///
+/// # Mental model
+///
+/// A canonical basis for the module that the rows span: of all the ways to
+/// write down the same lattice, the echelon one with reduced entries above
+/// every pivot. Two bases of one lattice reduce to the same matrix, so
+/// comparing lattices is comparing forms.
+///
+/// # Why this shape
+///
+/// It is a [`NormalForm`], so the lattice itself is a
+/// [`Quotient`](eqn_core::quotient::Quotient) of matrices, with equality
+/// that means "same rows span" and not "same rows". Nothing else in the
+/// library needs to know that: a quotient is the one device for forgetting
+/// a choice of representative, here as it is for residues of integers.
+///
+/// # Examples
+///
+/// Two bases of the lattice of even pairs `\{(2a, 2b)\}` are equal as
+/// quotients, and a different lattice is not:
+///
+/// ```
+/// use eqn_algebra::matrix::Matrix;
+/// use eqn_algebra::matrix::normal_form::HermiteNormalForm;
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_core::quotient::Quotient;
+/// use eqn_core::set::Z;
+///
+/// type Integers = (ZAdd, ZMul);
+/// type Lattice = Quotient<Matrix<Integers>, HermiteNormalForm<Integers>>;
+///
+/// fn basis(rows: [[i32; 2]; 2]) -> Lattice {
+///     Lattice::new(Matrix::from_rows(
+///         rows.iter()
+///             .map(|row| row.iter().copied().map(Z::from).collect())
+///             .collect(),
+///     ))
+/// }
+///
+/// assert_eq!(basis([[2, 0], [0, 2]]), basis([[2, 2], [0, 2]]));
+/// assert_ne!(basis([[2, 0], [0, 2]]), basis([[2, 0], [0, 4]]));
+/// ```
+///
+/// The decomposition keeps the change of basis, `H = U A`:
+///
+/// ```
+/// use eqn_algebra::matrix::Matrix;
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_core::set::Z;
+///
+/// let a = Matrix::<(ZAdd, ZMul)>::from_rows(
+///     [[2, 3, 6], [5, 6, 1], [8, 3, 1]]
+///         .map(|row| row.map(Z::from).to_vec())
+///         .to_vec(),
+/// );
+/// let decomposition = a.hermite_decomposition();
+///
+/// assert_eq!(
+///     decomposition.form().to_string(),
+///     "[[1, 0, 50], [0, 3, 28], [0, 0, 61]]"
+/// );
+/// assert_eq!(decomposition.transform() * &a, *decomposition.form());
+/// ```
+///
+/// # See also
+///
+/// [`SmithNormalForm`] for matrices up to a change of both bases,
+/// [`Matrix`] for the elimination it is built on, and
+/// [`ResidueSystem`] for the residues that a choice of form fixes.
 pub struct HermiteNormalForm<R: ResidueSystem>(PhantomData<R>);
 
 impl<R: ResidueSystem> NormalForm<Matrix<R>> for HermiteNormalForm<R> {
@@ -330,6 +399,47 @@ impl<R: EuclideanDomain> Matrix<R> {
 /// The Smith normal form over a Euclidean domain. Two matrices of one
 /// shape have the same Smith normal form exactly when one is `U` times the
 /// other times `V` for invertible `U` and `V`.
+///
+/// # Mental model
+///
+/// The shape of a linear map once the bases are forgotten: a diagonal of
+/// invariant factors, each dividing the next. Over a field the only
+/// invariant is the rank, and the form is a block of ones; over the
+/// integers the factors say what is left of the map, for instance the
+/// torsion of the cokernel.
+///
+/// # Examples
+///
+/// The invariant factors, and a quotient by them, which equates matrices
+/// that differ by invertible changes of basis on both sides:
+///
+/// ```
+/// use eqn_algebra::matrix::Matrix;
+/// use eqn_algebra::matrix::normal_form::SmithNormalForm;
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_core::quotient::Quotient;
+/// use eqn_core::set::Z;
+///
+/// type Integers = (ZAdd, ZMul);
+/// type Class = Quotient<Matrix<Integers>, SmithNormalForm<Integers>>;
+///
+/// fn matrix(rows: [[i32; 3]; 3]) -> Matrix<Integers> {
+///     Matrix::from_rows(rows.map(|row| row.map(Z::from).to_vec()).to_vec())
+/// }
+///
+/// let a = matrix([[2, 4, 4], [-6, 6, 12], [10, 4, 16]]);
+/// assert_eq!(
+///     a.smith_decomposition().invariant_factors(),
+///     [2, 2, 156].map(Z::from)
+/// );
+///
+/// let scrambled = matrix([[1, 1, 0], [0, 1, 0], [0, 0, 1]]);
+/// assert_eq!(Class::new(&scrambled * &a), Class::new(a));
+/// ```
+///
+/// # See also
+///
+/// [`HermiteNormalForm`] for the row-equivalence version.
 pub struct SmithNormalForm<R: EuclideanDomain>(PhantomData<R>);
 
 impl<R: EuclideanDomain> NormalForm<Matrix<R>> for SmithNormalForm<R> {

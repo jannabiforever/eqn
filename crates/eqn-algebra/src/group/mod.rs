@@ -32,6 +32,83 @@ pub mod solver;
 /// `inverse(x) * x` and `x * inverse(x)` equal [`Monoid::identity`], where `*`
 /// denotes [`Monoid::apply`]. Rust cannot verify these laws, so implementations
 /// should cover them with property tests where practical.
+///
+/// # Mental model
+///
+/// Symmetries, or reversible steps: every move can be undone, moves compose
+/// in order, and doing nothing is a move. The integers under addition, the
+/// rotations of a square, the permutations of `n` points. Because every
+/// element can be cancelled, equations of the form `a x = b` always have
+/// exactly one solution, `x = a^{-1} b`.
+///
+/// # Why this shape
+///
+/// A group is a [`Monoid`] whose operator also implements [`Inverse`], so
+/// the trait adds one law and no data. The blanket impl means the
+/// classification is automatic: declare the inverse on the operator and
+/// every group rewriter and solver applies, with nothing else to write.
+///
+/// Group and [`AbelianGroup`] are kept apart because the answers differ.
+/// Without commutativity, `x y x^{-1}` is a conjugate, not `y`, and a
+/// solver that moved `x` across would be wrong. The group rewriter keeps
+/// the order of factors, so it cancels only what stands next to its
+/// inverse; the abelian one may collect across the whole product.
+///
+/// # Examples
+///
+/// The same expression under both rewriters. `x + y - x - y + x` has no
+/// adjacent inverse pair, so the group rewriter leaves it; commutativity
+/// lets the abelian rewriter cancel `y` against `-y` and `x` against `-x`,
+/// leaving one `x`.
+///
+/// ```
+/// use eqn_algebra::group::GroupExpr;
+/// use eqn_algebra::group::rewriter::{AbelianGroupRewriter, GroupRewriter};
+/// use eqn_algebra::number::ZAdd;
+/// use eqn_core::rewriter::Expression;
+///
+/// type Expr = GroupExpr<(ZAdd,)>;
+///
+/// let word = "x + y - x - y + x".parse::<Expr>().unwrap();
+///
+/// assert_eq!(word.rewritten(&GroupRewriter::new()), word);
+/// assert_eq!(
+///     word.rewritten(&AbelianGroupRewriter::new()),
+///     "x".parse::<Expr>().unwrap()
+/// );
+/// ```
+///
+/// Solving uses the same split. In a group the unknown `y` is conjugated by
+/// `x`; in an abelian group it is not.
+///
+/// ```
+/// use eqn_algebra::group::GroupExpr;
+/// use eqn_algebra::group::solver::{AbelianGroupSolver, GroupSolver};
+/// use eqn_algebra::number::ZAdd;
+/// use eqn_core::solver::{Equation, SolutionSet};
+/// use eqn_core::symbol::Symbol;
+///
+/// type Expr = GroupExpr<(ZAdd,)>;
+///
+/// let equation = "x + y - x = 3".parse::<Equation<Expr>>().unwrap();
+/// let y = Symbol::new("y");
+///
+/// assert_eq!(
+///     equation.clone().solve_for(&y, &AbelianGroupSolver::new()),
+///     SolutionSet::Finite(vec!["3".parse().unwrap()])
+/// );
+/// assert_eq!(
+///     equation.solve_for(&y, &GroupSolver::new()),
+///     SolutionSet::Finite(vec!["-x + 3 + x".parse().unwrap()])
+/// );
+/// ```
+///
+/// # See also
+///
+/// [`quotient`] and [`normal`] for quotient groups, [`permutation`] and
+/// [`permutation_group`] for symmetric groups and their subgroups,
+/// [`cyclic`] for discrete logarithms and [`free`] for equations in free
+/// groups.
 pub trait Group: Monoid<Operator: BinaryOperator + Inverse> {
     /// Source spelling of "apply to the inverse": `a INVERSE_SYMBOL b` and
     /// `INVERSE_SYMBOL a`.
@@ -55,6 +132,9 @@ where
 ///
 /// In addition to the group laws, `x * y` must equal `y * x` for every pair of
 /// elements in the set. [`Commutative`] declares this law.
+///
+/// This is the rung that the additive part of every ring reaches, so the
+/// abelian group rewriter and solver are what a ring's sums go through.
 pub trait AbelianGroup: Group + Monoid<Operator: Commutative> {}
 
 /// Classifies every group with a commutative operation as an abelian group.

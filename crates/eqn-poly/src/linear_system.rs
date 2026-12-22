@@ -1,6 +1,89 @@
 //! Systems of linear equations, solved by elimination on the matrix of
 //! coefficients of the unknowns: Gauss-Jordan over a field, and the
 //! Euclidean algorithm on columns over a Euclidean domain.
+//!
+//! # Mental model
+//!
+//! A system of linear equations is a matrix `(A | b)`, and solving it is
+//! row reduction. Over a field every nonzero entry is a pivot that can
+//! clear its column. The solutions are then one particular solution plus
+//! anything in the kernel of `A`, so the answer is a point, or a family
+//! with one free parameter per column that found no pivot, or nothing.
+//!
+//! Over the integers a nonzero entry cannot always be cleared, since `2`
+//! does not divide `3`. The Euclidean algorithm on the columns plays
+//! the pivot's part: it reduces the matrix as far as gcds allow, and the
+//! answer is again a particular solution plus a lattice of homogeneous ones.
+//!
+//! # Why this shape
+//!
+//! There are two solvers because there are two hypotheses, and each is
+//! used where it holds. [`LinearSystemSolver`] needs a field, and
+//! [`EuclideanLinearSystemSolver`] needs only division with remainder, so
+//! a system over the integers is solved as a Diophantine one, with
+//! integer parameters, and is not first mapped to the rationals where the
+//! answer would be wrong.
+//!
+//! The right-hand sides may contain other symbols, but the coefficients of
+//! the unknowns must be constants. A system that is consistent only
+//! for some values of those symbols is returned as a condition.
+//!
+//! # Examples
+//!
+//! Over a field, a unique solution, and a system with a free unknown:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_algebra::ring::RingExpr;
+//! use eqn_core::solver::System;
+//! use eqn_core::symbol::Symbol;
+//! use eqn_poly::linear_system::LinearSystemSolver;
+//!
+//! type Sys = System<RingExpr<(QAdd, QMul)>>;
+//! let unknowns = [Symbol::new("x"), Symbol::new("y")];
+//! let solver = LinearSystemSolver::new();
+//!
+//! let unique = "x + y = 3; x - y = 1".parse::<Sys>().unwrap();
+//! assert_eq!(unique.solve_for(&unknowns, &solver).to_string(), "{(2, 1)}");
+//!
+//! let line = "x + y = 3; 2 x + 2 y = 6".parse::<Sys>().unwrap();
+//! assert_eq!(
+//!     line.solve_for(&unknowns, &solver).to_string(),
+//!     "{(3 + -1*t1, t1) : t1}"
+//! );
+//! ```
+//!
+//! Over the integers, divisibility decides. `2 x + 4 y = 3` has no integer
+//! solution, because `2` divides the left side and not the right, and
+//! `2 x + 4 y = 6` has the family `(3 - 2 t, t)`:
+//!
+//! ```
+//! use eqn_algebra::number::{ZAdd, ZMul};
+//! use eqn_algebra::ring::RingExpr;
+//! use eqn_core::solver::{System, SystemSolutionSet};
+//! use eqn_core::symbol::Symbol;
+//! use eqn_poly::linear_system::EuclideanLinearSystemSolver;
+//!
+//! type Sys = System<RingExpr<(ZAdd, ZMul)>>;
+//! let unknowns = [Symbol::new("x"), Symbol::new("y")];
+//! let solver = EuclideanLinearSystemSolver::new();
+//!
+//! let odd = "2 x + 4 y = 3".parse::<Sys>().unwrap();
+//! assert_eq!(odd.solve_for(&unknowns, &solver), SystemSolutionSet::Empty);
+//!
+//! let even = "2 x + 4 y = 6".parse::<Sys>().unwrap();
+//! assert_eq!(
+//!     even.solve_for(&unknowns, &solver).to_string(),
+//!     "{(3 + -2*t1, t1) : t1}"
+//! );
+//! ```
+//!
+//! # See also
+//!
+//! - [`crate::solver`]: one equation in one unknown.
+//! - [`crate::polynomial_system`]: systems that are not linear.
+//! - [`crate::congruence`]: linear and polynomial equations modulo `n`.
+//! - `eqn_algebra::matrix`: the matrices and row operations used here.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroUsize;

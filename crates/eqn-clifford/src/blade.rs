@@ -16,6 +16,62 @@ use eqn_parser::{Assoc, Ast, Grammar, Role, ToAst};
 ///
 /// Which product is meant is not part of the blade: each algebra that has
 /// blades as a basis multiplies them by its own rule.
+///
+/// # Mental model
+///
+/// A squarefree monomial in generators that do not commute: a choice of
+/// which generators occur, with the order fixed once and for all. With `n`
+/// generators there are `2^n` blades, and an element of a Clifford algebra
+/// is a combination of them, a [`Multivector`]. The grade is the degree of
+/// the monomial.
+///
+/// # Why this shape
+///
+/// A blade records which generators occur and nothing about order or sign.
+/// A sign belongs to a coefficient and the order is canonical, so one basis
+/// serves every algebra of this crate, whatever its form: the exterior
+/// algebra and all Clifford algebras differ in how they multiply blades,
+/// not in what a blade is. The generators are any ordered type, so
+/// blades can be taken over symbols, over the axes of a space, or over
+/// indices.
+///
+/// # Examples
+///
+/// A blade is built from the generators that occur, in any order, and
+/// prints as their product in increasing order:
+///
+/// ```
+/// use eqn_clifford::blade::Blade;
+/// use eqn_core::set::Z;
+/// use eqn_core::symbol::Symbol;
+///
+/// let blade: Blade<Symbol<Z>> = ["c", "a", "b"].into_iter().map(Symbol::new).collect();
+/// assert_eq!(blade.grade(), 3);
+/// assert_eq!(blade.to_string(), "a*b*c");
+/// assert_eq!(Blade::<Symbol<Z>>::default().to_string(), "1");
+/// ```
+///
+/// The sign of a product of distinct generators that anticommute is the
+/// parity of the permutation that sorts it, and a repeated generator
+/// kills the product:
+///
+/// ```
+/// use eqn_clifford::blade::Blade;
+///
+/// let (negative, blade) = Blade::alternating([3u8, 1, 2]).unwrap();
+/// assert!(!negative);
+/// assert_eq!(blade.generators().copied().collect::<Vec<_>>(), [1, 2, 3]);
+///
+/// assert!(Blade::alternating([2u8, 1]).unwrap().0);
+/// assert!(Blade::alternating([1u8, 2, 1]).is_none());
+/// ```
+///
+/// # See also
+///
+/// [`Multivector`] for sums of blades,
+/// [`CliffordAlgebra`](crate::algebra::CliffordAlgebra) and
+/// [`ExteriorAlgebra`](crate::exterior::ExteriorAlgebra) for the products
+/// that use them.
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 #[derive_where(Default)]
 pub struct Blade<B: Clone + Debug + Ord>(BTreeSet<B>);
@@ -129,6 +185,31 @@ impl<B: Clone + Debug + Ord> FromIterator<B> for Blade<B> {
 /// A finite sum of blades with coefficients in `R`: an element of a
 /// Clifford algebra over `R` of the free module on the generators `B`,
 /// which are symbols unless named.
+///
+/// It is a free module on the blades, so it adds and scales like any
+/// vector and prints as a sum of products of generators. The multiplication
+/// is not part of the type but of the algebra that holds it.
+///
+/// ```
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_clifford::blade::{Blade, Multivector};
+/// use eqn_core::set::Z;
+/// use eqn_core::symbol::Symbol;
+///
+/// let blade = |names: &[&str]| -> Blade<Symbol<Z>> {
+///     names.iter().map(|name| Symbol::new(*name)).collect()
+/// };
+/// let x: Multivector<(ZAdd, ZMul)> = [
+///     (blade(&[]), Z::from(3)),
+///     (blade(&["a"]), Z::from(-1)),
+///     (blade(&["a", "b"]), Z::from(2)),
+/// ]
+/// .into_iter()
+/// .collect();
+///
+/// assert_eq!(x.to_string(), "3 - a + 2*a*b");
+/// assert_eq!(x.coefficient(&blade(&["a", "b"])), Z::from(2));
+/// ```
 pub type Multivector<R, B = Symbol<RingElem<R>>> = Vector<R, Blade<B>>;
 
 /// Addition of multivectors.

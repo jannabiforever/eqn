@@ -16,6 +16,75 @@ pub type MonoidElem<M> = <M as Monoid>::Domain;
 /// A monoid: a domain paired with an associative operator that has an
 /// identity element. Both laws are demanded as bounds, so an operator
 /// must declare them to qualify.
+///
+/// # Mental model
+///
+/// The weakest structure the library speaks of: things you can multiply, in
+/// order, with a "do nothing" element. Strings under concatenation, the
+/// integers under addition, functions under composition. Everything higher
+/// (groups, rings, modules) is a monoid with something added, so what is
+/// true here is true of all of them.
+///
+/// # Why this shape
+///
+/// A monoid is a one-tuple of an operator, `(Op,)`, and the trait is
+/// implemented for that tuple rather than asked of the operator. The tuple
+/// is zero-sized, so the structure costs nothing to name, and the same
+/// operator can take part in several structures (addition is a monoid by
+/// itself and the first half of a ring) without the operator having to
+/// know which.
+///
+/// Associativity is what makes the expression type
+/// [`MonoidExpr`] a flat list: `(a b) c` and `a (b c)` are the same product.
+/// Identity is what lets the rewriter drop the neutral element. Nothing
+/// else is assumed, so the rewriter for this rung never reorders factors.
+///
+/// # Examples
+///
+/// Rewriting uses exactly the laws the monoid has. Under multiplication
+/// of integers, which commutes, constants gather and symbols sort; with
+/// only the monoid laws, the order of factors is kept.
+///
+/// ```
+/// use eqn_algebra::monoid::MonoidExpr;
+/// use eqn_algebra::monoid::rewriter::{CommutativeMonoidRewriter, NonCommutativeMonoidRewriter};
+/// use eqn_algebra::number::ZMul;
+/// use eqn_core::rewriter::Expression;
+///
+/// type Expr = MonoidExpr<(ZMul,)>;
+///
+/// let product = "x * 2 * y * 3 * x".parse::<Expr>().unwrap();
+///
+/// assert_eq!(
+///     product.rewritten(&CommutativeMonoidRewriter::new()),
+///     "6 * x * x * y".parse::<Expr>().unwrap()
+/// );
+/// assert_eq!(
+///     product.rewritten(&NonCommutativeMonoidRewriter::new()),
+///     product
+/// );
+/// ```
+///
+/// A monoid is a one-tuple, so the identity and the product are called on
+/// the type:
+///
+/// ```
+/// use eqn_algebra::monoid::Monoid;
+/// use eqn_algebra::number::ZAdd;
+/// use eqn_core::set::Z;
+///
+/// type Integers = (ZAdd,);
+///
+/// assert_eq!(Integers::identity(), Z::from(0));
+/// assert_eq!(Integers::apply(Z::from(2), Z::from(3)), Z::from(5));
+/// ```
+///
+/// # See also
+///
+/// [`Group`](crate::group::Group) adds inverses,
+/// [`word`] solves equations in the free monoid, and
+/// [`SemiRing`](crate::ring::SemiRing) pairs a commutative monoid with a
+/// second one.
 pub trait Monoid {
     /// The underlying set.
     type Domain: Set;

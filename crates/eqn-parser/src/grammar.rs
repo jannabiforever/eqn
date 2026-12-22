@@ -29,6 +29,74 @@ impl Assoc {
 /// LaTeX. The parser itself never looks at roles: they only describe the
 /// tree it builds. A symbol without a role is an operation with no
 /// standard notation.
+///
+/// # Mental model
+///
+/// A label on a symbol that says which mathematical operation it spells,
+/// independent of how it is spelled. `+`, `\oplus` and `\cup` may all be
+/// the join of a structure; the role is what a printer reads to decide that
+/// two of them are written alike.
+///
+/// # Why this shape
+///
+/// Meaning is attached to the grammar, not to the tree or to the printer. The
+/// tree stays untyped, so one [`Ast`](crate::Ast) can be written in several
+/// notations, and a printer works for every type that declares roles, with no
+/// knowledge of any of them. A role is deliberately coarse: it names an
+/// operation, not a representation, so a new type reuses an existing role
+/// rather than asking printers to learn about it.
+///
+/// # Examples
+///
+/// A printer reads roles and never the spelling. This one writes the same
+/// tree for two grammars that spell the operators differently:
+///
+/// ```
+/// use eqn_parser::{Assoc, Ast, Grammar, Role};
+///
+/// fn words(grammar: &Grammar, ast: &Ast) -> String {
+///     match ast {
+///         Ast::Ident(name) => name.clone(),
+///         Ast::Infix(op, a, b) => {
+///             let name = match grammar.role_of(op) {
+///                 Some(Role::Sum) => "sum",
+///                 Some(Role::Product { .. }) => "product",
+///                 _ => "operation",
+///             };
+///             format!("{name}({}, {})", words(grammar, a), words(grammar, b))
+///         }
+///         other => other.to_string(),
+///     }
+/// }
+///
+/// let ascii = Grammar::new()
+///     .infix("+", 1, Assoc::Left)?
+///     .infix("*", 2, Assoc::Left)?
+///     .role("+", Role::Sum)?
+///     .role("*", Role::Product { commutative: true })?;
+/// let latex = Grammar::new()
+///     .infix(r"\oplus", 1, Assoc::Left)?
+///     .infix(r"\otimes", 2, Assoc::Left)?
+///     .role(r"\oplus", Role::Sum)?
+///     .role(r"\otimes", Role::Product { commutative: true })?;
+///
+/// assert_eq!(
+///     words(&ascii, &ascii.parse("a + b * c")?),
+///     "sum(a, product(b, c))"
+/// );
+/// assert_eq!(
+///     words(&latex, &latex.parse(r"a \oplus b \otimes c")?),
+///     "sum(a, product(b, c))"
+/// );
+/// # Ok::<(), anyhow::Error>(())
+/// ```
+///
+/// # See also
+///
+/// [`Grammar::role`] declares one, [`Grammar::role_of`] and
+/// [`Grammar::roles`] read them, and
+/// [`ToAst::notation`](crate::ToAst::notation) is where a type hands its roles
+/// to printers.
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub enum Role {
     /// Infix `a + b`.
@@ -106,6 +174,91 @@ struct Operator {
 /// and infix) but not as both infix and postfix, which would be ambiguous.
 /// Higher precedence binds tighter. A declaration that breaks these rules is
 /// an error, not a table the parser could misread.
+///
+/// # Mental model
+///
+/// A table with one row per operator symbol, holding the fixity it plays at
+/// each position, its binding power, and which way a chain of it leans. The
+/// parser is the same program for every table; swapping the table changes the
+/// language it reads. A grammar is built by chaining declarations, each of
+/// which can fail, so a table that exists is a table that is unambiguous.
+///
+/// # Why this shape
+///
+/// The table is a value, not a type, so a notation can be derived at run time
+/// from the type that owns it: a group written additively declares `+`, the
+/// same group written multiplicatively declares `*`, and one grammar can be
+/// built on another with [`alias`](Self::alias). Declarations are checked as
+/// they are made, so the parser never has to decide between two readings.
+///
+/// The roles a grammar carries are kept apart from the binding rules. The
+/// parser works only from fixity and power; [`Role`]s are annotations for
+/// whoever prints the tree, so changing how an operator is displayed cannot
+/// change how it is read.
+///
+/// # Examples
+///
+/// Prefix, infix and postfix, with juxtaposition standing for the product:
+///
+/// ```
+/// use eqn_parser::{Assoc, Ast, Grammar};
+///
+/// let grammar = Grammar::new()
+///     .infix("*", 2, Assoc::Left)?
+///     .juxtaposition("*")?
+///     .prefix("-", 3)?
+///     .infix("^", 4, Assoc::Right)?
+///     .postfix("!", 5)?;
+///
+/// let x = || Ast::Ident("x".into());
+/// let two = || Ast::Number("2".into());
+///
+/// // `2 x ^ 2` is `2 * (x ^ 2)`, and `-x ^ 2` is `-(x ^ 2)`.
+/// assert_eq!(
+///     grammar.parse("2 x ^ 2")?,
+///     Ast::infix("*", two(), Ast::infix("^", x(), two())),
+/// );
+/// assert_eq!(
+///     grammar.parse("-x ^ 2")?,
+///     Ast::Prefix("-".into(), Box::new(Ast::infix("^", x(), two()))),
+/// );
+/// // A postfix operator binds tighter than anything here.
+/// assert_eq!(
+///     grammar.parse("x!")?,
+///     Ast::Postfix("!".into(), Box::new(x())),
+/// );
+/// # Ok::<(), anyhow::Error>(())
+/// ```
+///
+/// A grammar built on another one, with a second spelling of subtraction at
+/// the same level and the same meaning:
+///
+/// ```
+/// use eqn_parser::{Assoc, Ast, Grammar, Role};
+///
+/// let grammar = Grammar::new()
+///     .infix("-", 1, Assoc::Left)?
+///     .role("-", Role::Difference)?
+///     .alias(r"\setminus", "-")?;
+///
+/// assert_eq!(grammar.role_of(r"\setminus"), Some(Role::Difference));
+/// assert_eq!(
+///     grammar.parse(r"a \setminus b - c")?,
+///     Ast::infix(
+///         "-",
+///         Ast::infix(r"\setminus", Ast::Ident("a".into()), Ast::Ident("b".into())),
+///         Ast::Ident("c".into()),
+///     ),
+/// );
+/// # Ok::<(), anyhow::Error>(())
+/// ```
+///
+/// # See also
+///
+/// [`FromAst::grammar`](crate::FromAst::grammar) and
+/// [`ToAst::notation`](crate::ToAst::notation) supply a type's grammar,
+/// [`parse`](Self::parse) and [`unparse`](Self::unparse) run it in the two
+/// directions, and [`Role`] says what its operators mean.
 #[derive(Clone, Debug, Default)]
 pub struct Grammar {
     operators: HashMap<String, Operator>,

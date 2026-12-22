@@ -166,6 +166,62 @@ pub struct SquareMatrixMul<R: Ring, const N: usize>(PhantomData<R>);
 /// The ring `M_N(R)` of `N \times N` matrices over the ring `R`.
 ///
 /// Over a commutative ring it is an algebra: a scalar acts on every entry.
+///
+/// # Mental model
+///
+/// Linear maps of `R^N` to itself, composed by multiplication. It is the
+/// standard example of a ring that is not commutative, so it is a
+/// concrete case for everything in the library that is careful about
+/// order.
+///
+/// # Why this shape
+///
+/// The size `N` is part of the type, so the sum and the product of two
+/// elements are always defined and the identity is a value, not a family
+/// of them. That is what lets `M_N(R)` be a ring, and every ring-generic
+/// rewriter apply to it.
+///
+/// # Examples
+///
+/// The ring laws are the ones of the structure, and commutativity is not
+/// among them: `a b - b a` does not vanish, though it does for the
+/// integers.
+///
+/// ```
+/// use eqn_algebra::matrix::square::{MatrixRing, SquareMatrix};
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_algebra::ring::{Ring, SemiRing};
+/// use eqn_core::set::Z;
+///
+/// type M2 = MatrixRing<(ZAdd, ZMul), 2>;
+///
+/// let a = SquareMatrix::<(ZAdd, ZMul), 2>::from_rows([
+///     [Z::from(1), Z::from(1)],
+///     [Z::from(0), Z::from(1)],
+/// ]);
+/// let b = SquareMatrix::from_rows([[Z::from(1), Z::from(0)], [Z::from(1), Z::from(1)]]);
+///
+/// let ab = M2::multiply(a.clone(), b.clone());
+/// let ba = M2::multiply(b, a);
+/// assert_ne!(ab, ba);
+/// assert_eq!(M2::add(ab, M2::negate(ba)).to_string(), "[[1, 0], [0, -1]]");
+/// ```
+///
+/// and the commutative ring rewriter is refused, as the matrix ring does
+/// not declare commutativity:
+///
+/// ```compile_fail,E0277
+/// use eqn_algebra::matrix::square::MatrixRing;
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_algebra::ring::CommutativeRing;
+///
+/// fn needs_commutative<R: CommutativeRing>() {}
+/// needs_commutative::<MatrixRing<(ZAdd, ZMul), 2>>();
+/// ```
+///
+/// # See also
+///
+/// [`Matrix`] for matrices of any shape.
 pub struct MatrixRing<R: Ring, const N: usize>(PhantomData<R>);
 
 impl<R: Ring, const N: usize> SemiRing for MatrixRing<R, N> {

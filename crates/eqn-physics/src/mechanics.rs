@@ -3,6 +3,30 @@
 //! The functions are the elements of any differential ring `F`, and the
 //! coordinates are names of its derivations: polynomials in symbols, with
 //! `\partial / \partial s`, are one such ring.
+//!
+//! # Mental model
+//!
+//! Two views of one motion. The Hamiltonian view lives on a phase space of
+//! positions and momenta, where the dynamics is a bracket: a quantity `f`
+//! changes at the rate `\{f, h\}`. The Lagrangian view lives on positions
+//! and velocities, where the dynamics is a differential expression that
+//! must vanish, the Euler-Lagrange expression. The Legendre transform
+//! passes from the second to the first.
+//!
+//! # Why this shape
+//!
+//! Neither view refers to a particular kind of function. A coordinate, a
+//! velocity and an acceleration are independent variables of the ring, each
+//! named by the derivation it carries, and the time derivative is defined
+//! by the chain rule over them, so a statement such as "this quantity is
+//! conserved" is an equality in the ring and is decided there. The price is
+//! that it is only as decisive as equality in the ring: where elements are
+//! not canonical, a conserved quantity can go unrecognized.
+//!
+//! # See also
+//!
+//! [`PhaseSpace`] for the Hamiltonian view, [`ConfigurationSpace`] for the
+//! Lagrangian one, and [`LegendreTransform`] for passing between them.
 
 use std::fmt;
 
@@ -18,6 +42,104 @@ use eqn_algebra::ring::RingElem;
 /// A phase space with canonical coordinates: pairs `(q_i, p_i)` of a
 /// position and its conjugate momentum, each a name of a derivation of the
 /// ring of functions `F`.
+///
+/// # Mental model
+///
+/// The arena of Hamiltonian mechanics: a point is a position and a momentum
+/// for each degree of freedom, and a function on it is an observable. The
+/// Poisson bracket `\{f, g\}` says how far two observables fail to be
+/// independent, and the Hamiltonian is the observable whose bracket gives
+/// the motion of every other.
+///
+/// # Why this shape
+///
+/// The coordinates are pairs of names, and the functions are elements of
+/// the ring, so the space is the structure on the ring and not a set of
+/// points. The bracket then comes out as a bilinear skew operation with the
+/// Leibniz and Jacobi laws, and a theorem such as "angular momenta close
+/// under the bracket" is an equality of ring elements that the program
+/// checks, not a numerical coincidence.
+///
+/// # Examples
+///
+/// Hamilton's equations of a harmonic oscillator, and its flow as a series
+/// in time, with `\dot{q} = 2 p` and `\dot{p} = -2 q` for `h = p^2 + q^2`:
+///
+/// ```
+/// use eqn_algebra::number::{Q, QAdd, QMul};
+/// use eqn_core::symbol::Symbol;
+/// use eqn_physics::mechanics::PhaseSpace;
+/// use eqn_poly::{Polynomial, PolynomialRing};
+///
+/// type Functions = PolynomialRing<(QAdd, QMul)>;
+/// type Function = Polynomial<(QAdd, QMul)>;
+///
+/// let f = |source: &str| -> Function { source.parse().unwrap() };
+/// let space = PhaseSpace::<Functions>::new([(Symbol::<Q>::new("q"), Symbol::<Q>::new("p"))]);
+/// let h = f("p^2 + q^2");
+///
+/// assert_eq!(
+///     space.hamilton_equations(&h),
+///     vec![(f("2 * p"), f("-2 * q"))]
+/// );
+/// assert_eq!(
+///     space.flow_series(&f("q"), &h, 3),
+///     vec![f("q"), f("2 * p"), f("-4 * q"), f("-8 * p")]
+/// );
+/// ```
+///
+/// Angular momenta close under the bracket, `\{L_x, L_y\} = L_z`, and a
+/// central potential conserves them:
+///
+/// ```
+/// use eqn_algebra::number::{Q, QAdd, QMul};
+/// use eqn_core::symbol::Symbol;
+/// use eqn_physics::mechanics::PhaseSpace;
+/// use eqn_poly::{Polynomial, PolynomialRing};
+///
+/// type Functions = PolynomialRing<(QAdd, QMul)>;
+/// type Function = Polynomial<(QAdd, QMul)>;
+///
+/// let f = |source: &str| -> Function { source.parse().unwrap() };
+/// let s = |name: &str| Symbol::<Q>::new(name);
+/// let space =
+///     PhaseSpace::<Functions>::new([(s("x"), s("px")), (s("y"), s("py")), (s("z"), s("pz"))]);
+///
+/// let lx = f("y * pz - z * py");
+/// let ly = f("z * px - x * pz");
+/// let lz = f("x * py - y * px");
+/// assert_eq!(space.poisson_bracket(&lx, &ly), lz);
+///
+/// let h = f("px^2 + py^2 + pz^2 + (x^2 + y^2 + z^2)^2");
+/// assert!(space.is_conserved(&lz, &h));
+/// assert!(!space.is_conserved(&f("px"), &h));
+/// ```
+///
+/// A change of coordinates is canonical when it keeps the brackets of the
+/// coordinates:
+///
+/// ```
+/// use eqn_algebra::number::{Q, QAdd, QMul};
+/// use eqn_core::symbol::Symbol;
+/// use eqn_physics::mechanics::PhaseSpace;
+/// use eqn_poly::{Polynomial, PolynomialRing};
+///
+/// type Functions = PolynomialRing<(QAdd, QMul)>;
+/// type Function = Polynomial<(QAdd, QMul)>;
+///
+/// let f = |source: &str| -> Function { source.parse().unwrap() };
+/// let space = PhaseSpace::<Functions>::new([(Symbol::<Q>::new("q"), Symbol::<Q>::new("p"))]);
+///
+/// // exchanging position and momentum, with a sign
+/// assert!(space.is_canonical(&[(f("p"), f("-1 * q"))]));
+/// // stretching the position alone
+/// assert!(!space.is_canonical(&[(f("2 * q"), f("p"))]));
+/// ```
+///
+/// # See also
+///
+/// [`ConfigurationSpace::legendre_transform`] reaches a Hamiltonian from a
+/// Lagrangian.
 pub struct PhaseSpace<F: DifferentialRing> {
     pairs: Vec<(DerivationIndex<F>, DerivationIndex<F>)>,
 }
@@ -201,6 +323,86 @@ where
 /// A configuration space with generalized coordinates `q_i`, together with
 /// their velocities and accelerations as further independent variables of
 /// the ring of functions `F`.
+///
+/// # Mental model
+///
+/// The arena of Lagrangian mechanics: positions and velocities, with the
+/// accelerations kept as variables too so that a derivative in time of
+/// anything stays inside the ring. A Lagrangian is one function of them, and
+/// the motion is the solution of the equations it dictates.
+///
+/// # Why this shape
+///
+/// The total derivative in time is built from the three variables of each
+/// coordinate by the chain rule, so the Euler-Lagrange expression is an
+/// element of the ring, and a symmetry is a function that makes
+/// [`variation`](Self::variation) zero. Noether's theorem is an identity
+/// between ring elements that holds whatever the Lagrangian is, and the
+/// program can check it for a given one.
+///
+/// # Examples
+///
+/// The Euler-Lagrange expression of an oscillator is its equation of
+/// motion, `2 \ddot{x} + 2 x = 0` for `l = \dot{x}^2 - x^2`:
+///
+/// ```
+/// use eqn_algebra::number::{Q, QAdd, QMul};
+/// use eqn_core::symbol::Symbol;
+/// use eqn_physics::mechanics::{ConfigurationSpace, Motion, Variable};
+/// use eqn_poly::{Polynomial, PolynomialRing};
+///
+/// type Functions = PolynomialRing<(QAdd, QMul)>;
+/// type Function = Polynomial<(QAdd, QMul)>;
+///
+/// let f = |source: &str| -> Function { source.parse().unwrap() };
+/// let s = |name: &str| Symbol::<Q>::new(name);
+/// let line = ConfigurationSpace::<Functions>::new([Motion {
+///     position: Variable::of(s("x")),
+///     velocity: Variable::of(s("vx")),
+///     acceleration: Variable::of(s("ax")),
+/// }]);
+///
+/// assert_eq!(
+///     line.euler_lagrange(&f("vx^2 - x^2")),
+///     vec![f("2 * ax + 2 * x")]
+/// );
+/// ```
+///
+/// A symmetry gives a conserved charge: rotating the plane leaves the free
+/// Lagrangian unchanged, and its charge is the angular momentum.
+///
+/// ```
+/// use eqn_algebra::number::{Q, QAdd, QMul};
+/// use eqn_algebra::ring::SemiRing;
+/// use eqn_core::symbol::Symbol;
+/// use eqn_physics::mechanics::{ConfigurationSpace, Motion, Variable};
+/// use eqn_poly::{Polynomial, PolynomialRing};
+///
+/// type Functions = PolynomialRing<(QAdd, QMul)>;
+/// type Function = Polynomial<(QAdd, QMul)>;
+///
+/// let f = |source: &str| -> Function { source.parse().unwrap() };
+/// let s = |name: &str| Symbol::<Q>::new(name);
+/// let motion = |name: &str| Motion {
+///     position: Variable::of(s(name)),
+///     velocity: Variable::of(s(&format!("v{name}"))),
+///     acceleration: Variable::of(s(&format!("a{name}"))),
+/// };
+/// let plane = ConfigurationSpace::<Functions>::new([motion("x"), motion("y")]);
+///
+/// let free = f("vx^2 + vy^2");
+/// let rotation = [f("-1 * y"), f("x")];
+/// assert_eq!(plane.variation(&free, &rotation), Functions::zero());
+/// assert_eq!(
+///     plane.noether_charge(&free, &rotation),
+///     f("-2 * y * vx + 2 * x * vy")
+/// );
+/// ```
+///
+/// # See also
+///
+/// [`PhaseSpace`] is the Hamiltonian counterpart, and
+/// [`legendre_transform`](Self::legendre_transform) passes to it.
 pub struct ConfigurationSpace<F: DifferentialRing> {
     motions: Vec<Motion<F>>,
 }

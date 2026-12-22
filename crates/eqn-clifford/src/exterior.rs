@@ -19,6 +19,88 @@ use crate::blade::{Blade, Multivector, MultivectorAdd};
 ///
 /// An element is a finite sum of blades with coefficients in `R`, and the
 /// product is [`ExteriorAlgebra::wedge`].
+///
+/// # Mental model
+///
+/// Oriented lengths, areas and volumes. A blade of grade `k` is a
+/// `k`-dimensional parallelepiped spanned by its generators, and swapping
+/// two of them reverses its orientation. Two vectors that are parallel span
+/// no area, which is the relation `v \wedge v = 0`.
+///
+/// # Why this shape
+///
+/// Since the form is zero, the product of blades needs no reordering rule
+/// beyond the sign of the permutation that sorts them, so it is computed
+/// directly from blades and needs no form. The sign is what makes a
+/// coefficient of a product a determinant, so the type carries the
+/// determinant and its minors without a name for them. Its data is that of a
+/// [`CliffordAlgebra`](crate::algebra::CliffordAlgebra) whatever its form,
+/// so the two share their elements.
+///
+/// # Examples
+///
+/// The coefficient of the wedge of two vectors in two dimensions is the
+/// determinant of their coordinates, and vectors that are dependent wedge
+/// to zero:
+///
+/// ```
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_clifford::exterior::{Exterior, ExteriorAlgebra};
+/// use eqn_core::set::Z;
+/// use eqn_core::symbol::Symbol;
+///
+/// type Integers = (ZAdd, ZMul);
+///
+/// let vector = |a: i32, b: i32| -> Exterior<Integers> {
+///     [
+///         (Symbol::new("a").into(), Z::from(a)),
+///         (Symbol::new("b").into(), Z::from(b)),
+///     ]
+///     .into_iter()
+///     .collect()
+/// };
+///
+/// // det [[1, 2], [3, 4]] = -2
+/// let area = ExteriorAlgebra::<Integers>::wedge(vector(1, 2), vector(3, 4));
+/// assert_eq!(area.to_string(), "-2*a*b");
+///
+/// let none = ExteriorAlgebra::<Integers>::wedge(vector(1, 2), vector(2, 4));
+/// assert_eq!(none.to_string(), "0");
+/// ```
+///
+/// In three dimensions the coefficient of the wedge of three vectors is a
+/// `3 \times 3` determinant:
+///
+/// ```
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_clifford::exterior::{Exterior, ExteriorAlgebra};
+/// use eqn_core::set::Z;
+/// use eqn_core::symbol::Symbol;
+///
+/// type Integers = (ZAdd, ZMul);
+///
+/// let vector = |c: [i32; 3]| -> Exterior<Integers> {
+///     ["a", "b", "c"]
+///         .into_iter()
+///         .zip(c)
+///         .map(|(name, c)| (Symbol::new(name).into(), Z::from(c)))
+///         .collect()
+/// };
+/// let wedge = ExteriorAlgebra::<Integers>::wedge;
+///
+/// // det [[2, 0, 1], [1, 3, 0], [0, 1, 1]] = 7
+/// let volume = wedge(
+///     wedge(vector([2, 0, 1]), vector([1, 3, 0])),
+///     vector([0, 1, 1]),
+/// );
+/// assert_eq!(volume.to_string(), "7*a*b*c");
+/// ```
+///
+/// # See also
+///
+/// [`Clifford`] is the relation of which this is the case of the zero form,
+/// and [`Blade`] is its basis. `eqn-diffgeom` writes differential forms
+/// with their terms in the order that blades use.
 pub struct ExteriorAlgebra<R: CommutativeRing, B: Clone + Debug + Ord = Symbol<RingElem<R>>>(
     PhantomData<(R, B)>,
 );

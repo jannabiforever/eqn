@@ -8,6 +8,66 @@ use crate::map::Map;
 
 /// A set: a type whose values are its elements and whose `Eq` is equality of
 /// canonical representations.
+///
+/// # Mental model
+///
+/// The type is the set, a value is an element, and `==` is the equality of
+/// the mathematics. Two values that are the same element are equal; two
+/// values that are equal are the same element. Nothing else is asked of a
+/// set: operations, orders and laws are attached to it from outside, by
+/// types of their own.
+///
+/// # Why this shape
+///
+/// Every algorithm in the library compares elements to decide whether
+/// terms cancel, whether a normal form has been reached, or whether a
+/// solution is already listed. If `==` were only an approximation of
+/// equality, each of those would have to normalize first and a forgotten
+/// call would be a silent wrong answer. So the burden sits on the type: a
+/// set whose elements have several spellings is not a `Set` until it
+/// reduces them on construction, which is exactly what a
+/// [`Quotient`](crate::quotient::Quotient) does.
+///
+/// `Clone` is required because rewriting and solving rebuild trees from
+/// elements they only borrow. `Debug` is required so that a failing law
+/// test can print the elements that broke it.
+///
+/// # Examples
+///
+/// Declaring a set is declaring a type with the equality of its elements:
+///
+/// ```
+/// use eqn_core::set::Set;
+///
+/// #[derive(Clone, Debug, Eq, PartialEq, Set)]
+/// enum Parity {
+///     Even,
+///     Odd,
+/// }
+///
+/// fn distinct<S: Set>(a: &S, b: &S) -> bool {
+///     a != b
+/// }
+///
+/// assert!(distinct(&Parity::Even, &Parity::Odd));
+/// ```
+///
+/// The number sets [`N`] and [`Z`] are sets of unbounded size, so nothing
+/// built on them overflows.
+///
+/// ```
+/// use eqn_core::set::{Set, Z};
+///
+/// fn is_set<S: Set>() {}
+/// is_set::<Z>();
+/// is_set::<u8>();
+/// ```
+///
+/// # See also
+///
+/// [`BinaryOperator`](crate::op::BinaryOperator) for what is put on a set,
+/// [`Quotient`](crate::quotient::Quotient) for sets whose elements have
+/// several spellings.
 pub trait Set: Clone + Eq + std::fmt::Debug {}
 
 // ================================================================================
