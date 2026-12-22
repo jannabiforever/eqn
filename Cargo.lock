@@ -27,10 +27,11 @@ dependencies = [
 
 [[package]]
 name = "eqn"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "eqn-algebra",
  "eqn-analysis",
+ "eqn-clifford",
  "eqn-core",
  "eqn-diffgeom",
  "eqn-macros",
@@ -40,7 +41,7 @@ dependencies = [
 
 [[package]]
 name = "eqn-algebra"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "derive-where",
@@ -51,7 +52,7 @@ dependencies = [
 
 [[package]]
 name = "eqn-analysis"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "derive-where",
@@ -63,7 +64,7 @@ dependencies = [
 
 [[package]]
 name = "eqn-clifford"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "derive-where",
@@ -74,7 +75,7 @@ dependencies = [
 
 [[package]]
 name = "eqn-core"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "derive-where",
@@ -86,7 +87,7 @@ dependencies = [
 
 [[package]]
 name = "eqn-diffgeom"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "derive-where",
@@ -100,7 +101,7 @@ dependencies = [
 
 [[package]]
 name = "eqn-macros"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -109,7 +110,7 @@ dependencies = [
 
 [[package]]
 name = "eqn-parser"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "thiserror",
@@ -117,7 +118,7 @@ dependencies = [
 
 [[package]]
 name = "eqn-physics"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "derive-where",
@@ -130,7 +131,7 @@ dependencies = [
 
 [[package]]
 name = "eqn-poly"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "derive-where",

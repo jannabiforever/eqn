@@ -37,15 +37,12 @@ declare is a law the rewriter cannot use.
 
 EQN is pre-1.0: any release may change the public API.
 
-- `eqn-analysis` and `eqn-diffgeom` are experimental: they ship so they can
-  be tried, their API may break in 0.2, and they will change more than the
-  rest.
-- The solvers handle one equation in one unknown: equations in a group,
-  linear equations over a Euclidean domain, and polynomial equations whose
-  roots lie in the coefficient ring. Systems of equations, matrices,
-  Groebner bases, algebraic numbers and integration are outside the
-  library.
-- Expressions print through `Debug` only.
+- `eqn-analysis`, `eqn-diffgeom` and `eqn-clifford` are experimental: they
+  ship so they can be tried, their API may break in any release, and they
+  will change more than the rest.
+- A solver covers the structures and kinds of equation its docs name, and
+  nothing beyond them. The docs of `eqn::core::solver` and of each crate
+  say where to look.
 
 The library compiles on stable Rust.
 
@@ -53,7 +50,7 @@ The library compiles on stable Rust.
 
 ```toml
 [dependencies]
-eqn = "0.1"
+eqn = "0.2"
 ```
 
 The `eqn` crate re-exports each crate below as a module, so `eqn-algebra`
@@ -162,9 +159,10 @@ assert_eq!(
 | `eqn-macros`   | Derives for sets, operators and law markers.                                                                              |
 | `eqn-algebra`  | Monoids through fields, modules and algebras, quotients, integral and Euclidean domains, prime fields; group solvers.     |
 | `eqn-poly`     | Polynomial rings, `R[x]`, finite fields `F_{p^n}`, gcd and factoring, linear and polynomial solvers.                      |
-| `eqn-analysis` | Elementary functions over a field and symbolic differentiation. Experimental: may break in 0.2.                           |
-| `eqn-diffgeom` | Manifolds, differential forms, charts and the exterior derivative. Experimental: may break in 0.2.                        |
-| `eqn`          | All of the above, one module per crate.                                                                                   |
+| `eqn-analysis` | Elementary functions over a field and symbolic differentiation. Experimental: may break in any release.                   |
+| `eqn-diffgeom` | Manifolds, differential forms, charts and the exterior derivative. Experimental: may break in any release.                |
+| `eqn-clifford` | Clifford algebras of quadratic forms and exterior algebras. Experimental: may break in any release.                       |
+| `eqn`          | Every crate above, one module per crate.                                                                                  |
 
 ## Building and contributing
 
