@@ -25,9 +25,9 @@ stable Rust.
 
 ```toml
 [dependencies]
-eqn-algebra = "0.1"
-eqn-analysis = "0.1"
-eqn-core = "0.1"
+eqn-algebra = "0.2"
+eqn-analysis = "0.2"
+eqn-core = "0.2"
 ```
 
 ## A quick look

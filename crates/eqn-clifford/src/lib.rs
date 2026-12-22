@@ -280,3 +280,8 @@ pub trait Clifford: Algebra {
     /// The quadratic form `Q` from `V` to the scalars.
     fn form(v: ModuleElem<Self::Vectors>) -> ModuleScalar<Self>;
 }
+
+// NOTE: the crate README's examples compile as doctests.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+pub struct ReadmeDoctests;

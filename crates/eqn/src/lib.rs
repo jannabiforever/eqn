@@ -13,9 +13,10 @@
 //! | [`poly`] | `eqn-poly`: polynomial rings, finite fields, factoring, polynomial solvers |
 //! | [`analysis`] | `eqn-analysis`: elementary functions and differentiation (experimental) |
 //! | [`diffgeom`] | `eqn-diffgeom`: manifolds and differential forms (experimental) |
+//! | [`clifford`] | `eqn-clifford`: Clifford and exterior algebras (experimental) |
 //!
-//! `analysis` and `diffgeom` are experimental and may break in any 0.x
-//! release.
+//! `analysis`, `diffgeom` and `clifford` are experimental and may break in
+//! any 0.x release.
 //!
 //! ```
 //! use eqn::algebra::group::GroupExpr;
@@ -43,6 +44,8 @@
 pub use eqn_algebra as algebra;
 #[doc(inline)]
 pub use eqn_analysis as analysis;
+#[doc(inline)]
+pub use eqn_clifford as clifford;
 #[doc(inline)]
 pub use eqn_core as core;
 #[doc(inline)]

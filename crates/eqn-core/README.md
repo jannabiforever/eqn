@@ -19,7 +19,7 @@ stable Rust.
 
 ```toml
 [dependencies]
-eqn-core = "0.1"
+eqn-core = "0.2"
 ```
 
 ## A quick look

@@ -8,8 +8,8 @@
 //! `dx^{i_1} \wedge ... \wedge dx^{i_k}` of the chart.
 //!
 //! **Experimental.** This crate ships so that it can be tried, but its API is
-//! not settled and may break in 0.2. It is expected to change more than the
-//! rest of eqn.
+//! not settled and may break in any release. It is expected to change more
+//! than the rest of eqn.
 //!
 //! # Mental model
 //!

@@ -47,12 +47,9 @@ EQN is pre-1.0: any release may change the public API.
   `eqn-clifford`) ship so they can be tried. Their API may break in any
   release, and they will change more than the rest. The same holds for the
   modules of `eqn` that re-export them.
-- The solvers handle one equation in one unknown: equations in a group,
-  linear equations over a Euclidean domain, and polynomial equations whose
-  roots lie in the coefficient ring. Systems of equations, matrices,
-  Groebner bases, algebraic numbers and integration are outside the
-  library.
-- Expressions print through `Debug` only.
+- A solver covers the structures and kinds of equation its docs name, and
+  nothing beyond them. The docs of `eqn::core::solver` and of each crate
+  say where to look.
 
 The library compiles on stable Rust.
 
@@ -60,7 +57,7 @@ The library compiles on stable Rust.
 
 ```toml
 [dependencies]
-eqn = "0.1"
+eqn = "0.2"
 ```
 
 The `eqn` crate re-exports each crate below as a module, so `eqn-algebra`
