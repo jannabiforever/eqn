@@ -23,7 +23,7 @@ thiserror = "2.0.20"
 # eqn-macros only
 proc-macro2 = "1"
 quote = "1"
-syn = { version = "2", features = ["full"] }
+syn = { version = "3", features = ["full"] }
 
 eqn-algebra = { path = "crates/eqn-algebra", version = "0.2.0" }
 eqn-analysis = { path = "crates/eqn-analysis", version = "0.2.0" }
