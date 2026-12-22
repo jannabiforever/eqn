@@ -1,0 +1,43 @@
+# cargo-deny: https://embarkstudios.github.io/cargo-deny/
+#
+# `cargo deny check` runs in CI (`.github/workflows/deny.yml`) on every pull
+# request and once a week, so an advisory published after a merge still
+# fails a build.
+
+[graph]
+# Check what the crates build on every platform, not just the host's.
+all-features = true
+
+[advisories]
+# A RustSec advisory against any dependency fails the check. A reviewed
+# exception goes in `ignore` with the advisory id and the reason.
+yanked = "deny"
+ignore = []
+
+[licenses]
+# eqn is MIT, and so must be everything it links in. Add a license here only
+# after reading it; every entry is permissive.
+allow = ["MIT", "Apache-2.0", "Unicode-3.0"]
+confidence-threshold = 0.9
+
+[licenses.private]
+# Packages with `publish = false` (the oracle harness, eqn-physics) are never
+# distributed, so their own license field does not matter.
+ignore = true
+
+[bans]
+# Two versions of one crate are allowed but visible; they bloat the build and
+# are worth removing when a dependency update makes it possible.
+multiple-versions = "warn"
+wildcards = "deny"
+# A wildcard path dependency is how `eqn` names its sibling crates before
+# they have versions; the workspace gives each one, so none should remain.
+allow-wildcard-paths = true
+
+[sources]
+# Every dependency comes from crates.io. A git or alternative registry
+# dependency cannot be published, so none belongs here.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

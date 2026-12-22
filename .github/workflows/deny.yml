@@ -1,0 +1,41 @@
+name: Deny
+
+# Dependency policy: RustSec advisories, yanked crates, licenses, duplicate
+# versions and sources, as configured in `deny.toml`. It runs when a
+# manifest, a lockfile or the policy changes, and every Monday, because a
+# new advisory can land against a dependency that has not changed.
+
+on:
+  push:
+    branches: [main]
+    paths: ["**/Cargo.toml", "**/Cargo.lock", "deny.toml", ".github/workflows/deny.yml"]
+  pull_request:
+    paths: ["**/Cargo.toml", "**/Cargo.lock", "deny.toml", ".github/workflows/deny.yml"]
+  schedule:
+    - cron: "17 21 * * 0" # Monday 06:17 in Seoul
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deny:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        # `advisories` can start failing without any change here, so it is
+        # its own job: a new advisory must not block unrelated pull requests,
+        # but it must be seen. The rest are decided by this repository alone.
+        checks: [advisories, "bans licenses sources"]
+    continue-on-error: ${{ matrix.checks == 'advisories' && github.event_name == 'pull_request' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check ${{ matrix.checks }}
+          # The workspace, then the oracle harness, which has its own lockfile.
+          manifest-path: ./Cargo.toml
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check ${{ matrix.checks }}
+          manifest-path: ./oracle/Cargo.toml
