@@ -186,6 +186,69 @@ impl<R: CommutativeRing> StructureConstants<R> {
     }
 }
 
+/// Constants `d_{abc}` that are symmetric in all three indices, such as those
+/// of the anticommutator of the generators of `\mathfrak{su}(N)`:
+/// `\{T_a, T_b\} = \delta_{ab} / N + \sum_c d_{abc} T_c`.
+///
+/// # See also
+///
+/// [`StructureConstants`] for the alternating constants of the bracket, and
+/// [`GellMann::symmetric_constants`](super::gell_mann::GellMann::symmetric_constants).
+#[derive_where::derive_where(Clone, Debug, Eq, PartialEq; RingElem<R>)]
+pub struct SymmetricConstants<R: CommutativeRing> {
+    dimension: usize,
+    constants: Vec<RingElem<R>>,
+}
+
+impl<R: CommutativeRing> SymmetricConstants<R> {
+    /// The table of rank `dimension` whose constant `d_{abc}` is
+    /// `constant(a, b, c)`.
+    pub fn new(dimension: usize, constant: impl Fn(usize, usize, usize) -> RingElem<R>) -> Self {
+        let mut constants = Vec::with_capacity(dimension.pow(3));
+        for a in 0..dimension {
+            for b in 0..dimension {
+                for c in 0..dimension {
+                    constants.push(constant(a, b, c));
+                }
+            }
+        }
+        Self {
+            dimension,
+            constants,
+        }
+    }
+
+    /// The rank `d`.
+    pub fn dimension(&self) -> usize {
+        self.dimension
+    }
+
+    /// The constant `d_{abc}`, with the indices counted from zero.
+    ///
+    /// # Panics
+    ///
+    /// If an index is not less than the dimension.
+    pub fn constant(&self, a: usize, b: usize, c: usize) -> &RingElem<R> {
+        assert!(
+            a < self.dimension && b < self.dimension && c < self.dimension,
+            "the indices of a constant are below the dimension"
+        );
+        &self.constants[(a * self.dimension + b) * self.dimension + c]
+    }
+
+    /// Whether the constant is unchanged by every permutation of its indices.
+    pub fn is_symmetric(&self) -> bool {
+        (0..self.dimension).all(|a| {
+            (0..self.dimension).all(|b| {
+                (0..self.dimension).all(|c| {
+                    let value = self.constant(a, b, c);
+                    value == self.constant(b, a, c) && value == self.constant(a, c, b)
+                })
+            })
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use eqn_core::set::Z;

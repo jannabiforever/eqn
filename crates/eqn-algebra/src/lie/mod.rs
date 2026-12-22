@@ -102,6 +102,8 @@ use crate::ring::{CommutativeRing, SemiRing};
 
 /// The classical groups `O(N)`, `SO(N)`, `U(N)`, `SU(N)` and their algebras.
 pub mod classical;
+/// The Hermitian generators of `SU(N)` by Gell-Mann.
+pub mod gell_mann;
 /// Structure constants of a Lie algebra with a chosen basis.
 pub mod structure;
 

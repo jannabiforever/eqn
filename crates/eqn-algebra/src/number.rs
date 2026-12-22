@@ -7,7 +7,8 @@ use eqn_core::quotient::{Congruence, NormalForm, Quotient};
 use eqn_core::set::{N, Z};
 use num_integer::Integer;
 
-use crate::field::fraction::{Frac, FracAdd, FracMul};
+use crate::field::SquareRoot;
+use crate::field::fraction::{Frac, FracAdd, FracMul, Fraction};
 use crate::ring::domain::{
     EuclideanDomain, Factorization, IntegralDomain, ResidueSystem, UniqueFactorizationDomain,
 };
@@ -32,6 +33,20 @@ pub type QAdd = FracAdd<(ZAdd, ZMul)>;
 
 /// Multiplication of rational numbers.
 pub type QMul = FracMul<(ZAdd, ZMul)>;
+
+/// The square root of a rational number that is the square of one.
+impl SquareRoot for Q {
+    fn square_root(&self) -> Option<Q> {
+        let fraction = self.clone().into_representative();
+        let (numerator, denominator) = (fraction.numerator(), fraction.denominator());
+        if *numerator < Z::from(0) {
+            return None;
+        }
+        let (n, d) = (numerator.sqrt(), denominator.sqrt());
+        (&n * &n == *numerator && &d * &d == *denominator)
+            .then(|| Quotient::new(Fraction::new(n, d)))
+    }
+}
 
 /// Addition of integers.
 #[derive(BinaryOperator)]

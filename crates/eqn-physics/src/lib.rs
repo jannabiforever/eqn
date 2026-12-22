@@ -117,12 +117,14 @@
 //!
 //! # See also
 //!
-//! [`lorentz`] for spacetime, [`dirac`] and [`spinor`] for the gamma
-//! matrices and the columns they act on, [`mechanics`] for phase space and
-//! configuration space, and [`thermodynamics`] for state functions.
+//! [`color`] for the colour algebra of QCD, [`lorentz`] for spacetime,
+//! [`dirac`] and [`spinor`] for the gamma matrices and the columns they act on,
+//! [`mechanics`] for phase space and configuration space, and
+//! [`thermodynamics`] for state functions.
 
 #![warn(missing_docs)]
 
+pub mod color;
 /// The Dirac algebra: gamma matrices in the Dirac representation.
 pub mod dirac;
 /// Minkowski space.
