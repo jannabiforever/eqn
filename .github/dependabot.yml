@@ -1,0 +1,50 @@
+# Dependabot keeps three things current: the Cargo dependencies of the
+# workspace and of the oracle harness outside it, and the GitHub Actions the
+# workflows use. `verified/` pins exact Verus crate versions by hand (see
+# `.github/workflows/verus.yml`), so Dependabot leaves it alone.
+#
+# Security updates open as soon as an advisory lands. The version updates
+# below arrive once a week, grouped so that a week produces one pull request
+# per ecosystem instead of one per crate.
+#
+# A Dependabot PR that edits `Cargo.toml` trips the `Changeset` check, and
+# the `no changeset` label it carries skips that check. Remove the label and
+# add a change file if a bump changes what users of the crates see.
+
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Seoul
+    groups:
+      cargo:
+        patterns: ["*"]
+    labels: [dependencies, "no changeset"]
+
+  - package-ecosystem: cargo
+    directory: /oracle
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Seoul
+    groups:
+      cargo-oracle:
+        patterns: ["*"]
+    labels: [dependencies, "no changeset"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Asia/Seoul
+    groups:
+      actions:
+        patterns: ["*"]
+    labels: [dependencies, "no changeset"]

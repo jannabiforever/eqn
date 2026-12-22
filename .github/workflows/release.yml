@@ -23,8 +23,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The API check compares with the previous tag.
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-semver-checks
       - name: Tag matches the workspace version
         run: |
           version=$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n1)
@@ -35,6 +41,8 @@ jobs:
       - name: CHANGELOG.md has an entry for this version
         run: grep -q "^## ${GITHUB_REF_NAME#v} " CHANGELOG.md
       - run: cargo test --workspace
+      - name: Stable crates break their API only in a breaking release
+        run: scripts/check-semver.sh release "$(git describe --tags --abbrev=0 --match 'v*' HEAD^)"
       - run: scripts/check-fresh-consumers.sh
       - run: cargo publish --workspace --dry-run
 
