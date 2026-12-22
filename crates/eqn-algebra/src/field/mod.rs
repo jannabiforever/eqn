@@ -92,6 +92,42 @@ where
 {
 }
 
+/// A set whose elements can have square roots, and a rule for finding them.
+///
+/// # Mental model
+///
+/// The question "is there an element whose square is this one" asked of a
+/// set that may not have an answer: the rationals have `9/4` but not
+/// `2`'s root, the real algebraic numbers have both. An ordered set returns
+/// the nonnegative root, so the answer is one element, not two.
+///
+/// # Why this shape
+///
+/// Square roots are not field operations, and a field that lacks them is
+/// no worse a field. A construction that needs a root, such as a
+/// normalized basis of a Lie algebra, asks for this trait of the elements
+/// of its field and gets `None` where the root is missing, instead of an
+/// approximation. The trait is on the set, not on the field structure,
+/// because the set is a type of its own that its own crate can implement
+/// it for.
+///
+/// # Examples
+///
+/// ```
+/// use eqn_algebra::field::SquareRoot;
+/// use eqn_algebra::number::Q;
+///
+/// let q = |text: &str| text.parse::<Q>().unwrap();
+/// assert_eq!(q("9/4").square_root(), Some(q("3/2")));
+/// assert_eq!(q("2").square_root(), None);
+/// assert_eq!(q("-1").square_root(), None);
+/// ```
+pub trait SquareRoot: Sized {
+    /// A square root of the element, the nonnegative one in an ordered set,
+    /// or `None` when the set has none.
+    fn square_root(&self) -> Option<Self>;
+}
+
 /// A field equipped with a chosen base-field algebra structure.
 pub trait FieldExtension: Field + Algebra<Scalars = Self::BaseField> {
     /// The field this one extends.

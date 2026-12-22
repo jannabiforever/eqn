@@ -87,8 +87,8 @@ use std::fmt;
 use std::ops::{Add, Mul, Neg};
 use std::str::FromStr;
 
-use eqn_algebra::field::Field;
 use eqn_algebra::field::fraction::{Frac, Fraction, FractionField};
+use eqn_algebra::field::{Field, SquareRoot};
 use eqn_algebra::number::{Q, QAdd, QMul, ZAdd, ZMul};
 use eqn_algebra::ring::domain::UniqueFactorizationDomain;
 use eqn_algebra::ring::{Ring, SemiRing};
@@ -870,6 +870,14 @@ pub struct RealAlgebraicMul;
 
 /// The field of real algebraic numbers.
 pub type RealAlgebraicNumbers = (RealAlgebraicAdd, RealAlgebraicMul);
+
+/// The nonnegative square root of a nonnegative real algebraic number, which
+/// is again real algebraic.
+impl SquareRoot for RealAlgebraic {
+    fn square_root(&self) -> Option<RealAlgebraic> {
+        RealAlgebraic::square_root(self)
+    }
+}
 
 #[cfg(test)]
 mod tests {
