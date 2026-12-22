@@ -66,8 +66,11 @@ impl EuclideanDomain for (ZAdd, ZMul) {
     }
 
     fn div_rem(a: Z, b: &Z) -> (Z, Z) {
-        let remainder = &a % b;
-        (a / b, remainder)
+        Integer::div_rem(&a, b)
+    }
+
+    fn fast_gcd(a: Z, b: Z) -> Z {
+        Integer::gcd(&a, &b)
     }
 
     fn remainder(a: Z, b: &Z) -> Z {
@@ -289,6 +292,25 @@ mod tests {
                 let (quotient, remainder) = Integers::div_rem(a.clone(), &b);
                 assert_eq!(Integers::quotient(a.clone(), &b), quotient);
                 assert_eq!(Integers::remainder(a.clone(), &b), remainder);
+            }
+        }
+    }
+
+    #[test]
+    fn integer_gcd_agrees_with_repeated_division() {
+        type Integers = (ZAdd, ZMul);
+        for a in integers() {
+            for b in integers() {
+                let (mut x, mut y) = (a.clone(), b.clone());
+                while y != Z::ZERO {
+                    let remainder = &x % &y;
+                    x = y;
+                    y = remainder;
+                }
+                assert_eq!(
+                    Integers::fast_gcd(a.clone(), b.clone()),
+                    Integers::normalize(x)
+                );
             }
         }
     }
