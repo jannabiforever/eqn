@@ -52,6 +52,10 @@ impl IntegralDomain for (ZAdd, ZMul) {
             Z::from(1)
         }
     }
+
+    fn normalize(a: Z) -> Z {
+        if a < Z::ZERO { -a } else { a }
+    }
 }
 
 /// The integers are Euclidean with the absolute value as their norm, and
@@ -64,6 +68,14 @@ impl EuclideanDomain for (ZAdd, ZMul) {
     fn div_rem(a: Z, b: &Z) -> (Z, Z) {
         let remainder = &a % b;
         (a / b, remainder)
+    }
+
+    fn remainder(a: Z, b: &Z) -> Z {
+        a % b
+    }
+
+    fn quotient(a: Z, b: &Z) -> Z {
+        a / b
     }
 }
 
@@ -263,6 +275,22 @@ mod tests {
             Z::from(2).pow(100),
             -Z::from(3).pow(80),
         ]
+    }
+
+    #[test]
+    fn integer_remainder_quotient_and_normalization_agree_with_their_definitions() {
+        type Integers = (ZAdd, ZMul);
+        for a in integers() {
+            assert_eq!(
+                Integers::normalize(a.clone()),
+                ZMul::apply(Integers::normal_unit(&a), a.clone())
+            );
+            for b in integers().into_iter().filter(|b| *b != Z::ZERO) {
+                let (quotient, remainder) = Integers::div_rem(a.clone(), &b);
+                assert_eq!(Integers::quotient(a.clone(), &b), quotient);
+                assert_eq!(Integers::remainder(a.clone(), &b), remainder);
+            }
+        }
     }
 
     fn rationals() -> [Q; 5] {

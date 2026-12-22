@@ -246,6 +246,9 @@ impl<R: GcdDomain> NormalForm<Fraction<R>> for LowestTerms<R> {
         let numerator = R::divide_exactly(numerator, &divisor);
         let denominator = R::divide_exactly(denominator, &divisor);
         let unit = R::normal_unit(&denominator);
+        if unit == R::one() {
+            return Fraction::new(numerator, denominator);
+        }
         Fraction::new(
             R::multiply(unit.clone(), numerator),
             R::multiply(unit, denominator),
