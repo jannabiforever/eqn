@@ -178,13 +178,53 @@ impl<R: SemiRing> Matrix<R> {
     /// # Panics
     ///
     /// If the rows do not all have the same length.
+    /// [`Self::checked_from_rows`] returns `None` instead.
     pub fn from_rows(rows: Vec<Vec<RingElem<R>>>) -> Self {
+        Self::checked_from_rows(rows).expect("the rows of a matrix have one length")
+    }
+
+    /// The matrix with the given rows, or `None` if the rows do not all have
+    /// the same length.
+    pub fn checked_from_rows(rows: Vec<Vec<RingElem<R>>>) -> Option<Self> {
         let cols = rows.first().map_or(0, Vec::len);
-        assert!(
-            rows.iter().all(|row| row.len() == cols),
-            "the rows of a matrix have one length"
-        );
-        Self { cols, rows }
+        rows.iter()
+            .all(|row| row.len() == cols)
+            .then_some(Self { cols, rows })
+    }
+
+    /// The sum `self + other`, or `None` if the two matrices differ in shape.
+    pub fn checked_add(self, other: Self) -> Option<Self> {
+        (self.row_count() == other.row_count() && self.cols == other.cols).then(|| Self {
+            cols: self.cols,
+            rows: self
+                .rows
+                .into_iter()
+                .zip(other.rows)
+                .map(|(a, b)| a.into_iter().zip(b).map(|(a, b)| R::add(a, b)).collect())
+                .collect(),
+        })
+    }
+
+    /// The product `self \cdot other`, or `None` if `self` has a number of
+    /// columns other than the number of rows of `other`.
+    pub fn checked_mul(&self, other: &Self) -> Option<Self> {
+        (self.cols == other.row_count()).then(|| Self {
+            cols: other.cols,
+            rows: self
+                .rows
+                .iter()
+                .map(|row| {
+                    (0..other.cols)
+                        .map(|j| {
+                            row.iter()
+                                .zip(&other.rows)
+                                .map(|(a, other_row)| R::multiply(a.clone(), other_row[j].clone()))
+                                .fold(R::zero(), R::add)
+                        })
+                        .collect()
+                })
+                .collect(),
+        })
     }
 
     /// The `rows \times cols` matrix whose entries are all zero.
@@ -257,13 +297,16 @@ impl<R: SemiRing> Matrix<R> {
     /// # Panics
     ///
     /// If the two matrices differ in their number of rows.
+    /// [`Self::checked_augment`] returns `None` instead.
     pub fn augment(self, right: Self) -> Self {
-        assert_eq!(
-            self.row_count(),
-            right.row_count(),
-            "blocks side by side have the same number of rows"
-        );
-        Self {
+        self.checked_augment(right)
+            .expect("blocks side by side have the same number of rows")
+    }
+
+    /// The block matrix `(self | right)`, or `None` if the two matrices
+    /// differ in their number of rows.
+    pub fn checked_augment(self, right: Self) -> Option<Self> {
+        (self.row_count() == right.row_count()).then(|| Self {
             cols: self.cols + right.cols,
             rows: self
                 .rows
@@ -274,7 +317,7 @@ impl<R: SemiRing> Matrix<R> {
                     left
                 })
                 .collect(),
-        }
+        })
     }
 
     /// Exchanges rows `i` and `j`.
@@ -400,24 +443,14 @@ impl<F: Field> Matrix<F> {
 ///
 /// # Panics
 ///
-/// If the two matrices differ in shape.
+/// If the two matrices differ in shape. [`Matrix::checked_add`] returns
+/// `None` instead.
 impl<R: SemiRing> std::ops::Add for Matrix<R> {
     type Output = Self;
 
     fn add(self, other: Self) -> Self {
-        assert!(
-            self.row_count() == other.row_count() && self.cols == other.cols,
-            "matrices that are added have the same shape"
-        );
-        Self {
-            cols: self.cols,
-            rows: self
-                .rows
-                .into_iter()
-                .zip(other.rows)
-                .map(|(a, b)| a.into_iter().zip(b).map(|(a, b)| R::add(a, b)).collect())
-                .collect(),
-        }
+        self.checked_add(other)
+            .expect("matrices that are added have the same shape")
     }
 }
 
@@ -426,33 +459,13 @@ impl<R: SemiRing> std::ops::Add for Matrix<R> {
 /// # Panics
 ///
 /// If `self` has a number of columns other than the number of rows of
-/// `other`.
+/// `other`. [`Matrix::checked_mul`] returns `None` instead.
 impl<R: SemiRing> std::ops::Mul for &Matrix<R> {
     type Output = Matrix<R>;
 
     fn mul(self, other: Self) -> Matrix<R> {
-        assert_eq!(
-            self.cols,
-            other.row_count(),
-            "a product needs as many columns on the left as rows on the right"
-        );
-        Matrix {
-            cols: other.cols,
-            rows: self
-                .rows
-                .iter()
-                .map(|row| {
-                    (0..other.cols)
-                        .map(|j| {
-                            row.iter()
-                                .zip(&other.rows)
-                                .map(|(a, other_row)| R::multiply(a.clone(), other_row[j].clone()))
-                                .fold(R::zero(), R::add)
-                        })
-                        .collect()
-                })
-                .collect(),
-        }
+        self.checked_mul(other)
+            .expect("a product needs as many columns on the left as rows on the right")
     }
 }
 
@@ -633,6 +646,29 @@ mod tests {
         assert_eq!(
             Matrix::<Rationals>::identity(3).kernel(),
             Vec::<Vec<_>>::new()
+        );
+    }
+
+    #[test]
+    fn checked_matrix_operations_reject_mismatched_shapes() {
+        let a = matrix(&[[1, 2], [3, 4]]);
+        let row = matrix(&[[1, 2]]);
+
+        assert_eq!(
+            M::checked_from_rows(vec![vec![], vec![]]).map(|m| m.col_count()),
+            Some(0)
+        );
+        assert_eq!(a.clone().checked_add(row.clone()), None);
+        assert_eq!(
+            a.clone().checked_add(a.clone()),
+            Some(a.clone() + a.clone())
+        );
+        assert_eq!(row.checked_mul(&row), None);
+        assert_eq!(row.checked_mul(&a), Some(&row * &a));
+        assert_eq!(a.clone().checked_augment(row), None);
+        assert_eq!(
+            a.clone().checked_augment(a.clone()),
+            Some(a.clone().augment(a))
         );
     }
 }

@@ -566,13 +566,16 @@ impl PolynomialCongruence {
     ///
     /// # Panics
     ///
-    /// Panics if `modulus` is not positive.
+    /// Panics if `modulus` is not positive. [`Self::checked_new`] returns
+    /// `None` instead.
     pub fn new(equation: Equation<RingExpr<(ZAdd, ZMul)>>, modulus: Z) -> Self {
-        assert!(
-            modulus >= Z::from(1),
-            "the modulus of a congruence is positive"
-        );
-        Self { equation, modulus }
+        Self::checked_new(equation, modulus).expect("the modulus of a congruence is positive")
+    }
+
+    /// The congruence that `equation` holds modulo `modulus`, or `None` if
+    /// `modulus` is not positive.
+    pub fn checked_new(equation: Equation<RingExpr<(ZAdd, ZMul)>>, modulus: Z) -> Option<Self> {
+        (modulus >= Z::from(1)).then_some(Self { equation, modulus })
     }
 
     /// The two sides, as an equation between integer expressions.
@@ -760,21 +763,27 @@ impl ResidueClasses {
     ///
     /// # Panics
     ///
-    /// Panics if `modulus` is not positive.
+    /// Panics if `modulus` is not positive. [`Self::checked_new`] returns
+    /// `None` instead.
     pub fn new(modulus: Z, residues: impl IntoIterator<Item = Z>) -> Self {
-        assert!(
-            modulus >= Z::from(1),
-            "the modulus of a residue class is positive"
-        );
+        Self::checked_new(modulus, residues).expect("the modulus of a residue class is positive")
+    }
+
+    /// The integers congruent to one of `residues` modulo `modulus`, or
+    /// `None` if `modulus` is not positive.
+    pub fn checked_new(modulus: Z, residues: impl IntoIterator<Item = Z>) -> Option<Self> {
+        if modulus < Z::from(1) {
+            return None;
+        }
         let mut residues: BTreeSet<Z> = residues
             .into_iter()
             .map(|residue| residue.mod_floor(&modulus))
             .collect();
         if residues.is_empty() {
-            return Self {
+            return Some(Self {
                 modulus: Z::from(1),
                 residues: Vec::new(),
-            };
+            });
         }
         // NOTE: the translations that preserve the set form a subgroup of
         // `\mathbb{Z} / n\mathbb{Z}`. The set is a union of its cosets, so
@@ -806,10 +815,10 @@ impl ResidueClasses {
                 }
             }
         }
-        Self {
+        Some(Self {
             modulus,
             residues: residues.into_iter().collect(),
-        }
+        })
     }
 
     /// Every integer.
@@ -1328,5 +1337,17 @@ mod tests {
             system.clone().solve_for(&unknown()),
             CongruenceSolutionSet::Condition(system)
         );
+    }
+
+    #[test]
+    fn a_nonpositive_modulus_is_not_a_checked_congruence_or_residue_class() {
+        assert!(ResidueClasses::checked_new(Z::from(0), [Z::from(1)]).is_none());
+        assert!(ResidueClasses::checked_new(Z::from(-3), [Z::from(1)]).is_none());
+        assert_eq!(
+            ResidueClasses::checked_new(Z::from(6), [Z::from(1), Z::from(4)]),
+            Some(ResidueClasses::new(Z::from(6), [Z::from(1), Z::from(4)]))
+        );
+        let equation = "x = 1".parse().unwrap();
+        assert!(PolynomialCongruence::checked_new(equation, Z::from(0)).is_none());
     }
 }

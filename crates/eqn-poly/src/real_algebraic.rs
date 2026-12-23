@@ -563,12 +563,20 @@ impl RealAlgebraic {
     ///
     /// # Panics
     ///
-    /// Panics if `self` is zero.
+    /// Panics if `self` is zero. [`Self::checked_reciprocal`] returns `None`
+    /// instead.
     pub fn reciprocal(self) -> Self {
-        assert!(self != Self::zero(), "zero has no reciprocal");
+        self.checked_reciprocal().expect("zero has no reciprocal")
+    }
+
+    /// `1 / self`, or `None` if `self` is zero.
+    pub fn checked_reciprocal(self) -> Option<Self> {
+        if self == Self::zero() {
+            return None;
+        }
         let reversed = self.minimal.coefficients().iter().rev().cloned().collect();
         let f = Univariate::new(reversed).monic();
-        Self::selected(&f, vec![self.enclosure()], |e| {
+        Some(Self::selected(&f, vec![self.enclosure()], |e| {
             // NOTE: the reciprocal is monotone on an interval away from
             // zero.
             let apart = Enclosure::sign(&e[0].lower) == Enclosure::sign(&e[0].upper)
@@ -579,7 +587,7 @@ impl RealAlgebraic {
                     Rationals::invert(e[0].lower.clone()),
                 )
             })
-        })
+        }))
     }
 }
 
@@ -1251,5 +1259,12 @@ mod tests {
         assert_eq!(rational(-1, 1).square_root(), None);
         let negative = RealAlgebraic::roots_of(&over_q("x^2 - 2")).remove(0);
         assert_eq!(negative.square_root(), None);
+    }
+
+    #[test]
+    fn zero_has_no_checked_reciprocal() {
+        assert_eq!(RealAlgebraic::zero().checked_reciprocal(), None);
+        let two = rational(2, 1);
+        assert_eq!(two.clone().checked_reciprocal(), Some(two.reciprocal()));
     }
 }

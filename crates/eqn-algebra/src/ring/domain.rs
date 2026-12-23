@@ -222,6 +222,11 @@ pub trait UniqueFactorizationDomain: GcdDomain {
     ///
     /// May panic if `a` is zero.
     fn factor(a: RingElem<Self>) -> Factorization<Self>;
+
+    /// The factorization of `a`, or `None` if `a` is zero.
+    fn checked_factor(a: RingElem<Self>) -> Option<Factorization<Self>> {
+        (a != Self::zero()).then(|| Self::factor(a))
+    }
 }
 
 /// A field is a unique factorization domain with no irreducibles: every
@@ -660,5 +665,13 @@ mod tests {
             assert!(factorization.factors.is_empty());
             assert_eq!(factorization.unit, a);
         }
+    }
+
+    #[test]
+    fn zero_has_no_checked_factorization_in_the_integers_or_a_field() {
+        assert!(Integers::checked_factor(Z::from(0)).is_none());
+        assert!(Integers::checked_factor(Z::from(12)).is_some());
+        assert!(F5::checked_factor(Fp::new(0)).is_none());
+        assert!(F5::checked_factor(Fp::new(3)).is_some());
     }
 }

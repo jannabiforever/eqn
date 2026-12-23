@@ -232,10 +232,16 @@ impl<const P: u64> Fp<P> {
     ///
     /// # Panics
     ///
-    /// Panics if `self` is zero.
+    /// Panics if `self` is zero. [`Self::checked_inverse`] returns `None`
+    /// instead.
     pub fn inverse(self) -> Self {
-        assert!(!self.is_zero(), "zero has no multiplicative inverse");
-        self.pow(P - 2)
+        self.checked_inverse()
+            .expect("zero has no multiplicative inverse")
+    }
+
+    /// The multiplicative inverse of `self`, or `None` if `self` is zero.
+    pub fn checked_inverse(self) -> Option<Self> {
+        (!self.is_zero()).then(|| self.pow(P - 2))
     }
 
     fn product(self, rhs: Self) -> Self {
@@ -413,5 +419,15 @@ mod tests {
 
         assert_eq!(F5::zero(), E::zero());
         assert_eq!(F5::one(), E::one());
+    }
+
+    #[test]
+    fn only_zero_has_no_checked_inverse() {
+        assert_eq!(Fp::<7>::zero().checked_inverse(), None);
+        for value in 1..7u64 {
+            let residue = Fp::<7>::new(value);
+            assert_eq!(residue.checked_inverse(), Some(residue.inverse()));
+            assert_eq!(residue * residue.inverse(), Fp::<7>::one());
+        }
     }
 }

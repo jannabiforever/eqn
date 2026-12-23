@@ -29,13 +29,18 @@ impl<R: IntegralDomain> Fraction<R> {
     ///
     /// # Panics
     ///
-    /// Panics if `denominator` is zero.
+    /// Panics if `denominator` is zero. [`Self::checked_new`] returns `None`
+    /// instead.
     pub fn new(numerator: RingElem<R>, denominator: RingElem<R>) -> Self {
-        assert!(denominator != R::zero(), "denominator is zero");
-        Self {
+        Self::checked_new(numerator, denominator).expect("denominator is zero")
+    }
+
+    /// `numerator / denominator`, or `None` if `denominator` is zero.
+    pub fn checked_new(numerator: RingElem<R>, denominator: RingElem<R>) -> Option<Self> {
+        (denominator != R::zero()).then_some(Self {
             numerator,
             denominator,
-        }
+        })
     }
 
     /// `element / 1`.
@@ -495,5 +500,17 @@ mod tests {
                 Rationals::multiply(inclusion.map(a), inclusion.map(b))
             );
         }
+    }
+
+    #[test]
+    fn a_fraction_with_zero_denominator_is_not_checked_new() {
+        assert_eq!(
+            Fraction::<Integers>::checked_new(Z::from(3), Z::from(0)),
+            None
+        );
+        assert_eq!(
+            Fraction::<Integers>::checked_new(Z::from(3), Z::from(-2)),
+            Some(fraction(3, -2))
+        );
     }
 }
