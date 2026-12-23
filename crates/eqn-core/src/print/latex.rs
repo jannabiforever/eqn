@@ -144,7 +144,7 @@ impl LatexPrinter {
 
     /// The denominator factor a numerator factor stands for, if it is a
     /// reciprocal or a negative power: `1/y` and `y^{-1}` give `y`.
-    fn denominator_factor(factor: &Math) -> Option<Math> {
+    pub(super) fn denominator_factor(factor: &Math) -> Option<Math> {
         match factor {
             Math::Reciprocal(inner) => Some((**inner).clone()),
             Math::Power(base, exponent) => match exponent.as_ref() {

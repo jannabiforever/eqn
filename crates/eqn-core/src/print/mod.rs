@@ -9,7 +9,11 @@ pub mod latex;
 #[cfg(feature = "jupyter")]
 pub mod jupyter;
 
+/// Unicode text, in a configurable style.
+pub mod unicode;
+
 use latex::LatexPrinter;
+use unicode::UnicodePrinter;
 
 // ================================================================================
 // Precedence
@@ -362,6 +366,14 @@ pub trait ToMath {
     /// [`LatexPrinter`].
     fn latex(&self) -> Printed<'static, LatexPrinter> {
         self.printed_with(&LatexPrinter::DEFAULT)
+    }
+
+    /// The value as Unicode text in the default style, SymPy's
+    /// `pprint(expr)` on one line: `expr.unicode().to_string()`. For another
+    /// style, use [`printed_with`](Self::printed_with) and a configured
+    /// [`UnicodePrinter`].
+    fn unicode(&self) -> Printed<'static, UnicodePrinter> {
+        self.printed_with(&UnicodePrinter::DEFAULT)
     }
 }
 
