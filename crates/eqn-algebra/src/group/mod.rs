@@ -1,3 +1,4 @@
+use eqn_core::evaluate::Evaluate;
 use eqn_core::op::{BinaryOperator, Commutative, Inverse};
 use eqn_core::rewriter::Expression;
 use eqn_core::set::Set;
@@ -169,6 +170,49 @@ pub enum GroupExpr<G: Group> {
 impl<D: Set, G: Group<Domain = D>> From<Symbol<D>> for GroupExpr<G> {
     fn from(value: Symbol<D>) -> Self {
         Self::Symbol(value)
+    }
+}
+
+/// Evaluation by the group's operation and inverse: powers of a constant are
+/// repeated products of it, or of its inverse for a negative exponent.
+impl<G: Group> Evaluate for GroupExpr<G> {
+    fn constant(value: G::Domain) -> Self {
+        Self::Const(value)
+    }
+
+    fn as_constant(&self) -> Option<&G::Domain> {
+        match self {
+            Self::Const(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    fn fold_node(&mut self) {
+        let folded = match self {
+            Self::Const(_) | Self::Symbol(_) => None,
+            Self::Inv(inner) => inner
+                .as_constant()
+                .map(|value| Self::Const(G::inverse(value.clone()))),
+            Self::Pow { base, exponent } => base
+                .as_constant()
+                .map(|value| Self::pow_constant(value.clone(), *exponent)),
+            Self::Op(operands) => operands
+                .iter()
+                .map(Self::as_constant)
+                .collect::<Option<Vec<_>>>()
+                .map(|values| {
+                    Self::Const(
+                        values
+                            .into_iter()
+                            .cloned()
+                            .reduce(G::apply)
+                            .unwrap_or_else(G::identity),
+                    )
+                }),
+        };
+        if let Some(folded) = folded {
+            *self = folded;
+        }
     }
 }
 

@@ -1,3 +1,4 @@
+use eqn_core::evaluate::Evaluate;
 use eqn_core::op::{Associative, BinaryOperator, Identity};
 use eqn_core::rewriter::Expression;
 use eqn_core::set::Set;
@@ -183,5 +184,37 @@ impl<M: Monoid> Expression for MonoidExpr<M> {
 impl<D: Set, M: Monoid<Domain = D>> From<Symbol<D>> for MonoidExpr<M> {
     fn from(value: Symbol<D>) -> Self {
         Self::Symbol(value)
+    }
+}
+
+/// Evaluation by the monoid's operation: a product of constants is the
+/// constant product, and the empty product is the identity.
+impl<M: Monoid> Evaluate for MonoidExpr<M> {
+    fn constant(value: M::Domain) -> Self {
+        Self::Const(value)
+    }
+
+    fn as_constant(&self) -> Option<&M::Domain> {
+        match self {
+            Self::Const(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    fn fold_node(&mut self) {
+        let Self::Op(operands) = self else { return };
+        let Some(values) = operands
+            .iter()
+            .map(Self::as_constant)
+            .collect::<Option<Vec<_>>>()
+        else {
+            return;
+        };
+        let product = values
+            .into_iter()
+            .cloned()
+            .reduce(M::apply)
+            .unwrap_or_else(M::identity);
+        *self = Self::Const(product);
     }
 }

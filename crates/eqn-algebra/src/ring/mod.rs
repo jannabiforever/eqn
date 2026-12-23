@@ -1,5 +1,6 @@
 use std::num::NonZeroUsize;
 
+use eqn_core::evaluate::Evaluate;
 use eqn_core::op::{Associative, BinaryOperator, Commutative, Idempotent, Identity, Inverse};
 use eqn_core::rewriter::Expression;
 use eqn_core::set::Set;
@@ -311,12 +312,110 @@ impl<D: Set, SR: SemiRing<Domain = D>> From<Symbol<D>> for SemiRingExpr<SR> {
     }
 }
 
+impl<SR: SemiRing> SemiRingExpr<SR> {
+    /// `base^{exponent}` as an element, by repeated squaring.
+    fn constant_power(base: SR::Domain, exponent: NonZeroUsize) -> SR::Domain {
+        let mut exponent = exponent.get();
+        let mut base = base;
+        let mut value: Option<SR::Domain> = None;
+        loop {
+            if exponent % 2 == 1 {
+                value = Some(match value {
+                    Some(value) => SR::multiply(value, base.clone()),
+                    None => base.clone(),
+                });
+            }
+            exponent /= 2;
+            if exponent == 0 {
+                return value.expect("a positive exponent has a set bit");
+            }
+            base = SR::multiply(base.clone(), base);
+        }
+    }
+}
+
+/// Evaluation by the semiring's two operations: sums and products of
+/// constants are the constant sums and products, the empty sum is zero and
+/// the empty product is one.
+impl<SR: SemiRing> Evaluate for SemiRingExpr<SR> {
+    fn constant(value: SR::Domain) -> Self {
+        Self::Const(value)
+    }
+
+    fn as_constant(&self) -> Option<&SR::Domain> {
+        match self {
+            Self::Const(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    fn fold_node(&mut self) {
+        let folded = match self {
+            Self::Const(_) | Self::Symbol(_) => None,
+            Self::Add(operands) => operands
+                .iter()
+                .map(Self::as_constant)
+                .collect::<Option<Vec<_>>>()
+                .map(|values| {
+                    values
+                        .into_iter()
+                        .cloned()
+                        .reduce(SR::add)
+                        .unwrap_or_else(SR::zero)
+                }),
+            Self::Mul(operands) => operands
+                .iter()
+                .map(Self::as_constant)
+                .collect::<Option<Vec<_>>>()
+                .map(|values| {
+                    values
+                        .into_iter()
+                        .cloned()
+                        .reduce(SR::multiply)
+                        .unwrap_or_else(SR::one)
+                }),
+            Self::Pow { base, exponent } => base
+                .as_constant()
+                .map(|value| Self::constant_power(value.clone(), *exponent)),
+        };
+        if let Some(value) = folded {
+            *self = Self::Const(value);
+        }
+    }
+}
+
 // ================================================================================
 // Ring expressions
 // ================================================================================
 
 /// An expression tree over a ring; `Neg` is the additive inverse, which is
 /// what distinguishes it from [`SemiRingExpr`].
+///
+/// # Examples
+///
+/// Giving values to the symbols folds the tree to an element of the ring,
+/// with the ring's own operations. A symbol left out stays, and what is left
+/// of the expression comes back instead:
+///
+/// ```
+/// use eqn_algebra::number::{ZAdd, ZMul};
+/// use eqn_algebra::ring::RingExpr;
+/// use eqn_core::evaluate::{Assignment, Evaluate};
+/// use eqn_core::set::Z;
+/// use eqn_core::symbol::Symbol;
+///
+/// type Expr = RingExpr<(ZAdd, ZMul)>;
+///
+/// let expr = "x^2 - 3*x*y".parse::<Expr>().unwrap();
+///
+/// let values = Assignment::from([("x", Z::from(2)), ("y", Z::from(5))]);
+/// assert_eq!(expr.evaluate(&values), Ok(Z::from(-26)));
+///
+/// let error = expr
+///     .evaluate(&Assignment::from([("x", Z::from(2))]))
+///     .unwrap_err();
+/// assert_eq!(error.unassigned(), [Symbol::new("y")].iter().collect());
+/// ```
 #[derive_where::derive_where(Clone, Debug, Eq, PartialEq)]
 pub enum RingExpr<R: Ring> {
     /// An element of the ring.
@@ -368,6 +467,56 @@ impl<R: Ring> Expression for RingExpr<R> {
 impl<R: Ring> From<Symbol<R::Domain>> for RingExpr<R> {
     fn from(sym: Symbol<R::Domain>) -> Self {
         Self::Symbol(sym)
+    }
+}
+
+/// Evaluation by the ring's operations: as for a semiring, and a negation
+/// of a constant is its additive inverse.
+impl<R: Ring> Evaluate for RingExpr<R> {
+    fn constant(value: R::Domain) -> Self {
+        Self::Const(value)
+    }
+
+    fn as_constant(&self) -> Option<&R::Domain> {
+        match self {
+            Self::Const(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    fn fold_node(&mut self) {
+        let folded = match self {
+            Self::Const(_) | Self::Symbol(_) => None,
+            Self::Neg(inner) => inner.as_constant().map(|value| R::negate(value.clone())),
+            Self::Add(operands) => operands
+                .iter()
+                .map(Self::as_constant)
+                .collect::<Option<Vec<_>>>()
+                .map(|values| {
+                    values
+                        .into_iter()
+                        .cloned()
+                        .reduce(R::add)
+                        .unwrap_or_else(R::zero)
+                }),
+            Self::Mul(operands) => operands
+                .iter()
+                .map(Self::as_constant)
+                .collect::<Option<Vec<_>>>()
+                .map(|values| {
+                    values
+                        .into_iter()
+                        .cloned()
+                        .reduce(R::multiply)
+                        .unwrap_or_else(R::one)
+                }),
+            Self::Pow { base, exponent } => base
+                .as_constant()
+                .map(|value| SemiRingExpr::<R>::constant_power(value.clone(), *exponent)),
+        };
+        if let Some(value) = folded {
+            *self = Self::Const(value);
+        }
     }
 }
 
