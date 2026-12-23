@@ -270,6 +270,30 @@ impl<R: IntegralDomain> Polynomial<R> {
     }
 }
 
+impl<R: GcdDomain> PolynomialRing<R> {
+    /// The gcd of two polynomials in one symbol whose coefficients are
+    /// constants, by the algorithm `R` has for polynomials over itself, if
+    /// it has one.
+    fn constant_gcd(
+        a: &Univariate<PolynomialRing<R>>,
+        b: &Univariate<PolynomialRing<R>>,
+    ) -> Option<Univariate<PolynomialRing<R>>> {
+        let constants = |p: &Univariate<PolynomialRing<R>>| -> Vec<RingElem<R>> {
+            p.coefficients()
+                .iter()
+                .map(|c| c.constant.clone())
+                .collect()
+        };
+        if a.is_zero() || b.is_zero() {
+            return None;
+        }
+        let gcd = R::polynomial_gcd(&constants(a), &constants(b))?;
+        Some(Univariate::new(
+            gcd.into_iter().map(Polynomial::constant).collect(),
+        ))
+    }
+}
+
 impl<R: GcdDomain> Polynomial<R> {
     /// The resultant of `self` and `other` as polynomials in `s`, with
     /// coefficients polynomials in the other symbols: `s` is eliminated.
@@ -295,7 +319,12 @@ impl<R: GcdDomain> GcdDomain for PolynomialRing<R> {
         let symbols = &a.symbols() | &b.symbols();
         let gcd = match symbols.first() {
             None => Polynomial::constant(R::gcd(a.constant, b.constant)),
-            Some(s) => Polynomial::from_symbol(a.in_symbol(s).subresultant_gcd(b.in_symbol(s)), s),
+            Some(s) => {
+                let in_one_symbol = symbols.len() == 1;
+                let (a, b) = (a.in_symbol(s), b.in_symbol(s));
+                let fast = in_one_symbol.then(|| Self::constant_gcd(&a, &b)).flatten();
+                Polynomial::from_symbol(fast.unwrap_or_else(|| a.subresultant_gcd(b)), s)
+            }
         };
         Self::normalize(gcd)
     }
@@ -444,6 +473,62 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Polynomials of higher degree with coefficients far beyond a machine
+    /// word, and leading coefficients that a prime could divide.
+    fn large_samples() -> Vec<ZX> {
+        let big = |k: u32, sign: i64| Z::from(sign) * Z::from(3).pow(k) + Z::from(7);
+        vec![
+            Univariate::new(
+                (0..9)
+                    .map(|i| big(5 * i + 3, if i % 2 == 0 { 1 } else { -1 }))
+                    .collect(),
+            ),
+            Univariate::new(vec![
+                Z::from(4),
+                big(80, -1),
+                Z::from(0),
+                Z::from(2).pow(70),
+            ]),
+            Univariate::new(vec![
+                Z::from(-12),
+                Z::from(30),
+                Z::from(4_294_967_291_i64) * Z::from(6),
+            ]),
+            zx([6, 10, 15]),
+            zx([0, 0, 0, 1]),
+        ]
+    }
+
+    #[test]
+    fn the_modular_gcd_of_integer_polynomials_is_the_subresultant_gcd() {
+        let all: Vec<ZX> = samples().into_iter().chain(large_samples()).collect();
+        for a in &all {
+            for b in &all {
+                for c in &all {
+                    let (ac, bc) = (a * c, b * c);
+                    let modular = Integers::polynomial_gcd(ac.coefficients(), bc.coefficients())
+                        .map(Univariate::new);
+                    assert_eq!(modular, Some(ac.subresultant_gcd(bc)), "{a:?} {b:?} {c:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_gcd_of_polynomials_in_one_symbol_is_the_gcd_of_their_coefficients() {
+        let a = poly("(x^2 + 3 x + 2) (6 x^3 - 4 x + 10)");
+        let b = poly("(x^2 + 3 x + 2) (15 x^2 + 9)");
+        assert_eq!(
+            Multivariate::gcd(a.clone(), b.clone()),
+            poly("x^2 + 3 x + 2") * poly("1")
+        );
+        assert_eq!(
+            Multivariate::gcd(poly("0"), b.clone()),
+            Multivariate::normalize(b)
+        );
+        assert_eq!(Multivariate::gcd(poly("-6"), poly("4")), poly("2"));
     }
 
     #[test]
