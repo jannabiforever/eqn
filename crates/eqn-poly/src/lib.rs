@@ -134,6 +134,7 @@
 //!
 //! - [`univariate`] and [`factor`]: one unknown, division, and where factoring
 //!   is available.
+//! - [`manipulate`]: expanding, collecting and factoring a ring expression.
 //! - [`finite_field`], [`real_algebraic`], [`algebraic`]: fields built from
 //!   polynomials, which are coefficient rings in turn.
 //! - [`solver`], [`linear_system`], [`polynomial_system`]: equations in one
@@ -177,6 +178,7 @@ pub mod groebner;
 pub mod integration;
 pub mod kovacic;
 pub mod linear_system;
+pub mod manipulate;
 pub mod ore;
 mod parse;
 pub mod polynomial_solutions;

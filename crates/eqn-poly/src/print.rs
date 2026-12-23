@@ -14,13 +14,18 @@ impl<D: eqn_core::set::Set> Monomial<D> {
 }
 
 impl<R: CommutativeRing> Polynomial<R> {
+    /// The largest total degree of a term, zero for a constant.
+    pub(crate) fn total_degree(&self) -> usize {
+        self.terms.keys().map(Monomial::degree).max().unwrap_or(0)
+    }
+
     /// The polynomial as the ring expression it prints as: terms by
     /// descending total degree, ties broken by [`Monomial::lex_cmp`], each a
     /// coefficient (left out when it is one) times powers of symbols (`x`
     /// for `x^1`), and the constant term last. A coefficient that prints
     /// with a minus sign, other than on the first term, is subtracted as
     /// its negation: `x - 2*y` rather than `x + -2*y`.
-    fn printed(&self) -> RingExpr<R>
+    pub(crate) fn printed(&self) -> RingExpr<R>
     where
         RingElem<R>: fmt::Display,
     {
@@ -69,7 +74,7 @@ impl<R: CommutativeRing> Polynomial<R> {
 
     /// `term`, as the negation of its magnitude when its coefficient prints
     /// with a minus sign.
-    fn subtracted(term: RingExpr<R>) -> RingExpr<R>
+    pub(crate) fn subtracted(term: RingExpr<R>) -> RingExpr<R>
     where
         RingElem<R>: fmt::Display,
     {
