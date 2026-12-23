@@ -24,7 +24,7 @@ impl WordPrimes {
         if BASES.contains(&n) {
             return true;
         }
-        if BASES.iter().any(|b| n % b == 0) {
+        if BASES.iter().any(|b| n.is_multiple_of(*b)) {
             return false;
         }
         let shift = (n - 1).trailing_zeros();

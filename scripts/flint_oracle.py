@@ -95,6 +95,14 @@ def check_gcd(rng, binary, cases):
         a = random_poly(rng, rng.randint(1, 5), 9) * g
         b = random_poly(rng, rng.randint(1, 5), 9) * g
         pairs.append((a, b))
+    # Higher degrees and coefficients past a machine word, where a gcd is
+    # found by modular reduction and reconstruction, and common contents.
+    for _ in range(cases // 5):
+        g = random_poly(rng, rng.randint(1, 30), rng.choice([9, 10**6, 2**70]))
+        c = fmpz_poly([rng.choice([1, 2, -6, 10**9 + 7])])
+        a = random_poly(rng, rng.randint(1, 30), rng.choice([9, 10**6, 2**70])) * g * c
+        b = random_poly(rng, rng.randint(1, 30), rng.choice([9, 10**6, 2**70])) * g
+        pairs.append((a, b))
     queries = [f"{source(a)} ;; {source(b)}" for a, b in pairs]
     bad = 0
     for (a, b), answer in zip(pairs, run(binary, "gcd", queries)):
