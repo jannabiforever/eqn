@@ -106,11 +106,16 @@ use eqn_core::set;
 
 use crate::univariate::{Univariate, UnivariateAdd, UnivariateMul, UnivariateRing};
 
-/// A monic degree-`N` polynomial over `F_P`, stored from constant to leading
-/// coefficient.
+/// A monic degree-`N` polynomial over `F_P`.
+///
+/// # Why this shape
+///
+/// The polynomial is given by the `N` coefficients below its leading term, so
+/// that being monic of degree `N` holds for every implementor and is never a
+/// run-time check.
 pub trait DefiningPolynomial<const P: u64, const N: usize> {
-    /// The coefficients, from the constant term to the leading `1`.
-    fn coefficients() -> Vec<Fp<P>>;
+    /// The coefficients below the leading `1`, from the constant term up.
+    fn lower_coefficients() -> [Fp<P>; N];
 }
 
 /// A defining polynomial known to be irreducible over `F_P`.
@@ -121,10 +126,10 @@ pub trait IrreduciblePolynomial<const P: u64, const N: usize>: DefiningPolynomia
 pub struct FirstIrreducible;
 
 impl<const P: u64, const N: usize> DefiningPolynomial<P, N> for FirstIrreducible {
-    fn coefficients() -> Vec<Fp<P>> {
+    fn lower_coefficients() -> [Fp<P>; N] {
         PolynomialSelection::Irreducible
             .generate(N)
-            .into_coefficients()
+            .lower_coefficients()
     }
 }
 
@@ -135,10 +140,10 @@ impl<const P: u64, const N: usize> IrreduciblePolynomial<P, N> for FirstIrreduci
 pub struct FirstPrimitive;
 
 impl<const P: u64, const N: usize> DefiningPolynomial<P, N> for FirstPrimitive {
-    fn coefficients() -> Vec<Fp<P>> {
+    fn lower_coefficients() -> [Fp<P>; N] {
         PolynomialSelection::Primitive
             .generate(N)
-            .into_coefficients()
+            .lower_coefficients()
     }
 }
 
@@ -150,10 +155,10 @@ impl<const P: u64, const N: usize> IrreduciblePolynomial<P, N> for FirstPrimitiv
 pub struct FirstCompatible;
 
 impl<const P: u64, const N: usize> DefiningPolynomial<P, N> for FirstCompatible {
-    fn coefficients() -> Vec<Fp<P>> {
+    fn lower_coefficients() -> [Fp<P>; N] {
         PolynomialSelection::Compatible
             .generate(N)
-            .into_coefficients()
+            .lower_coefficients()
     }
 }
 
@@ -165,24 +170,14 @@ pub struct Modulus<const P: u64, const N: usize, M = FirstIrreducible>(PhantomDa
 
 impl<const P: u64, const N: usize, M: DefiningPolynomial<P, N>> Modulus<P, N, M> {
     /// The defining polynomial `M`.
-    ///
-    /// # Panics
-    ///
-    /// Panics unless `M` is monic of degree `N`.
     pub fn polynomial() -> Univariate<PrimeField<P>> {
         const { Fp::<P>::assert_valid() };
-        let coefficients = M::coefficients();
-        assert_eq!(
-            coefficients.len(),
-            N + 1,
-            "defining polynomial must have degree N"
-        );
-        assert_eq!(
-            coefficients.last(),
-            Some(&Fp::one()),
-            "defining polynomial must be monic"
-        );
-        Univariate::new(coefficients)
+        Univariate::new(
+            M::lower_coefficients()
+                .into_iter()
+                .chain([Fp::one()])
+                .collect(),
+        )
     }
 }
 
@@ -454,6 +449,16 @@ impl<const P: u64, const SOURCE_DEGREE: usize, const TARGET_DEGREE: usize>
 }
 
 impl<const P: u64> Univariate<PrimeField<P>> {
+    /// The coefficients below the leading term of a monic polynomial of
+    /// degree `N`.
+    fn lower_coefficients<const N: usize>(self) -> [Fp<P>; N] {
+        let mut coefficients = self.into_coefficients();
+        coefficients.pop();
+        coefficients
+            .try_into()
+            .expect("a polynomial of degree N has N coefficients below its leading term")
+    }
+
     /// Every monic polynomial of the given degree, in base-`P` coefficient
     /// order.
     fn monics(degree: usize) -> impl Iterator<Item = Self> {
@@ -648,8 +653,8 @@ mod tests {
     struct X2PlusOne;
 
     impl DefiningPolynomial<3, 2> for X2PlusOne {
-        fn coefficients() -> Vec<Fp<3>> {
-            [1, 0, 1].map(Fp::new).to_vec()
+        fn lower_coefficients() -> [Fp<3>; 2] {
+            [1, 0].map(Fp::new)
         }
     }
 
