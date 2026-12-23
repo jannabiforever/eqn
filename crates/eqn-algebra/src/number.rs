@@ -85,7 +85,7 @@ impl EuclideanDomain for (ZAdd, ZMul) {
     }
 
     fn fast_gcd(a: Z, b: Z) -> Z {
-        Integer::gcd(&a, &b)
+        Z::from(LehmerGcd::gcd(a.into_parts().1, b.into_parts().1))
     }
 
     fn remainder(a: Z, b: &Z) -> Z {
@@ -94,6 +94,61 @@ impl EuclideanDomain for (ZAdd, ZMul) {
 
     fn quotient(a: Z, b: &Z) -> Z {
         a / b
+    }
+}
+
+/// The greatest common divisor of natural numbers by Lehmer's method.
+///
+/// Euclid's quotients depend only on the leading digits of the operands
+/// until they become small, so the leading digits decide a run of steps at
+/// the cost of word arithmetic, and one multi-digit combination applies the
+/// whole run. The binary algorithm of the big-integer type spends several
+/// multi-digit passes per bit instead.
+struct LehmerGcd;
+
+impl LehmerGcd {
+    /// The number of leading bits of the larger operand that decide a run of
+    /// quotients.
+    const LEADING_BITS: u64 = 60;
+
+    fn gcd(mut a: N, mut b: N) -> N {
+        loop {
+            if a < b {
+                std::mem::swap(&mut a, &mut b);
+            }
+            if b == N::ZERO {
+                return a;
+            }
+            if let Ok(wide) = u128::try_from(&a) {
+                let narrow = u128::try_from(&b).unwrap();
+                return N::from(Integer::gcd(&wide, &narrow));
+            }
+
+            let shift = a.bits() - Self::LEADING_BITS;
+            let mut x = i64::try_from(&a >> shift).unwrap();
+            let mut y = i64::try_from(&b >> shift).unwrap();
+            let (mut ca, mut cb, mut cc, mut cd) = (1i64, 0i64, 0i64, 1i64);
+            while y + cc != 0 && y + cd != 0 {
+                let quotient = (x + ca) / (y + cc);
+                if quotient != (x + cb) / (y + cd) {
+                    break;
+                }
+                (ca, cc) = (cc, ca - quotient * cc);
+                (cb, cd) = (cd, cb - quotient * cd);
+                (x, y) = (y, x - quotient * y);
+            }
+
+            if cb == 0 {
+                let remainder = &a % &b;
+                (a, b) = (b, remainder);
+            } else {
+                let (a_int, b_int) = (Z::from(a), Z::from(b));
+                let combined_a = &a_int * ca + &b_int * cb;
+                let combined_b = &a_int * cc + &b_int * cd;
+                a = N::try_from(combined_a).unwrap();
+                b = N::try_from(combined_b).unwrap();
+            }
+        }
     }
 }
 
@@ -325,6 +380,35 @@ mod tests {
                 assert_eq!(
                     Integers::fast_gcd(a.clone(), b.clone()),
                     Integers::normalize(x)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn integer_gcd_of_wide_operands_agrees_with_the_gcd_of_the_big_integer_type() {
+        type Integers = (ZAdd, ZMul);
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        let mut limbs = |count: usize| {
+            (0..count).fold(N::ZERO, |acc, _| {
+                state = state
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                (acc << 64u32) + N::from(state ^ (state >> 29))
+            })
+        };
+        for (left, right, shared) in (0..400).map(|i| (1 + i % 9, 1 + (i / 3) % 9, i % 4)) {
+            let common = limbs(shared);
+            let a = Z::from(limbs(left) * (&common + 1u8));
+            let b = Z::from(limbs(right) * (&common + 1u8));
+            for (a, b) in [
+                (a.clone(), b.clone()),
+                (-&a, b.clone()),
+                (a.clone(), Z::ZERO),
+            ] {
+                assert_eq!(
+                    Integers::fast_gcd(a.clone(), b.clone()),
+                    Integer::gcd(&a, &b)
                 );
             }
         }
