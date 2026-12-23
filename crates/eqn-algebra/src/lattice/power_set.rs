@@ -59,14 +59,20 @@ impl<const N: usize> PowerSet<N> {
     ///
     /// # Panics
     ///
-    /// If a point is at least `N`.
+    /// If a point is at least `N`. [`Self::checked_new`] returns `None`
+    /// instead.
     pub fn new(points: impl IntoIterator<Item = usize>) -> Self {
+        Self::checked_new(points).expect("a subset holds points below N")
+    }
+
+    /// The subset that holds exactly `points`, or `None` if a point is at
+    /// least `N`.
+    pub fn checked_new(points: impl IntoIterator<Item = usize>) -> Option<Self> {
         let mut members = [false; N];
         for point in points {
-            assert!(point < N, "a subset holds points below N");
-            members[point] = true;
+            *members.get_mut(point)? = true;
         }
-        Self { members }
+        Some(Self { members })
     }
 
     /// The empty subset `\emptyset`.
@@ -479,6 +485,15 @@ mod tests {
         assert_eq!(
             solve(src, &["x"]),
             SystemSolutionSet::Condition(src.parse().unwrap())
+        );
+    }
+
+    #[test]
+    fn a_point_at_least_n_is_not_a_checked_subset() {
+        assert_eq!(PowerSet::<3>::checked_new([0, 3]), None);
+        assert_eq!(
+            PowerSet::<3>::checked_new([0, 2]),
+            Some(PowerSet::new([0, 2]))
         );
     }
 }

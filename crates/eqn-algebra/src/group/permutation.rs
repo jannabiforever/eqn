@@ -93,15 +93,21 @@ impl<const N: usize> Permutation<N> {
     /// # Panics
     ///
     /// If `images` is not a bijection of `\{0, ..., N - 1\}`.
+    /// [`Self::checked_new`] returns `None` instead.
     pub fn new(images: [usize; N]) -> Self {
+        Self::checked_new(images).expect("the images of a permutation are 0, ..., N - 1, each once")
+    }
+
+    /// The permutation `i \mapsto images[i]`, or `None` if `images` is not a
+    /// bijection of `\{0, ..., N - 1\}`.
+    pub fn checked_new(images: [usize; N]) -> Option<Self> {
         let mut seen = [false; N];
         for image in images {
-            assert!(
-                image < N && !std::mem::replace(&mut seen[image], true),
-                "the images of a permutation are 0, ..., N - 1, each once"
-            );
+            if image >= N || std::mem::replace(&mut seen[image], true) {
+                return None;
+            }
         }
-        Self { images }
+        Some(Self { images })
     }
 
     /// The identity permutation.
@@ -117,19 +123,26 @@ impl<const N: usize> Permutation<N> {
     /// # Panics
     ///
     /// If a point is at least `N` or occurs twice.
+    /// [`Self::checked_from_cycles`] returns `None` instead.
     pub fn from_cycles(cycles: &[&[usize]]) -> Self {
+        Self::checked_from_cycles(cycles)
+            .expect("disjoint cycles hold points below N, each at most once")
+    }
+
+    /// The product of the disjoint cycles `(c_0 c_1 ... c_{k-1})`, or `None`
+    /// if a point is at least `N` or occurs twice.
+    pub fn checked_from_cycles(cycles: &[&[usize]]) -> Option<Self> {
         let mut images: [usize; N] = std::array::from_fn(|i| i);
         let mut seen = [false; N];
         for cycle in cycles {
             for (index, point) in cycle.iter().enumerate() {
-                assert!(
-                    *point < N && !std::mem::replace(&mut seen[*point], true),
-                    "disjoint cycles hold points below N, each at most once"
-                );
+                if *point >= N || std::mem::replace(&mut seen[*point], true) {
+                    return None;
+                }
                 images[*point] = cycle[(index + 1) % cycle.len()];
             }
         }
-        Self { images }
+        Some(Self { images })
     }
 
     /// The image of the point `i`.
@@ -482,5 +495,20 @@ mod tests {
     #[should_panic(expected = "each once")]
     fn a_repeated_image_is_not_a_permutation() {
         Permutation::new([0, 0, 1]);
+    }
+
+    #[test]
+    fn checked_constructors_reject_what_the_panicking_ones_reject() {
+        type P = Permutation<4>;
+
+        assert_eq!(P::checked_new([0, 1, 1, 3]), None);
+        assert_eq!(P::checked_new([0, 1, 2, 4]), None);
+        assert_eq!(P::checked_new([1, 0, 3, 2]), Some(P::new([1, 0, 3, 2])));
+        assert_eq!(P::checked_from_cycles(&[&[0, 1], &[1, 2]]), None);
+        assert_eq!(P::checked_from_cycles(&[&[0, 4]]), None);
+        assert_eq!(
+            P::checked_from_cycles(&[&[0, 1], &[2, 3]]),
+            Some(P::from_cycles(&[&[0, 1], &[2, 3]]))
+        );
     }
 }

@@ -200,12 +200,23 @@ impl Algebraic {
     ///
     /// # Panics
     ///
-    /// Panics if `self` is zero.
+    /// Panics if `self` is zero. [`Self::checked_reciprocal`] returns `None`
+    /// instead.
     pub fn reciprocal(self) -> Self {
-        assert!(self != Self::zero(), "zero has no reciprocal");
+        self.checked_reciprocal().expect("zero has no reciprocal")
+    }
+
+    /// `1 / self`, or `None` if `self` is zero.
+    pub fn checked_reciprocal(self) -> Option<Self> {
+        if self == Self::zero() {
+            return None;
+        }
         let scale = self.norm().reciprocal();
         let conjugate = self.conjugate();
-        Self::new(conjugate.real * scale.clone(), conjugate.imaginary * scale)
+        Some(Self::new(
+            conjugate.real * scale.clone(),
+            conjugate.imaginary * scale,
+        ))
     }
 
     /// The order of the rationals `a` and `b`.
@@ -815,5 +826,12 @@ mod tests {
     #[test]
     fn the_square_root_of_minus_one_is_i() {
         assert_eq!(rational(-1, 1).square_root(), Algebraic::i());
+    }
+
+    #[test]
+    fn zero_has_no_checked_reciprocal() {
+        assert_eq!(Algebraic::zero().checked_reciprocal(), None);
+        let two = rational(2, 1);
+        assert_eq!(two.clone().checked_reciprocal(), Some(two.reciprocal()));
     }
 }
