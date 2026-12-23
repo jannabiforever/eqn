@@ -49,7 +49,8 @@
 //! fractions.
 //!
 //! ```
-//! //! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_algebra::field::fraction::Fraction;
+//! use eqn_algebra::number::{QAdd, QMul};
 //! use eqn_poly::Polynomial;
 //! use eqn_poly::univariate::{Univariate, UnivariateRing};
 //!
