@@ -125,6 +125,8 @@
 // NOTE: to enable proc macro
 extern crate self as eqn_core;
 
+/// Evaluating expressions at given values of their symbols.
+pub mod evaluate;
 /// Maps between sets.
 pub mod map;
 /// Binary operations and the laws they may declare.

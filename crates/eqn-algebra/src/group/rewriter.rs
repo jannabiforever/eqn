@@ -59,7 +59,7 @@ impl<G: Group> GroupExpr<G> {
         }
     }
 
-    fn pow_constant(mut base: G::Domain, exponent: isize) -> Self {
+    pub(super) fn pow_constant(mut base: G::Domain, exponent: isize) -> Self {
         if exponent.is_negative() {
             base = G::inverse(base);
         }

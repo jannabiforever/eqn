@@ -128,6 +128,7 @@
 use std::fmt;
 use std::str::FromStr;
 
+use eqn_core::evaluate::Evaluate;
 use eqn_core::op::{
     Absorbs, Associative, BinaryOperator, Commutative, DistributesOver, Idempotent, Identity,
 };
@@ -340,6 +341,43 @@ impl<L: Lattice> Expression for LatticeExpr<L> {
 impl<D: Set, L: Lattice<Domain = D>> From<Symbol<D>> for LatticeExpr<L> {
     fn from(value: Symbol<D>) -> Self {
         Self::Symbol(value)
+    }
+}
+
+/// Evaluation by the lattice's join and meet.
+///
+/// NOTE: a complement stays in the tree, because a lattice need not have
+/// one, and the type of the tree does not say whether this one does.
+// TODO: fold a complement of a constant in a complemented lattice.
+impl<L: Lattice> Evaluate for LatticeExpr<L> {
+    fn constant(value: L::Domain) -> Self {
+        Self::Const(value)
+    }
+
+    fn as_constant(&self) -> Option<&L::Domain> {
+        match self {
+            Self::Const(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    fn fold_node(&mut self) {
+        let folded = match self {
+            Self::Const(_) | Self::Symbol(_) | Self::Complement(_) => None,
+            Self::Join(operands) => operands
+                .iter()
+                .map(Self::as_constant)
+                .collect::<Option<Vec<_>>>()
+                .and_then(|values| values.into_iter().cloned().reduce(L::join)),
+            Self::Meet(operands) => operands
+                .iter()
+                .map(Self::as_constant)
+                .collect::<Option<Vec<_>>>()
+                .and_then(|values| values.into_iter().cloned().reduce(L::meet)),
+        };
+        if let Some(value) = folded {
+            *self = Self::Const(value);
+        }
     }
 }
 
