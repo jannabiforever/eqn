@@ -13,6 +13,10 @@ readme = "../../README.md"
 [lints]
 workspace = true
 
+[features]
+# Rich output in the Jupyter kernel evcxr: `eqn::core::print::jupyter`.
+jupyter = ["eqn-core/jupyter"]
+
 [dependencies]
 eqn-algebra.workspace = true
 eqn-analysis.workspace = true

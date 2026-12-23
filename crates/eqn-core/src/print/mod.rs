@@ -5,6 +5,10 @@ use eqn_parser::{Ast, Grammar, Role, ToAst};
 /// LaTeX, in a configurable style.
 pub mod latex;
 
+/// Rich output in the Jupyter kernel evcxr.
+#[cfg(feature = "jupyter")]
+pub mod jupyter;
+
 use latex::LatexPrinter;
 
 // ================================================================================

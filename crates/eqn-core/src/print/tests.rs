@@ -262,3 +262,41 @@ fn joins_print_as_unions_when_the_printer_is_set_to() {
         "\\left(x \\wedge \\neg y\\right) \\vee \\neg \\neg \\left(x \\vee \\left\\{1\\right\\}\\right)"
     );
 }
+
+#[cfg(feature = "jupyter")]
+mod jupyter {
+    use super::*;
+    use crate::print::jupyter::MimeBundle;
+
+    struct Fraction;
+
+    impl ToMath for Fraction {
+        fn to_math(&self) -> Math {
+            Math::Ratio(Box::new(n("1")), Box::new(n("2")))
+        }
+    }
+
+    impl fmt::Display for Fraction {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str("1/2")
+        }
+    }
+
+    #[test]
+    fn a_bundle_holds_the_text_and_the_formula_in_display_math() {
+        let bundle = MimeBundle::of(&Fraction);
+        assert_eq!(bundle.plain(), "1/2");
+        assert_eq!(bundle.latex(), "$$\\frac{1}{2}$$");
+    }
+
+    #[test]
+    fn a_bundle_is_written_as_one_evcxr_block_per_mime_type() {
+        let mut out = Vec::new();
+        MimeBundle::of(&Fraction).write_to(&mut out).unwrap();
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "EVCXR_BEGIN_CONTENT text/plain\n1/2\nEVCXR_END_CONTENT\n\
+             EVCXR_BEGIN_CONTENT text/latex\n$$\\frac{1}{2}$$\nEVCXR_END_CONTENT\n"
+        );
+    }
+}

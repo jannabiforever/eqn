@@ -12,6 +12,10 @@ repository.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Rich output in the Jupyter kernel evcxr: `print::jupyter`.
+jupyter = []
+
 [dependencies]
 anyhow.workspace = true
 derive-where.workspace = true
