@@ -32,6 +32,18 @@
 //! );
 //! ```
 //!
+//! # Notebooks
+//!
+//! With the `jupyter` feature, a cell of the Rust Jupyter kernel
+//! [evcxr](https://github.com/evcxr/evcxr) that ends in an expression shows
+//! it as typeset math, and as plain text where LaTeX is not rendered:
+//!
+//! ```text
+//! :dep eqn = { version = "0.2", features = ["jupyter"] }
+//! use eqn::core::print::jupyter::EvcxrDisplay;
+//! "x + y - x".parse::<eqn::algebra::group::GroupExpr<(eqn::algebra::number::ZAdd,)>>().unwrap()
+//! ```
+//!
 //! The derives in [`macros`] name `::eqn_core` in the code they
 //! generate, so a crate that uses them depends on `eqn-core` directly as
 //! well.
