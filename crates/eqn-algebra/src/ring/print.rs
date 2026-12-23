@@ -291,6 +291,25 @@ mod tests {
     }
 
     #[test]
+    fn ring_expressions_render_in_unicode_with_dots_and_superscripts() {
+        let rewriter = CommutativeRingRewriter::new();
+        let unicode = |text: &str| text.parse::<Expr>().unwrap().unicode().to_string();
+        assert_eq!(unicode("x + 2*y"), "x + 2\u{b7}y");
+        assert_eq!(
+            unicode("-(x + 1)^2 + x^10"),
+            "-(x + 1)\u{b2} + x\u{b9}\u{2070}"
+        );
+        let normal = "(x - y)*(x + y)*3"
+            .parse::<Expr>()
+            .unwrap()
+            .rewrite(&rewriter);
+        assert_eq!(
+            normal.unicode().to_string(),
+            "3\u{b7}x\u{b2} - 3\u{b7}y\u{b2}"
+        );
+    }
+
+    #[test]
     fn empty_sums_and_products_print_as_the_identities() {
         assert_eq!(Expr::Add(vec![]).to_string(), "0");
         assert_eq!(Expr::Mul(vec![]).to_string(), "1");
