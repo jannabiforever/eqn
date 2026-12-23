@@ -342,6 +342,35 @@ pub trait EuclideanDomain: IntegralDomain {
         Self::normalize(a)
     }
 
+    /// The extended Euclidean algorithm: `(g, s, t)` with `g` the
+    /// normalized gcd of `a` and `b` (zero when both are) and
+    /// `s a + t b = g`.
+    fn extended_gcd(
+        a: RingElem<Self>,
+        b: RingElem<Self>,
+    ) -> (RingElem<Self>, RingElem<Self>, RingElem<Self>) {
+        let (mut old_r, mut r) = (a, b);
+        let (mut old_s, mut s) = (Self::one(), Self::zero());
+        let (mut old_t, mut t) = (Self::zero(), Self::one());
+        while r != Self::zero() {
+            let (quotient, remainder) = Self::div_rem(old_r, &r);
+            let next_s = Self::add(
+                old_s,
+                Self::negate(Self::multiply(quotient.clone(), s.clone())),
+            );
+            let next_t = Self::add(old_t, Self::negate(Self::multiply(quotient, t.clone())));
+            (old_r, r) = (r, remainder);
+            (old_s, s) = (s, next_s);
+            (old_t, t) = (t, next_t);
+        }
+        let unit = Self::normal_unit(&old_r);
+        (
+            Self::multiply(unit.clone(), old_r),
+            Self::multiply(unit.clone(), old_s),
+            Self::multiply(unit, old_t),
+        )
+    }
+
     /// The gcd of two nonzero polynomials in one variable over this domain,
     /// as in [`GcdDomain::polynomial_gcd`]. A Euclidean domain forwards its
     /// GCD domain's answer from here, since the blanket impl of
