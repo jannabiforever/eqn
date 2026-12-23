@@ -98,10 +98,11 @@ jobs:
       - run: scripts/check-semver.sh pr "${{ github.event.pull_request.base.sha }}"
 
   flint-oracle:
-    # Differential test against FLINT: random factoring and gcd problems over
-    # Z must agree with python-flint. FLINT is installed here only, and the
-    # harness in oracle/ is its own workspace, so no published crate depends
-    # on it, on pip, or on a C toolchain.
+    # Differential test against FLINT and SymPy: random factoring and gcd
+    # problems over Z (one symbol and several), row reduction over Q and
+    # Groebner bases over Q must agree with them. They are installed here
+    # only, and the harness in oracle/ is its own workspace, so no published
+    # crate depends on them, on pip, or on a C toolchain.
     runs-on: ubuntu-latest
     env:
       RUSTUP_TOOLCHAIN: stable
@@ -114,7 +115,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: pip install python-flint==0.9.0
+      - run: pip install python-flint==0.9.0 sympy==1.14.0
       - run: cargo build --release --manifest-path oracle/Cargo.toml
       - run: |
           for seed in 1 2 3; do
