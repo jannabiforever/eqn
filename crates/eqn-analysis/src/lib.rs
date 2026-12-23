@@ -168,6 +168,7 @@ use eqn_algebra::differential::{Additive, Commuting, Derivation, DifferentialRin
 use eqn_algebra::field::Field;
 use eqn_algebra::module::{Module, ModuleElem, ModuleScalar};
 use eqn_algebra::ring::SemiRing;
+use eqn_core::evaluate::Evaluate;
 use eqn_core::op::BinaryOperator;
 use eqn_core::rewriter::Expression;
 use eqn_core::set::Set;
@@ -292,6 +293,30 @@ pub enum Elementary {
 /// );
 /// ```
 ///
+/// A value of a symbol folds what is known and leaves a function where its
+/// value is not an element of the field:
+///
+/// ```
+/// use eqn_algebra::field::fraction::Fraction;
+/// use eqn_algebra::number::{Q, QAdd, QMul};
+/// use eqn_analysis::ElementaryExpr;
+/// use eqn_core::evaluate::{Assignment, Evaluate};
+/// use eqn_core::set::Z;
+///
+/// type Expr = ElementaryExpr<(QAdd, QMul)>;
+/// let integer = |n: i64| Q::from(Fraction::integral(Z::from(n)));
+///
+/// let expr = "exp(x) + 2 x".parse::<Expr>().unwrap();
+/// assert_eq!(
+///     expr.evaluate(&Assignment::from([("x", integer(0))])),
+///     Ok(integer(1))
+/// );
+/// assert!(
+///     expr.evaluate(&Assignment::from([("x", integer(1))]))
+///         .is_err()
+/// );
+/// ```
+///
 /// # See also
 ///
 /// [`ElementaryRewriter`](rewriter::ElementaryRewriter) to normalize,
@@ -399,6 +424,112 @@ impl<F: Field> Expression for ElementaryExpr<F> {
 impl<F: Field> From<Symbol<F::Domain>> for ElementaryExpr<F> {
     fn from(value: Symbol<F::Domain>) -> Self {
         Self::Symbol(value)
+    }
+}
+
+/// Evaluation by the field's operations, and by the values the elementary
+/// functions have at the one point where they are known in a field.
+///
+/// NOTE: a function at any other constant stays in the tree, and so does the
+/// inverse of zero. A derivative or an integral stays too, and the
+/// assignment does not reach its variable of differentiation or
+/// integration, which the node binds.
+impl<F: Field> Evaluate for ElementaryExpr<F> {
+    fn constant(value: F::Domain) -> Self {
+        Self::Const(value)
+    }
+
+    fn as_constant(&self) -> Option<&F::Domain> {
+        match self {
+            Self::Const(value) => Some(value),
+            _ => None,
+        }
+    }
+
+    fn bound_symbol(&self) -> Option<&Symbol<F::Domain>> {
+        match self {
+            Self::D { wrt, .. } | Self::Integral { wrt, .. } => Some(wrt),
+            _ => None,
+        }
+    }
+
+    fn fold_node(&mut self) {
+        let folded = match self {
+            Self::Const(_) | Self::Symbol(_) | Self::D { .. } | Self::Integral { .. } => None,
+            Self::Neg(inner) => inner.as_constant().map(|value| F::negate(value.clone())),
+            Self::Add(operands) => operands
+                .iter()
+                .map(Self::as_constant)
+                .collect::<Option<Vec<_>>>()
+                .map(|values| {
+                    values
+                        .into_iter()
+                        .cloned()
+                        .reduce(F::add)
+                        .unwrap_or_else(F::zero)
+                }),
+            Self::Mul(operands) => operands
+                .iter()
+                .map(Self::as_constant)
+                .collect::<Option<Vec<_>>>()
+                .map(|values| {
+                    values
+                        .into_iter()
+                        .cloned()
+                        .reduce(F::multiply)
+                        .unwrap_or_else(F::one)
+                }),
+            Self::Pow { base, exponent } => base
+                .as_constant()
+                .and_then(|value| Self::constant_power(value.clone(), *exponent)),
+            Self::Fn(kind, argument) => argument
+                .as_constant()
+                .and_then(|value| kind.at_boundary::<F>(value)),
+        };
+        if let Some(value) = folded {
+            *self = Self::Const(value);
+        }
+    }
+}
+
+impl<F: Field> ElementaryExpr<F> {
+    /// `base^{exponent}` as an element by repeated squaring, inverting first
+    /// for a negative exponent. There is none for a negative power of zero.
+    fn constant_power(base: F::Domain, exponent: isize) -> Option<F::Domain> {
+        let mut base = if exponent.is_negative() {
+            if base == F::zero() {
+                return None;
+            }
+            F::invert(base)
+        } else {
+            base
+        };
+        let mut exponent = exponent.unsigned_abs();
+        let mut value = F::one();
+        while exponent != 0 {
+            if exponent % 2 == 1 {
+                value = F::multiply(value, base.clone());
+            }
+            exponent /= 2;
+            if exponent != 0 {
+                base = F::multiply(base.clone(), base);
+            }
+        }
+        Some(value)
+    }
+}
+
+impl Elementary {
+    /// The value of the function at `argument`, when `argument` is the one
+    /// point where it is an element of every field: `exp 0 = 1`,
+    /// `log 1 = 0`, `sin 0 = 0` and `cos 0 = 1`.
+    fn at_boundary<F: Field>(self, argument: &F::Domain) -> Option<F::Domain> {
+        match self {
+            Self::Exp | Self::Cos if *argument == F::zero() => Some(F::one()),
+            Self::Sin if *argument == F::zero() => Some(F::zero()),
+            Self::Log if *argument == F::one() => Some(F::zero()),
+            _ => None,
+        }
     }
 }
 
