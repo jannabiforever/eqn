@@ -126,6 +126,16 @@ pub trait PerfectField: Field {
     /// The unique `b` with `b^p = a`, in prime characteristic `p`. Asking in
     /// characteristic zero is a contract violation.
     fn frobenius_preimage(a: RingElem<Self>) -> RingElem<Self>;
+
+    /// The monic gcd of two polynomials over this field, zero for two
+    /// zeros. A field overrides it when it has a faster algorithm than the
+    /// Euclidean one, and must then return the same polynomial.
+    fn univariate_gcd(a: Univariate<Self>, b: Univariate<Self>) -> Univariate<Self>
+    where
+        Self: Sized,
+    {
+        UnivariateRing::gcd(a, b)
+    }
 }
 
 /// A perfect field with a splitting algorithm: one that splits every monic
@@ -179,13 +189,13 @@ impl<F: PerfectField> Univariate<F> {
         }
 
         let mut parts = Vec::new();
-        let mut rest = UnivariateRing::gcd(self.clone(), derivative);
+        let mut rest = F::univariate_gcd(self.clone(), derivative);
         let mut square_free = UnivariateRing::divide_exactly(self, &rest);
         for multiplicity in (1..).filter_map(NonZeroUsize::new) {
             if square_free.degree() == Some(0) {
                 break;
             }
-            let persisting = UnivariateRing::gcd(square_free.clone(), rest.clone());
+            let persisting = F::univariate_gcd(square_free.clone(), rest.clone());
             let ending = UnivariateRing::divide_exactly(square_free, &persisting);
             if ending.degree() != Some(0) {
                 let scaled = scale

@@ -28,6 +28,24 @@ impl PerfectField for Rationals {
     fn frobenius_preimage(_: Q) -> Q {
         unreachable!("the rationals have characteristic zero")
     }
+
+    /// The gcd of the primitive integer associates, made monic: by Gauss's
+    /// lemma it is the gcd over the rationals, and the integers have a
+    /// gcd of polynomials that does not grow fractions.
+    fn univariate_gcd(a: Univariate<Rationals>, b: Univariate<Rationals>) -> Univariate<Rationals> {
+        if a.is_zero() || b.is_zero() {
+            return UnivariateRing::gcd(a, b);
+        }
+        let (a, b) = (
+            Univariate::<Integers>::primitive_associate(a),
+            Univariate::<Integers>::primitive_associate(b),
+        );
+        let gcd = Integers::polynomial_gcd(a.coefficients(), b.coefficients())
+            .map(Univariate::new)
+            .unwrap_or_else(|| a.subresultant_gcd(b));
+        gcd.map_coefficients(|c| Quotient::new(Fraction::integral(c)))
+            .monic()
+    }
 }
 
 /// The rationals split a square-free polynomial through its primitive
@@ -430,6 +448,34 @@ mod tests {
 
     fn over_q(src: &str) -> Univariate<Rationals> {
         Univariate::try_from(src.parse::<Polynomial<Rationals>>().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn the_rational_gcd_through_the_integers_is_the_euclidean_gcd() {
+        let coefficients = |cs: &[&str]| {
+            Univariate::<Rationals>::new(cs.iter().map(|c| c.parse::<Q>().unwrap()).collect())
+        };
+        let linear = coefficients(&["1/2", "1"]);
+        let cubic = coefficients(&["5", "-1/3", "0", "1"]);
+        let quadratic = coefficients(&["7/6", "0", "1"]);
+        let samples = [
+            Univariate::zero(),
+            coefficients(&["3/2"]),
+            coefficients(&["0", "1"]),
+            coefficients(&["-1/4", "0", "1"]),
+            &linear * &cubic,
+            &linear * &quadratic,
+            coefficients(&["-1", "0", "3/7", "0", "0", "1"]),
+            &(&linear * &linear) * &cubic,
+        ];
+        for a in &samples {
+            for b in &samples {
+                assert_eq!(
+                    Rationals::univariate_gcd(a.clone(), b.clone()),
+                    RationalPolynomials::gcd(a.clone(), b.clone())
+                );
+            }
+        }
     }
 
     /// Checks that the factorization multiplies back to `f` and that its

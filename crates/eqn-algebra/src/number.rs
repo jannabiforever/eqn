@@ -7,6 +7,10 @@ use eqn_core::quotient::{Congruence, NormalForm, Quotient};
 use eqn_core::set::{N, Z};
 use num_integer::Integer;
 
+mod modular_gcd;
+
+use modular_gcd::ModularGcd;
+
 use crate::field::SquareRoot;
 use crate::field::fraction::{Frac, FracAdd, FracMul, Fraction};
 use crate::ring::domain::{
@@ -86,6 +90,10 @@ impl EuclideanDomain for (ZAdd, ZMul) {
 
     fn fast_gcd(a: Z, b: Z) -> Z {
         Integer::gcd(&a, &b)
+    }
+
+    fn fast_polynomial_gcd(a: &[Z], b: &[Z]) -> Option<Vec<Z>> {
+        Some(ModularGcd::of(a, b))
     }
 
     fn remainder(a: Z, b: &Z) -> Z {

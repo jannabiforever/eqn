@@ -193,6 +193,19 @@ pub trait GcdDomain: IntegralDomain {
     ///
     /// May panic if `b` is zero or does not divide `a`.
     fn divide_exactly(a: RingElem<Self>, b: &RingElem<Self>) -> RingElem<Self>;
+
+    /// The gcd of two nonzero polynomials in one variable over this domain,
+    /// each given by its coefficients from the constant term up, when this
+    /// domain has an algorithm for it that beats the generic one; `None`
+    /// otherwise.
+    ///
+    /// The answer is the one the generic algorithm gives: the gcd in
+    /// `R[x]`, scaled by the normal unit of its leading coefficient, as
+    /// coefficients without trailing zeros.
+    fn polynomial_gcd(a: &[RingElem<Self>], b: &[RingElem<Self>]) -> Option<Vec<RingElem<Self>>> {
+        let _ = (a, b);
+        None
+    }
 }
 
 /// A unique factorization domain: a GCD domain in which every nonzero
@@ -328,6 +341,18 @@ pub trait EuclideanDomain: IntegralDomain {
         }
         Self::normalize(a)
     }
+
+    /// The gcd of two nonzero polynomials in one variable over this domain,
+    /// as in [`GcdDomain::polynomial_gcd`]. A Euclidean domain forwards its
+    /// GCD domain's answer from here, since the blanket impl of
+    /// [`GcdDomain`] leaves it no other place to say it.
+    fn fast_polynomial_gcd(
+        a: &[RingElem<Self>],
+        b: &[RingElem<Self>],
+    ) -> Option<Vec<RingElem<Self>>> {
+        let _ = (a, b);
+        None
+    }
 }
 
 /// A Euclidean domain is a GCD domain: the Euclidean algorithm terminates
@@ -340,6 +365,10 @@ impl<E: EuclideanDomain> GcdDomain for E {
 
     fn divide_exactly(a: RingElem<Self>, b: &RingElem<Self>) -> RingElem<Self> {
         E::quotient(a, b)
+    }
+
+    fn polynomial_gcd(a: &[RingElem<Self>], b: &[RingElem<Self>]) -> Option<Vec<RingElem<Self>>> {
+        E::fast_polynomial_gcd(a, b)
     }
 }
 
