@@ -186,6 +186,8 @@ pub mod polynomial_system;
 mod print;
 pub mod rational_solutions;
 pub mod real_algebraic;
+/// Counting and isolating the real roots of a rational polynomial.
+pub mod real_roots;
 pub mod rosenfeld_groebner;
 pub mod solver;
 pub mod univariate;

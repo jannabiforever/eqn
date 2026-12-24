@@ -84,11 +84,12 @@ use std::ops::{Add, Mul, Neg};
 use std::str::FromStr;
 
 use eqn_algebra::field::Field;
+use eqn_algebra::interval::Interval;
 use eqn_algebra::number::{Q, QAdd, QMul};
+use eqn_algebra::ring::SemiRing;
 use eqn_algebra::ring::domain::UniqueFactorizationDomain;
-use eqn_algebra::ring::{Ring, SemiRing};
 use eqn_core::op::BinaryOperator;
-use eqn_core::set::{Set, Z};
+use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 use eqn_parser::{Ast, FromAst, Grammar, ParseError, ToAst};
 
@@ -99,9 +100,6 @@ use crate::univariate::{Univariate, UnivariateRing};
 
 type Rationals = (QAdd, QMul);
 type Polynomials = UnivariateRing<Rationals>;
-
-/// A closed interval with rational endpoints.
-type Interval = (Q, Q);
 
 /// An algebraic number `a + b i`, with `a` and `b` real algebraic. The
 /// parts determine the number and are determined by it, so equality of
@@ -219,67 +217,28 @@ impl Algebraic {
         ))
     }
 
-    /// The order of the rationals `a` and `b`.
-    fn below(a: &Q, b: &Q) -> bool {
-        let difference = Rationals::add(a.clone(), Rationals::negate(b.clone()));
-        *difference.representative().numerator() < Z::from(0)
-    }
-
-    /// `[x + y]` for `x` in `a` and `y` in `b`.
-    fn interval_sum(a: &Interval, b: &Interval) -> Interval {
-        (
-            Rationals::add(a.0.clone(), b.0.clone()),
-            Rationals::add(a.1.clone(), b.1.clone()),
-        )
-    }
-
-    /// `[x y]` for `x` in `a` and `y` in `b`.
-    fn interval_product(a: &Interval, b: &Interval) -> Interval {
-        let corners = [
-            Rationals::multiply(a.0.clone(), b.0.clone()),
-            Rationals::multiply(a.0.clone(), b.1.clone()),
-            Rationals::multiply(a.1.clone(), b.0.clone()),
-            Rationals::multiply(a.1.clone(), b.1.clone()),
-        ];
-        let pick = |least: bool| {
-            corners
-                .iter()
-                .cloned()
-                .reduce(|kept, next| match Self::below(&next, &kept) == least {
-                    true => next,
-                    false => kept,
-                })
-                .expect("four corners")
-        };
-        (pick(true), pick(false))
-    }
-
     /// Whether `f` may vanish somewhere on the box `real + imaginary i`:
     /// whether zero lies in the interval evaluation of both parts of `f`
     /// by Horner's rule.
-    fn may_vanish(f: &Univariate<Rationals>, real: &Interval, imaginary: &Interval) -> bool {
-        let point = |q: &Q| (q.clone(), q.clone());
-        let negated = |a: Interval| (Rationals::negate(a.1), Rationals::negate(a.0));
-        let zero = point(&Rationals::zero());
+    fn may_vanish(
+        f: &Univariate<Rationals>,
+        real: &Interval<Rationals>,
+        imaginary: &Interval<Rationals>,
+    ) -> bool {
+        let zero = Interval::point(Rationals::zero());
         let (value_real, value_imaginary) =
             f.coefficients()
                 .iter()
                 .rev()
                 .fold((zero.clone(), zero), |(re, im), c| {
-                    let next_real = Self::interval_sum(
-                        &Self::interval_product(&re, real),
-                        &negated(Self::interval_product(&im, imaginary)),
-                    );
-                    let next_imaginary = Self::interval_sum(
-                        &Self::interval_product(&re, imaginary),
-                        &Self::interval_product(&im, real),
-                    );
-                    (Self::interval_sum(&next_real, &point(c)), next_imaginary)
+                    let next_real = re
+                        .clone()
+                        .product(real)
+                        .sum(&im.clone().product(imaginary).negative());
+                    let next_imaginary = re.product(imaginary).sum(&im.product(real));
+                    (next_real.sum(&Interval::point(c.clone())), next_imaginary)
                 });
-        let holds_zero = |a: &Interval| {
-            !Self::below(&Rationals::zero(), &a.0) && !Self::below(&a.1, &Rationals::zero())
-        };
-        holds_zero(&value_real) && holds_zero(&value_imaginary)
+        value_real.contains_zero() && value_imaginary.contains_zero()
     }
 
     /// The real and imaginary parts of `f(a + b i)` as polynomials in the
@@ -329,7 +288,7 @@ impl Algebraic {
         while candidates.len() > pairs {
             width = Rationals::multiply(width, Rationals::invert(Rationals::from_usize(16)));
             candidates.retain(|(a, b)| {
-                Self::may_vanish(f, &a.approximation(&width), &b.approximation(&width))
+                Self::may_vanish(f, &a.enclosed_within(&width), &b.enclosed_within(&width))
             });
         }
         candidates
@@ -544,7 +503,9 @@ pub type AlgebraicNumbers = (AlgebraicAdd, AlgebraicMul);
 #[cfg(test)]
 mod tests {
     use eqn_algebra::field::fraction::Fraction;
+    use eqn_algebra::ring::Ring;
     use eqn_core::quotient::Quotient;
+    use eqn_core::set::Z;
 
     use super::*;
 
