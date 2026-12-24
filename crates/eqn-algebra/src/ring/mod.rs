@@ -6,6 +6,8 @@ use eqn_core::rewriter::Expression;
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
+/// The additive monoid of a semiring.
+pub mod additive;
 /// The ring `R[i]` of a commutative ring `R` with a square root of `-1`
 /// adjoined.
 pub mod complex;
