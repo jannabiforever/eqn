@@ -178,6 +178,7 @@ pub mod differential_equation;
 pub mod first_order;
 mod integral;
 pub mod linear;
+pub mod numeric;
 /// Solutions of linear differential equations as elementary functions.
 pub mod ode;
 mod ops;
