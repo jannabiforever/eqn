@@ -4,6 +4,8 @@ use eqn_core::rewriter::Expression;
 use eqn_core::set::Set;
 use eqn_core::symbol::Symbol;
 
+/// Commutative monoids with a compatible total order.
+pub mod ordered;
 mod parse;
 mod print;
 /// Rewriters that canonicalize monoid expressions.

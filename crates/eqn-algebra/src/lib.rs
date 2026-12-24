@@ -112,14 +112,20 @@
 pub mod algebra;
 /// Derivations, differential rings and differential fields.
 pub mod differential;
+/// Estimates: regions of a metric space given by a center and a bound.
+pub mod estimate;
 /// Fields, prime fields and fields of fractions.
 pub mod field;
 /// Groups, abelian groups, and their quotients, rewriters and solvers.
 pub mod group;
+/// Closed intervals of an ordered field.
+pub mod interval;
 pub mod lattice;
 pub mod lie;
 /// Matrices over a ring and their row operations.
 pub mod matrix;
+/// Distances on a set.
+pub mod metric;
 /// Modules over a ring.
 pub mod module;
 /// Monoids and their rewriters.

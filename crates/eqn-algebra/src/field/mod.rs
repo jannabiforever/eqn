@@ -10,6 +10,8 @@ use crate::ring::{Ring, RingElem};
 
 /// Fields of fractions of an integral domain.
 pub mod fraction;
+/// Ordered fields.
+pub mod ordered;
 pub mod partial;
 
 // ================================================================================
