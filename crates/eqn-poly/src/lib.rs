@@ -186,6 +186,7 @@ pub mod polynomial_system;
 mod print;
 pub mod rational_solutions;
 pub mod real_algebraic;
+pub mod real_roots;
 pub mod rosenfeld_groebner;
 pub mod solver;
 pub mod univariate;

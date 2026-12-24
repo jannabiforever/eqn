@@ -88,7 +88,9 @@ use std::ops::{Add, Mul, Neg};
 use std::str::FromStr;
 
 use eqn_algebra::field::fraction::{Frac, Fraction, FractionField};
+use eqn_algebra::field::ordered::OrderedField;
 use eqn_algebra::field::{Field, SquareRoot};
+use eqn_algebra::interval::Interval;
 use eqn_algebra::number::{Q, QAdd, QMul, ZAdd, ZMul};
 use eqn_algebra::ring::domain::UniqueFactorizationDomain;
 use eqn_algebra::ring::{Ring, SemiRing};
@@ -117,78 +119,24 @@ type Functions = FractionField<Polynomials>;
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct Enclosure {
     minimal: Univariate<Rationals>,
-    lower: Q,
-    upper: Q,
+    interval: Interval<Rationals>,
 }
 
 impl Enclosure {
-    /// `a - b`.
-    fn difference(a: &Q, b: &Q) -> Q {
-        Rationals::add(a.clone(), Rationals::negate(b.clone()))
-    }
-
-    /// The sign of `a`, as its order against zero.
-    fn sign(a: &Q) -> Ordering {
-        a.representative().numerator().cmp(&Z::from(0))
-    }
-
-    /// The order of `a` and `b`.
-    fn order(a: &Q, b: &Q) -> Ordering {
-        Self::sign(&Self::difference(a, b))
-    }
-
-    /// The midpoint of `a` and `b`.
-    fn midpoint(a: &Q, b: &Q) -> Q {
-        let half = Rationals::invert(Rationals::from_usize(2));
-        Rationals::multiply(Rationals::add(a.clone(), b.clone()), half)
-    }
-
     /// The same root in an interval of half the width.
     fn refine(&mut self) {
-        if self.lower == self.upper {
+        if self.interval.is_point() {
             return;
         }
-        let middle = Self::midpoint(&self.lower, &self.upper);
-        let at_lower = Self::sign(&self.minimal.eval(self.lower.clone()));
-        let at_middle = Self::sign(&self.minimal.eval(middle.clone()));
+        let (lower, upper) = self.interval.bisected();
+        let at_lower = Rationals::sign(&self.minimal.eval(lower.lower().clone()));
+        let at_middle = Rationals::sign(&self.minimal.eval(lower.upper().clone()));
         // NOTE: an irreducible polynomial of degree above one has no
         // rational root, so neither sign is zero.
-        match at_lower == at_middle {
-            true => self.lower = middle,
-            false => self.upper = middle,
-        }
-    }
-
-    /// Whether the interval meets `[lower, upper]`.
-    fn meets(&self, lower: &Q, upper: &Q) -> bool {
-        Self::order(&self.lower, upper).is_le() && Self::order(lower, &self.upper).is_le()
-    }
-
-    /// `[a + b]` for `a` in `self` and `b` in `other`.
-    fn sum(&self, other: &Self) -> (Q, Q) {
-        (
-            Rationals::add(self.lower.clone(), other.lower.clone()),
-            Rationals::add(self.upper.clone(), other.upper.clone()),
-        )
-    }
-
-    /// `[a b]` for `a` in `self` and `b` in `other`.
-    fn product(&self, other: &Self) -> (Q, Q) {
-        let corners = [
-            Rationals::multiply(self.lower.clone(), other.lower.clone()),
-            Rationals::multiply(self.lower.clone(), other.upper.clone()),
-            Rationals::multiply(self.upper.clone(), other.lower.clone()),
-            Rationals::multiply(self.upper.clone(), other.upper.clone()),
-        ];
-        let least = corners
-            .iter()
-            .min_by(|a, b| Self::order(a, b))
-            .expect("four corners");
-        let greatest = corners
-            .iter()
-            .max_by(|a, b| Self::order(a, b))
-            .expect("four corners");
-        (least.clone(), greatest.clone())
+        self.interval = match at_lower == at_middle {
+            true => upper,
+            false => lower,
+        };
     }
 }
 
@@ -250,87 +198,21 @@ impl RealAlgebraic {
         }
     }
 
-    /// The Sturm sequence of the square-free `f`: `f`, `f'`, and then
-    /// the negated remainders.
-    fn sturm_sequence(f: &Univariate<Rationals>) -> Vec<Univariate<Rationals>> {
-        let mut sequence = vec![f.clone(), f.clone().derive()];
-        while !sequence[sequence.len() - 1].is_zero() {
-            let [.., previous, last] = sequence.as_slice() else {
-                unreachable!("the sequence starts with two members");
-            };
-            let next = -(previous.clone() % last);
-            sequence.push(next);
-        }
-        sequence.pop();
-        sequence
-    }
-
-    /// The number of sign changes of the sequence at `point`, zeros left
-    /// out.
-    fn variations(sequence: &[Univariate<Rationals>], point: &Q) -> usize {
-        let signs: Vec<Ordering> = sequence
-            .iter()
-            .map(|f| Enclosure::sign(&f.eval(point.clone())))
-            .filter(|sign| sign.is_ne())
-            .collect();
-        signs.windows(2).filter(|pair| pair[0] != pair[1]).count()
-    }
-
-    /// Isolating intervals of the real roots of `minimal`, irreducible of
-    /// degree above one, in `(lower, upper]`, in increasing order. The
-    /// counts are the variations at the endpoints.
-    fn isolated(
-        sequence: &[Univariate<Rationals>],
-        (lower, below): (Q, usize),
-        (upper, above): (Q, usize),
-        found: &mut Vec<(Q, Q)>,
-    ) {
-        match below - above {
-            0 => {}
-            1 => found.push((lower, upper)),
-            _ => {
-                let middle = Enclosure::midpoint(&lower, &upper);
-                let between = Self::variations(sequence, &middle);
-                Self::isolated(sequence, (lower, below), (middle.clone(), between), found);
-                Self::isolated(sequence, (middle, between), (upper, above), found);
-            }
-        }
-    }
-
     /// The enclosures of the real roots of the monic irreducible
     /// `minimal`, in increasing order.
     fn enclosures(minimal: &Univariate<Rationals>) -> Vec<Enclosure> {
         if let [constant, _] = minimal.coefficients() {
-            let root = Rationals::negate(constant.clone());
             return vec![Enclosure {
                 minimal: minimal.clone(),
-                lower: root.clone(),
-                upper: root,
+                interval: Interval::point(Rationals::negate(constant.clone())),
             }];
         }
-        // NOTE: Cauchy's bound: every root of a monic polynomial is
-        // below one plus the sum of the absolute values of its other
-        // coefficients.
-        let bound = minimal
-            .coefficients()
-            .iter()
-            .map(|c| match Enclosure::sign(c) {
-                Ordering::Less => Rationals::negate(c.clone()),
-                _ => c.clone(),
-            })
-            .fold(Rationals::zero(), Rationals::add);
-        let sequence = Self::sturm_sequence(minimal);
-        let lower = Rationals::negate(bound.clone());
-        let below = Self::variations(&sequence, &lower);
-        let above = Self::variations(&sequence, &bound);
-        let mut found = Vec::new();
-        Self::isolated(&sequence, (lower, below), (bound, above), &mut found);
-        found
+        minimal
+            .isolating_intervals_of_square_free()
             .into_iter()
-            .map(|(lower, upper)| Enclosure {
+            .map(|interval| Enclosure {
                 minimal: minimal.clone(),
-                lower,
-                upper,
+                interval,
             })
             .collect()
     }
@@ -393,7 +275,7 @@ impl RealAlgebraic {
     fn selected(
         f: &Univariate<Rationals>,
         mut operands: Vec<Enclosure>,
-        enclose: impl Fn(&[Enclosure]) -> Option<(Q, Q)>,
+        enclose: impl Fn(&[Enclosure]) -> Option<Interval<Rationals>>,
     ) -> Self {
         let mut candidates: Vec<(Self, Enclosure)> = Polynomials::factor(f.clone())
             .factors
@@ -405,8 +287,8 @@ impl RealAlgebraic {
             })
             .collect();
         loop {
-            if let Some((lower, upper)) = enclose(&operands) {
-                candidates.retain(|(_, enclosure)| enclosure.meets(&lower, &upper));
+            if let Some(region) = enclose(&operands) {
+                candidates.retain(|(_, enclosure)| enclosure.interval.meets(&region));
                 if let [(root, _)] = candidates.as_slice() {
                     return root.clone();
                 }
@@ -416,19 +298,20 @@ impl RealAlgebraic {
         }
     }
 
+    /// The ends of an interval with rational endpoints that holds the
+    /// number and is no wider than `width`, which is positive.
+    pub fn approximation(&self, width: &Q) -> (Q, Q) {
+        self.enclosed_within(width).into_ends()
+    }
+
     /// An interval with rational endpoints that holds the number and is
     /// no wider than `width`, which is positive.
-    pub fn approximation(&self, width: &Q) -> (Q, Q) {
+    pub fn enclosed_within(&self, width: &Q) -> Interval<Rationals> {
         let mut enclosure = self.enclosure();
-        while Enclosure::order(
-            &Enclosure::difference(&enclosure.upper, &enclosure.lower),
-            width,
-        )
-        .is_gt()
-        {
+        while Rationals::order(&enclosure.interval.width(), width).is_gt() {
             enclosure.refine();
         }
-        (enclosure.lower, enclosure.upper)
+        enclosure.interval
     }
 
     /// The nonnegative square root, or `None` for a negative number.
@@ -457,16 +340,16 @@ impl RealAlgebraic {
     /// The sign, as the order against zero.
     pub fn sign(&self) -> Ordering {
         if let Some(q) = self.as_rational() {
-            return Enclosure::sign(&q);
+            return Rationals::sign(&q);
         }
         // NOTE: the number is irrational, so the interval ends up on one
         // side of zero.
         let mut enclosure = self.enclosure();
         loop {
-            if Enclosure::sign(&enclosure.lower).is_ge() {
+            if Rationals::sign(enclosure.interval.lower()).is_ge() {
                 return Ordering::Greater;
             }
-            if Enclosure::sign(&enclosure.upper).is_le() {
+            if Rationals::sign(enclosure.interval.upper()).is_le() {
                 return Ordering::Less;
             }
             enclosure.refine();
@@ -523,7 +406,7 @@ impl RealAlgebraic {
     pub fn sum(self, other: Self) -> Self {
         let f = Self::combined(&self.minimal, &other.minimal, false);
         Self::selected(&f, vec![self.enclosure(), other.enclosure()], |e| {
-            Some(e[0].sum(&e[1]))
+            Some(e[0].interval.clone().sum(&e[1].interval))
         })
     }
 
@@ -555,7 +438,7 @@ impl RealAlgebraic {
         }
         let f = Self::combined(&self.minimal, &other.minimal, true);
         Self::selected(&f, vec![self.enclosure(), other.enclosure()], |e| {
-            Some(e[0].product(&e[1]))
+            Some(e[0].interval.clone().product(&e[1].interval))
         })
     }
 
@@ -579,12 +462,10 @@ impl RealAlgebraic {
         Some(Self::selected(&f, vec![self.enclosure()], |e| {
             // NOTE: the reciprocal is monotone on an interval away from
             // zero.
-            let apart = Enclosure::sign(&e[0].lower) == Enclosure::sign(&e[0].upper)
-                && Enclosure::sign(&e[0].lower).is_ne();
-            apart.then(|| {
-                (
-                    Rationals::invert(e[0].upper.clone()),
-                    Rationals::invert(e[0].lower.clone()),
+            e[0].interval.definite_sign().map(|_| {
+                Interval::new(
+                    Rationals::invert(e[0].interval.upper().clone()),
+                    Rationals::invert(e[0].interval.lower().clone()),
                 )
             })
         }))
@@ -600,10 +481,10 @@ impl Ord for RealAlgebraic {
         // NOTE: distinct numbers end up in disjoint intervals.
         let (mut a, mut b) = (self.enclosure(), other.enclosure());
         loop {
-            if Enclosure::order(&a.upper, &b.lower).is_lt() {
+            if Rationals::order(a.interval.upper(), b.interval.lower()).is_lt() {
                 return Ordering::Less;
             }
-            if Enclosure::order(&b.upper, &a.lower).is_lt() {
+            if Rationals::order(b.interval.upper(), a.interval.lower()).is_lt() {
                 return Ordering::Greater;
             }
             a.refine();
@@ -682,7 +563,7 @@ impl ToAst for RealAlgebraic {
             );
         };
         let radical = Ast::Call("sqrt".to_owned(), vec![Ast::Number(radicand.to_string())]);
-        let negative = Enclosure::sign(&coefficient).is_lt();
+        let negative = Rationals::sign(&coefficient).is_lt();
         let magnitude = match negative {
             true => Rationals::negate(coefficient.clone()),
             false => coefficient.clone(),
@@ -1043,7 +924,7 @@ mod tests {
         assert!(
             RealAlgebraic::from(lower.clone()) < root && root < RealAlgebraic::from(upper.clone())
         );
-        assert!(Enclosure::order(&Enclosure::difference(&upper, &lower), &width).is_le());
+        assert!(Rationals::order(&Rationals::add(upper, Rationals::negate(lower)), &width).is_le());
         // NOTE: `1.414 < \sqrt{2} < 1.416`.
         assert!(rational(1414, 1000) < root && root < rational(1416, 1000));
     }
