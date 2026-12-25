@@ -1,5 +1,5 @@
 //! Ideals of a polynomial ring over a field, presented by their reduced
-//! Groebner bases, which Buchberger's algorithm computes.
+//! Groebner bases.
 //!
 //! # Mental model
 //!
@@ -11,8 +11,8 @@
 //! basis is a generating set for which division by it is well defined, so
 //! the remainder is zero exactly when `p` is in the ideal. In one symbol
 //! it is the gcd of the generators, and for linear generators it is
-//! Gauss-Jordan elimination: Buchberger's algorithm is the common
-//! generalization.
+//! Gauss-Jordan elimination: Buchberger's algorithm, which completes any
+//! generating set to a Groebner basis, is the common generalization.
 //!
 //! A monomial order says which term of a polynomial is its leading one,
 //! and so what division cancels. [`Lex`] puts the greatest variable first
@@ -123,8 +123,12 @@ use eqn_algebra::field::Field;
 use eqn_algebra::ring::RingElem;
 use eqn_core::set::Set;
 
+use self::f4::Completion;
 use crate::{Monomial, Polynomial};
 
+#[cfg(test)]
+mod buchberger;
+mod f4;
 mod fglm;
 
 // ================================================================================
@@ -174,17 +178,6 @@ impl<D: Set> Monomial<D> {
     fn total_degree(&self) -> usize {
         self.0.values().map(|e| e.get()).sum()
     }
-
-    /// The least common multiple.
-    fn lcm(&self, other: &Self) -> Self {
-        let mut lcm = self.0.clone();
-        for (s, &e) in &other.0 {
-            lcm.entry(s.clone())
-                .and_modify(|exponent| *exponent = e.max(*exponent))
-                .or_insert(e);
-        }
-        Self(lcm)
-    }
 }
 
 // ================================================================================
@@ -204,14 +197,6 @@ impl<F: Field> Polynomial<F> {
             .into_terms()
             .filter(|(_, coefficient)| *coefficient != F::zero())
             .max_by(|(m, _), (n, _)| O::compare(m, n))
-    }
-
-    /// The scalar multiple with leading coefficient one; zero stays zero.
-    fn monic<O: MonomialOrder>(self) -> Self {
-        match self.leading_term_in::<O>() {
-            Some((_, lead)) => Self::constant(F::invert(lead)) * self,
-            None => self,
-        }
     }
 
     /// A remainder of `self` on division by `divisors`: a polynomial
@@ -239,19 +224,6 @@ impl<F: Field> Polynomial<F> {
             }
         }
         remainder
-    }
-
-    /// The S-polynomial of `self` and `other`, both nonzero: the
-    /// combination that cancels their leading terms at the least common
-    /// multiple of their leading monomials.
-    fn s_polynomial<O: MonomialOrder>(&self, other: &Self) -> Self {
-        let (m, a) = self.leading_term_in::<O>().expect("a nonzero polynomial");
-        let (n, b) = other.leading_term_in::<O>().expect("a nonzero polynomial");
-        let lcm = m.lcm(&n);
-        let left = lcm.checked_div(&m).expect("a monomial divides an lcm");
-        let right = lcm.checked_div(&n).expect("a monomial divides an lcm");
-        Self::term(left, F::invert(a)) * self.clone()
-            + -(Self::term(right, F::invert(b)) * other.clone())
     }
 }
 
@@ -293,7 +265,7 @@ impl<F: Field, O: MonomialOrder> PolynomialIdeal<F, O> {
             .filter(|generator| *generator != Polynomial::zero())
             .collect();
         Self {
-            basis: Self::reduced(Self::completed(basis)),
+            basis: Completion::<F, O>::reduced_basis(basis),
             _order: PhantomData,
         }
     }
@@ -331,70 +303,6 @@ impl<F: Field, O: MonomialOrder> PolynomialIdeal<F, O> {
             .leading_term_in::<O>()
             .expect("a basis holds no zero polynomial")
             .0
-    }
-
-    /// Buchberger's algorithm: adjoins the nonzero remainders of
-    /// S-polynomials until every S-polynomial has remainder zero.
-    fn completed(mut basis: Vec<Polynomial<F>>) -> Vec<Polynomial<F>> {
-        let mut leading: Vec<_> = basis.iter().map(Self::leading_monomial).collect();
-        let mut pending: BTreeSet<(usize, usize)> = (0..basis.len())
-            .flat_map(|j| (0..j).map(move |i| (i, j)))
-            .collect();
-        let pair = |i: usize, j: usize| (i.min(j), i.max(j));
-
-        while let Some(&(i, j)) = pending.iter().min_by(|&&(a, b), &&(c, d)| {
-            O::compare(&leading[a].lcm(&leading[b]), &leading[c].lcm(&leading[d]))
-        }) {
-            pending.remove(&(i, j));
-            let lcm = leading[i].lcm(&leading[j]);
-            // NOTE: Buchberger's criteria. Coprime leading monomials give
-            // an S-polynomial with remainder zero, and so does a pair whose
-            // lcm is divisible by a third leading monomial once both pairs
-            // with that third element have been treated.
-            let coprime = lcm == leading[i].clone() * leading[j].clone();
-            let chained = (0..basis.len()).any(|k| {
-                k != i
-                    && k != j
-                    && lcm.checked_div(&leading[k]).is_some()
-                    && !pending.contains(&pair(i, k))
-                    && !pending.contains(&pair(j, k))
-            });
-            if coprime || chained {
-                continue;
-            }
-            let remainder = basis[i].s_polynomial::<O>(&basis[j]).remainder::<O>(&basis);
-            if remainder != Polynomial::zero() {
-                pending.extend((0..basis.len()).map(|k| (k, basis.len())));
-                leading.push(Self::leading_monomial(&remainder));
-                basis.push(remainder);
-            }
-        }
-        basis
-    }
-
-    /// The reduced Groebner basis of the ideal a Groebner basis generates.
-    fn reduced(basis: Vec<Polynomial<F>>) -> Vec<Polynomial<F>> {
-        let leading: Vec<_> = basis.iter().map(Self::leading_monomial).collect();
-        // NOTE: an element whose leading monomial is divisible by another's
-        // is redundant; of two with the same leading monomial the first
-        // stays.
-        let mut minimal: Vec<_> = basis
-            .into_iter()
-            .enumerate()
-            .filter(|(i, _)| {
-                !leading.iter().enumerate().any(|(k, m)| {
-                    k != *i && leading[*i].checked_div(m).is_some() && (*m != leading[*i] || k < *i)
-                })
-            })
-            .map(|(_, polynomial)| polynomial)
-            .collect::<Vec<_>>();
-        for i in 0..minimal.len() {
-            let mut others = minimal.clone();
-            let own = others.remove(i);
-            minimal[i] = own.remainder::<O>(&others).monic::<O>();
-        }
-        minimal.sort_by(|a, b| O::compare(&Self::leading_monomial(a), &Self::leading_monomial(b)));
-        minimal
     }
 }
 
