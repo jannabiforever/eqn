@@ -57,7 +57,7 @@ The library compiles on stable Rust.
 
 ```toml
 [dependencies]
-eqn = "0.2"
+eqn = "0.3"
 ```
 
 The `eqn` crate re-exports each crate below as a module, so `eqn-algebra`

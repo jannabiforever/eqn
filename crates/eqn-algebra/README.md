@@ -23,8 +23,8 @@ polynomial equations are solved by `eqn-poly`. The prime of a prime field
 
 ```toml
 [dependencies]
-eqn-core = "0.2"
-eqn-algebra = "0.2"
+eqn-core = "0.3"
+eqn-algebra = "0.3"
 ```
 
 ## A quick look

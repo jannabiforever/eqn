@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
@@ -25,11 +25,11 @@ proc-macro2 = "1"
 quote = "1"
 syn = { version = "3", features = ["full"] }
 
-eqn-algebra = { path = "crates/eqn-algebra", version = "0.2.0" }
-eqn-analysis = { path = "crates/eqn-analysis", version = "0.2.0" }
-eqn-clifford = { path = "crates/eqn-clifford", version = "0.2.0" }
-eqn-core = { path = "crates/eqn-core", version = "0.2.0" }
-eqn-diffgeom = { path = "crates/eqn-diffgeom", version = "0.2.0" }
-eqn-macros = { path = "crates/eqn-macros", version = "0.2.0" }
-eqn-parser = { path = "crates/eqn-parser", version = "0.2.0" }
-eqn-poly = { path = "crates/eqn-poly", version = "0.2.0" }
+eqn-algebra = { path = "crates/eqn-algebra", version = "0.3.0" }
+eqn-analysis = { path = "crates/eqn-analysis", version = "0.3.0" }
+eqn-clifford = { path = "crates/eqn-clifford", version = "0.3.0" }
+eqn-core = { path = "crates/eqn-core", version = "0.3.0" }
+eqn-diffgeom = { path = "crates/eqn-diffgeom", version = "0.3.0" }
+eqn-macros = { path = "crates/eqn-macros", version = "0.3.0" }
+eqn-parser = { path = "crates/eqn-parser", version = "0.3.0" }
+eqn-poly = { path = "crates/eqn-poly", version = "0.3.0" }
