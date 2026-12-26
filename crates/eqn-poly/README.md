@@ -24,9 +24,9 @@ recurrence equations) apply where.
 
 ```toml
 [dependencies]
-eqn-core = "0.2"
-eqn-algebra = "0.2"
-eqn-poly = "0.2"
+eqn-core = "0.3"
+eqn-algebra = "0.3"
+eqn-poly = "0.3"
 ```
 
 ## A quick look

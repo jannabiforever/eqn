@@ -23,7 +23,7 @@ stable Rust.
 
 ```toml
 [dependencies]
-eqn-parser = "0.2"
+eqn-parser = "0.3"
 ```
 
 ## A quick look

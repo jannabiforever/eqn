@@ -21,10 +21,10 @@ on stable Rust.
 
 ```toml
 [dependencies]
-eqn-algebra = "0.2"
-eqn-analysis = "0.2"
-eqn-core = "0.2"
-eqn-diffgeom = "0.2"
+eqn-algebra = "0.3"
+eqn-analysis = "0.3"
+eqn-core = "0.3"
+eqn-diffgeom = "0.3"
 ```
 
 ## A quick look
