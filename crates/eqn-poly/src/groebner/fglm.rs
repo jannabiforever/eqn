@@ -1,6 +1,6 @@
 //! Change of monomial order for an ideal whose quotient algebra has finite
 //! dimension over the field, by the linear algebra of Faugere, Gianni,
-//! Lazard and Mora in place of a second run of Buchberger's algorithm.
+//! Lazard and Mora in place of a second completion.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::marker::PhantomData;
@@ -229,7 +229,7 @@ mod tests {
     }
 
     #[test]
-    fn changing_the_order_gives_the_basis_buchberger_computes_in_that_order() {
+    fn changing_the_order_gives_the_basis_computed_in_that_order() {
         for generators in FINITE.into_iter().chain(INFINITE) {
             assert_changing_the_order_gives_the_basis_in_that_order::<Rationals>(generators);
             assert_changing_the_order_gives_the_basis_in_that_order::<F5>(generators);
