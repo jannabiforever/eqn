@@ -1,0 +1,23 @@
+[package]
+name = "eqn-wasm"
+description = "Experimental: JavaScript bindings for eqn through WebAssembly, over fixed structures."
+keywords = ["wasm", "algebra", "cas", "polynomial", "javascript"]
+version.workspace = true
+edition.workspace = true
+categories.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+eqn-algebra.workspace = true
+eqn-core.workspace = true
+eqn-poly.workspace = true
+wasm-bindgen = "0.2.131"
