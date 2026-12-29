@@ -1,0 +1,26 @@
+{
+  "name": "eqn-wasm",
+  "version": "0.0.0",
+  "description": "Computer algebra with algebraic structures as types, in WebAssembly: polynomials over Z and Q (parse, factor, gcd, expand, solve, LaTeX).",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jannabiforever/eqn.git",
+    "directory": "crates/eqn-wasm"
+  },
+  "homepage": "https://github.com/jannabiforever/eqn",
+  "keywords": ["algebra", "cas", "symbolic", "polynomial", "factorization", "wasm", "latex"],
+  "sideEffects": false,
+  "files": ["web", "node", "README.md", "LICENSE"],
+  "main": "./node/eqn_wasm.js",
+  "module": "./web/index.js",
+  "types": "./web/eqn_wasm.d.ts",
+  "exports": {
+    ".": {
+      "types": "./web/eqn_wasm.d.ts",
+      "node": "./node/eqn_wasm.js",
+      "default": "./web/index.js"
+    },
+    "./package.json": "./package.json"
+  }
+}

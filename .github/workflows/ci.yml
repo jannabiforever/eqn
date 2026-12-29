@@ -51,6 +51,23 @@ jobs:
       - run: cargo build --workspace --all-targets --all-features
       - run: cargo test --workspace --all-features
 
+  wasm:
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Install the wasm-bindgen CLI of the locked version
+        run: |
+          version="$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/[^0-9.]/, ""); print; exit }' Cargo.lock)"
+          cargo install wasm-bindgen-cli --locked --version "$version"
+      - run: crates/eqn-wasm/pack.sh --tarball
+      - run: crates/eqn-wasm/npm/smoke.sh
+
   msrv:
     runs-on: ubuntu-latest
     steps:
