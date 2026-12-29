@@ -94,6 +94,12 @@ where
 
 /// The [`SemiRingExpr`] syntax plus negation: prefix [`Ring::SUB_SYMBOL`],
 /// and `a - b` as `a + (-b)`.
+///
+/// `/` is read only between two numerals, as one constant: `1/2` is the
+/// literal `1/2` of a ring that has one (the rationals), so a rational
+/// coefficient is written `1/2*x` or `(1/2)*x` and prints back as it was
+/// read. A ring whose literals have no such form rejects it, and `x/2` is an
+/// error in every ring, since a ring has no inverses.
 impl<R> FromAst for RingExpr<R>
 where
     R: Ring,
@@ -128,6 +134,17 @@ where
                 .map(|(_, factor)| Self::from_ast(factor))
                 .collect::<Result<_, _>>()
                 .map(Self::Mul),
+            Ast::Infix(op, numerator, denominator) if op == "/" => {
+                match (numerator.literal(R::SUB_SYMBOL), denominator.literal("")) {
+                    (Some(numerator), Some(denominator)) => {
+                        RingElem::<R>::from_literal(&format!("{numerator}/{denominator}"))
+                            .map(Self::Const)
+                    }
+                    _ => Err(ParseError::new(
+                        "`/` is read only between two numerals, as in `1/2*x`",
+                    )),
+                }
+            }
             Ast::Infix(op, base, exp) if op == "^" => Ok(Self::Pow {
                 exponent: SemiRingExpr::<R>::exponent(&exp)?,
                 base: Box::new(Self::from_ast(*base)?),
@@ -147,8 +164,10 @@ impl<R: Ring> RingExpr<R> {
     pub(crate) fn syntax() -> anyhow::Result<Grammar> {
         SemiRingExpr::<R>::syntax()?
             .infix(R::SUB_SYMBOL, 1, Assoc::Left)?
+            .infix("/", 2, Assoc::Left)?
             .prefix(R::SUB_SYMBOL, 3)?
-            .role(R::SUB_SYMBOL, Role::Difference)
+            .role(R::SUB_SYMBOL, Role::Difference)?
+            .role("/", Role::Quotient)
     }
 
     fn negated(self) -> Self {
@@ -249,6 +268,18 @@ mod tests {
         );
         assert_eq!("-3".parse::<RExpr>().unwrap(), RExpr::Const(Z::from(-3)));
         assert_eq!("--x".parse::<RExpr>().unwrap(), x().negated().negated());
-        assert_eq!(error::<RExpr>("x / 2"), ParseError::at(2, "unexpected `/`"));
+        assert_eq!(
+            error::<RExpr>("x / 2"),
+            ParseError::new("`/` is read only between two numerals, as in `1/2*x`")
+        );
+    }
+
+    #[test]
+    fn a_ring_without_fraction_literals_rejects_a_quotient_of_numerals() {
+        assert!(
+            error::<RExpr>("1/2 * x")
+                .to_string()
+                .contains("invalid constant `1/2`")
+        );
     }
 }
