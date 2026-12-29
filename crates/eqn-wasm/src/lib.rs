@@ -241,4 +241,11 @@ mod tests {
         let b = Integers::poly("x^2 + 2*x*y + y^2").unwrap();
         assert!(a.gcd(&b).equals(&Integers::poly("x + y").unwrap()));
     }
+
+    #[test]
+    fn a_rational_coefficient_multiplies_through() {
+        let half = Rationals::poly("1/2*x + 1").ok().unwrap();
+        let product = half.mul(&Rationals::poly("2*x + 4").ok().unwrap());
+        assert_eq!(product.to_text(), "x^2 + 4*x + 4");
+    }
 }

@@ -1,6 +1,6 @@
 # eqn-wasm
 
-Experimental, not published. A thin WebAssembly binding over eqn with the
+Experimental, not published to npm yet. A thin WebAssembly binding over eqn with the
 structure chosen first: `Z.poly("x^2 - 1")` and `Q.poly("x^2 - 1")` are
 different objects, and `Z.solve("4*x^2 = 1", "x")` has no roots where
 `Q.solve` has two.
@@ -12,12 +12,27 @@ await init();
 Z.poly("x^4 - 5*x^2 + 4").factor().toString(); // (x + 1)*(x + 2)*(x - 1)*(x - 2)
 Z.poly("x^2 - y^2").gcd(Z.poly("x^2 + 2*x*y + y^2")).toString(); // x + y
 Q.solve("4*x^2 = 1", "x").toString(); // {-1/2, 1/2}
-Q.poly("x^2 + 1").latex();
+Q.poly("1/2*x^2 + 1").latex();
 ```
 
 Each polynomial has `toString`, `latex`, `expand`, `collect(symbol)`, `factor`,
 `gcd`, `add`, `sub`, `mul` and `equals`. A parse error is thrown as a JS
 `Error`. A Rust panic surfaces as a `RuntimeError: unreachable`.
+
+## npm package
+
+`crates/eqn-wasm/pack.sh --tarball` assembles the package in
+`target/eqn-wasm/package/` and runs `npm pack` on it, and
+`crates/eqn-wasm/npm/smoke.sh` installs the tarball into a scratch project and
+runs it from ESM and CommonJS (CI does both). Nothing is published; `npm
+publish` is a separate step for the maintainer.
+
+The package is named `eqn-wasm` and carries the workspace version. It has two
+builds behind one `exports` map: Node gets the CommonJS build (`node/`), which
+starts synchronously, and everything else gets the ES module build (`web/`),
+whose entry `index.js` awaits the module start itself, so
+`import { Z, Q } from "eqn-wasm"` is the same line in both. Size: about
+500 kB for the tarball, with both builds of the wasm.
 
 ## Build
 
@@ -57,7 +72,7 @@ small inputs.
 
 ## Known gaps
 
-- The polynomial parser has no `/`, so `Q.poly("(1/2)*x")` is a parse error;
-  `Q` only gets rational coefficients through results (roots, gcds).
+- A rational coefficient is a quotient of two numerals: `Q.poly("1/2*x + 1")`.
+  `x/2` is an error, since a ring has no inverses; write `1/2*x`.
 - Only `Z` and `Q`; `F_p` needs a table over the const generic prime.
 - No `console_error_panic_hook`: panics have no message.
