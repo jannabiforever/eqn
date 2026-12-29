@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>eqn wasm benchmark</title>
+<pre id="out">running…</pre>
+<script type="module">
+  import init, { Z, Q } from "./pkg/eqn_wasm.js";
+  const t0 = performance.now();
+  await init();
+  const lines = [`instantiate ms ${(performance.now() - t0).toFixed(1)}`];
+  const cases = await (await fetch("./cases.json")).json();
+  for (const c of cases) {
+    const S = c.ring === "Z" ? Z : Q;
+    let best = Infinity;
+    for (let i = 0; i < 5; i++) {
+      const s = performance.now();
+      if (c.op === "solve") S.solve(c.a, c.b);
+      else {
+        const a = S.poly(c.a);
+        if (c.op === "factor") a.factor();
+        else if (c.op === "expand") a.expand();
+        else if (c.op === "gcd") a.gcd(S.poly(c.b));
+        else a.mul(S.poly(c.b));
+      }
+      best = Math.min(best, performance.now() - s);
+    }
+    lines.push(`${c.name} ${best.toFixed(3)}`);
+  }
+  document.getElementById("out").textContent = lines.join("\n");
+  document.title = "done";
+</script>

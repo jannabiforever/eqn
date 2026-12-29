@@ -1,0 +1,49 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>eqn in the browser</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 44rem; margin: 2rem auto; padding: 0 1rem; }
+  input, select, button { font: inherit; padding: .3rem .5rem; }
+  input { width: 22rem; }
+  pre { background: #f4f4f8; padding: .75rem; overflow-x: auto; }
+  .row { margin: .5rem 0; }
+</style>
+<h1>eqn in the browser</h1>
+<p>The structure comes first: the same polynomial is a different object over
+<code>Z</code> and over <code>Q</code>.</p>
+<div class="row">
+  <select id="ring"><option>Z</option><option>Q</option></select>
+  <input id="src" value="x^4 - 5*x^2 + 4">
+</div>
+<div class="row">
+  <button data-op="factor">factor</button>
+  <button data-op="expand">expand</button>
+  <button data-op="latex">LaTeX</button>
+  <button data-op="solve">solve = 0 for x</button>
+</div>
+<pre id="out">loading…</pre>
+<script type="module">
+  import init, { Z, Q } from "./pkg/eqn_wasm.js";
+  const out = document.getElementById("out");
+  await init();
+  out.textContent = "ready";
+  document.querySelectorAll("button").forEach((button) => {
+    button.addEventListener("click", () => {
+      const ring = document.getElementById("ring").value === "Z" ? Z : Q;
+      const src = document.getElementById("src").value;
+      try {
+        const op = button.dataset.op;
+        if (op === "solve") {
+          out.textContent = ring.solve(`${src} = 0`, "x").toString();
+        } else if (op === "latex") {
+          out.textContent = ring.poly(src).latex();
+        } else {
+          out.textContent = ring.poly(src)[op]().toString();
+        }
+      } catch (error) {
+        out.textContent = `error: ${error.message ?? error}`;
+      }
+    });
+  });
+  window.eqn = { Z, Q };
+</script>
