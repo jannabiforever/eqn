@@ -170,6 +170,7 @@ pub mod algebraic;
 mod arithmetic;
 pub mod congruence;
 pub mod constant_coefficients;
+pub mod constructible;
 pub mod differential;
 mod domain;
 pub mod factor;
