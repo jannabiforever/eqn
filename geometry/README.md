@@ -73,6 +73,32 @@ without brackets. If RaTeX rejects a formula, the panel falls back to the
 plain two-dimensional layout in the same file, which uses gpui elements and the
 interface font.
 
+## Replaying a construction
+
+The **Heptadecagon** button plays back Gauss's construction of the regular
+17-gon, one object at a time. The steps come from eqn
+(`eqn_poly::ruler_and_compass`): the number `cos(2 pi / 17)` is a nest of
+square roots, and each square root, sum, product and quotient is a handful of
+lines and circles, 294 objects in all. `Construction::from_steps` turns a step
+into the object with the same number, and `geometry_core::heptadecagon` adds
+the rest: the unit circle, the vertical through `(cos(2 pi / 17), 0)` that
+meets it in the first corner, fifteen more corners stepped off with the
+compass, and the polygon.
+
+The whole drawing is evaluated once, in `f64` for the picture and exactly in
+the background for the panel. The replay only chooses how many objects are
+shown. The new object is orange, the ones it was made from are full strength,
+the rest are faint, and the view fits what has been drawn until you pan or
+zoom. **Start**, **Back**, **Next** and **Play** step through it, the four
+part buttons jump to the end of a part, and **Close** brings back the board
+you had.
+
+Two tests in `heptadecagon.rs` check it: the corners of the `f64` evaluation
+are the seventeenth roots of unity, and the exact evaluation closes the
+polygon (the sixteenth corner is the first one reflected in the axis, equal
+as numbers and not within a tolerance). The perpendicular through the cosine
+is one object of the app's own, standing for a standard three-circle step.
+
 ## Limits
 
 - **Exact values grow when constructions nest.** Each meeting that uses an

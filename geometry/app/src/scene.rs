@@ -24,6 +24,9 @@ pub struct Item {
     pub role: Role,
     pub hovered: bool,
     pub picked: bool,
+    /// How strongly it is drawn: 1 normally, less for what the eye should not
+    /// follow.
+    pub opacity: f32,
 }
 
 /// A frame to paint.
@@ -47,7 +50,8 @@ impl Item {
             Role::DependentPoint => DEPENDENT,
             Role::Curve | Role::Area => CURVE,
         };
-        rgb(if self.picked { PICKED } else { base }).into()
+        let color: Hsla = rgb(if self.picked { PICKED } else { base }).into();
+        color.opacity(self.opacity)
     }
 }
 
