@@ -1,0 +1,28 @@
+[package]
+name = "geometry-app"
+description = "A dynamic geometry app on gpui whose constructions are exact over the real algebraic numbers."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "geometry"
+path = "src/main.rs"
+
+[dependencies]
+eqn-poly = { path = "../../crates/eqn-poly" }
+geometry-core = { path = "../core" }
+gpui = "0.3.0"
+gpui_platform = { version = "0.3.0", default-features = false, features = ["font-kit", "wayland", "x11"] }
+eqn-core = { path = "../../crates/eqn-core" }
+ratex-font = "0.1.16"
+ratex-katex-fonts = "0.1.16"
+ratex-layout = "0.1.16"
+ratex-parser = "0.1.16"
+ratex-types = "0.1.16"
+ttf-parser = "0.25"
