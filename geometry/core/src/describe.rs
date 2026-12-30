@@ -8,7 +8,6 @@ use std::cmp::Ordering;
 
 use eqn_core::print::unicode::UnicodePrinter;
 use eqn_core::print::{Math, ToMath};
-use eqn_poly::real_algebraic::RealAlgebraic;
 
 use crate::scalar::Scalar;
 use crate::shape::Shape;
@@ -26,6 +25,12 @@ pub enum Description {
     Area(Math),
     /// The object does not exist at the moment.
     Missing,
+    /// The exact value is too long to show. It is `characters` long as
+    /// Unicode text.
+    TooLong {
+        /// The length of the text the value would have had.
+        characters: usize,
+    },
 }
 
 impl Description {
@@ -38,16 +43,33 @@ impl Description {
             Self::Length(length) => format!("length {}", write(length)),
             Self::Area(area) => format!("area {}", write(area)),
             Self::Missing => "does not exist".to_owned(),
+            Self::TooLong { characters } => format!("a value of {characters} characters"),
+        }
+    }
+
+    /// This description, or [`Self::TooLong`] if its text is longer than
+    /// `limit` characters.
+    ///
+    /// Nested meetings make a coordinate's exact form grow with every step:
+    /// eight nested steps write 80 000 characters. That is exact, but nobody
+    /// can read it, and drawing it is slow.
+    pub fn limited(self, limit: usize) -> Self {
+        let characters = self.text().chars().count();
+        if characters > limit {
+            Self::TooLong { characters }
+        } else {
+            self
         }
     }
 }
 
-impl Shape<RealAlgebraic> {
-    /// The shape as mathematics.
+impl<S: Scalar + ToMath> Shape<S> {
+    /// The shape as mathematics, with `context` for the square root of a
+    /// length.
     ///
     /// A line is divided by its first nonzero coefficient, so it reads
     /// `x + 2y - 3 = 0` or `y - 2 = 0`.
-    pub fn description(&self) -> Description {
+    pub fn description(&self, context: &S::Context) -> Description {
         match self {
             Self::Point { x, y } => Description::Point(x.to_math(), y.to_math()),
             Self::Line { a, b, c } => {
@@ -75,7 +97,7 @@ impl Shape<RealAlgebraic> {
                 Box::new(r2.to_math()),
             )),
             Self::Segment { .. } => match self.squared_length() {
-                Some(length2) => match length2.square_root() {
+                Some(length2) => match length2.square_root(context) {
                     Some(length) => Description::Length(length.to_math()),
                     None => Description::Missing,
                 },
@@ -83,7 +105,7 @@ impl Shape<RealAlgebraic> {
             },
             Self::Polygon { .. } => match self.signed_area() {
                 Some(area) if area.sign() == Ordering::Less => {
-                    Description::Area(area.negative().to_math())
+                    Description::Area(negated(&area).to_math())
                 }
                 Some(area) => Description::Area(area.to_math()),
                 None => Description::Missing,
@@ -93,22 +115,24 @@ impl Shape<RealAlgebraic> {
     }
 
     /// One line of Unicode text, `(1/2, √3/2)`, `x − y = 0`.
-    pub fn describe(&self) -> String {
-        self.description().text()
+    pub fn describe(&self, context: &S::Context) -> String {
+        self.description(context).text()
     }
 
     /// `coefficient variable`, or `coefficient` without a variable, with the
     /// sign of the coefficient moved out as a negation.
-    fn term(coefficient: &RealAlgebraic, variable: Option<&str>) -> Math {
+    fn term(coefficient: &S, variable: Option<&str>) -> Math {
         let negative = coefficient.sign() == Ordering::Less;
         let magnitude = if negative {
-            coefficient.clone().negative()
+            negated(coefficient)
         } else {
             coefficient.clone()
         };
         let term = match variable {
             None => magnitude.to_math(),
-            Some(name) if magnitude == RealAlgebraic::one() => Math::Symbol(name.to_owned()),
+            Some(name) if magnitude.minus(&S::integer(1)).is_zero() => {
+                Math::Symbol(name.to_owned())
+            }
             Some(name) => Math::Product {
                 factors: vec![magnitude.to_math(), Math::Symbol(name.to_owned())],
                 commutative: true,
@@ -130,24 +154,26 @@ impl Shape<RealAlgebraic> {
     }
 
     /// `(x - c)^2`, or `x^2` when `c` is zero.
-    fn square_of_difference(variable: &str, center: &RealAlgebraic) -> Math {
+    fn square_of_difference(variable: &str, center: &S) -> Math {
         let symbol = Math::Symbol(variable.to_owned());
         let base = if center.is_zero() {
             symbol
         } else {
-            let shift = Self::term(&zero_minus(center), None);
+            let shift = Self::term(&negated(center), None);
             Math::Sum(vec![symbol, shift])
         };
         Math::Power(Box::new(base), Box::new(Math::Number("2".to_owned())))
     }
 }
 
-fn zero_minus(value: &RealAlgebraic) -> RealAlgebraic {
-    value.clone().negative()
+fn negated<S: Scalar>(value: &S) -> S {
+    S::integer(0).minus(value)
 }
 
 #[cfg(test)]
 mod tests {
+    use eqn_poly::constructible::Constructible;
+
     use super::*;
     use crate::construction::{Construction, Object};
     use crate::scalar::ratio;
@@ -157,10 +183,11 @@ mod tests {
         for object in objects {
             construction.add(object.clone());
         }
+        let tower = <Constructible as Scalar>::context();
         construction
-            .evaluate::<RealAlgebraic>()
+            .evaluate_in::<Constructible>(&tower)
             .iter()
-            .map(Shape::describe)
+            .map(|shape| shape.describe(&tower))
             .collect()
     }
 
@@ -176,6 +203,17 @@ mod tests {
         Object::Line {
             through: [Id(a), Id(b)],
         }
+    }
+
+    #[test]
+    fn a_long_description_is_replaced_by_its_length() {
+        // "length " and fifty digits.
+        let description = Description::Length(Math::Number("1".repeat(50)));
+        assert_eq!(description.clone().limited(57), description);
+        assert_eq!(
+            description.limited(56),
+            Description::TooLong { characters: 57 }
+        );
     }
 
     #[test]

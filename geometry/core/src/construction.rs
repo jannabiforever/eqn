@@ -139,6 +139,16 @@ impl Construction {
             .expect("an evaluation that is never cancelled finishes")
     }
 
+    /// Like [`Self::evaluate`], in the context `context`, which the caller
+    /// keeps. The numbers of a
+    /// [`Constructible`](eqn_poly::constructible::Constructible) evaluation
+    /// only combine with those of the same tower, so a caller that wants to
+    /// describe the shapes afterwards needs the tower they were made in.
+    pub fn evaluate_in<S: Scalar>(&self, context: &S::Context) -> Vec<Shape<S>> {
+        self.evaluate_in_until(context, || false)
+            .expect("an evaluation that is never cancelled finishes")
+    }
+
     /// Like [`Self::evaluate`], but asks `cancelled` before each object and
     /// gives up with `None` as soon as it answers `true`.
     ///
@@ -147,6 +157,15 @@ impl Construction {
     /// every step, and the degree of the number doubles. A single object
     /// cannot be interrupted, but the objects after it can be skipped.
     pub fn evaluate_until<S: Scalar>(&self, cancelled: impl Fn() -> bool) -> Option<Vec<Shape<S>>> {
+        self.evaluate_in_until(&S::context(), cancelled)
+    }
+
+    /// [`Self::evaluate_until`] in the context `context`.
+    pub fn evaluate_in_until<S: Scalar>(
+        &self,
+        context: &S::Context,
+        cancelled: impl Fn() -> bool,
+    ) -> Option<Vec<Shape<S>>> {
         let mut shapes: Vec<Shape<S>> = Vec::with_capacity(self.len());
         for object in &self.objects {
             if cancelled() {
@@ -167,7 +186,7 @@ impl Construction {
                     first,
                     second,
                     branch,
-                } => Shape::meeting(&shapes[first.0], &shapes[second.0], *branch),
+                } => Shape::meeting(&shapes[first.0], &shapes[second.0], *branch, context),
                 Object::Segment { ends } => {
                     Shape::segment_between(&shapes[ends[0].0], &shapes[ends[1].0])
                 }
@@ -196,10 +215,23 @@ impl Construction {
 
 #[cfg(test)]
 mod tests {
+    use eqn_poly::constructible::{Constructible, SquareRootTower};
     use eqn_poly::real_algebraic::RealAlgebraic;
 
     use super::*;
     use crate::scalar::ratio;
+
+    /// The exact shapes of `c` and the tower they were made in.
+    fn exactly(c: &Construction) -> (Vec<Shape<Constructible>>, SquareRootTower) {
+        let tower = <Constructible as Scalar>::context();
+        (c.evaluate_in(&tower), tower)
+    }
+
+    /// A number within `1e-9` of `exact`, through the real algebraic numbers.
+    fn approximately(exact: &Constructible) -> f64 {
+        let interval = RealAlgebraic::from(exact).enclosed_within(&ratio(1, 1_000_000_000));
+        (f64::rational(interval.lower()) + f64::rational(interval.upper())) / 2.0
+    }
 
     fn free(x: i64, y: i64) -> Object {
         Object::Free {
@@ -208,7 +240,7 @@ mod tests {
         }
     }
 
-    fn exact_point(shapes: &[Shape<RealAlgebraic>], id: Id) -> String {
+    fn exact_point(shapes: &[Shape<Constructible>], id: Id) -> String {
         match &shapes[id.0] {
             Shape::Point { x, y } => format!("({x}, {y})"),
             other => format!("{other:?}"),
@@ -238,7 +270,7 @@ mod tests {
             second,
             branch: 1,
         });
-        let shapes = c.evaluate::<RealAlgebraic>();
+        let (shapes, _tower) = exactly(&c);
         let up = exact_point(&shapes, up);
         let down = exact_point(&shapes, down);
         assert_eq!(up, "(1/2, 1/2*sqrt(3))", "{up} / {down}");
@@ -266,7 +298,7 @@ mod tests {
             second: circle,
             branch: 1,
         });
-        let shapes = c.evaluate::<RealAlgebraic>();
+        let (shapes, _tower) = exactly(&c);
         let points = [exact_point(&shapes, p), exact_point(&shapes, q)];
         assert_eq!(points[0], "(-1/2*sqrt(2), -1/2*sqrt(2))", "{points:?}");
         assert_eq!(points[1], "(1/2*sqrt(2), 1/2*sqrt(2))");
@@ -306,16 +338,48 @@ mod tests {
             branch: 0,
         });
         let float = c.evaluate::<f64>();
-        let exact = c.evaluate::<RealAlgebraic>();
+        let (exact, _tower) = exactly(&c);
         for id in [p, q, r] {
             let (Shape::Point { x: fx, y: fy }, Shape::Point { x: ex, y: ey }) =
                 (&float[id.0], &exact[id.0])
             else {
                 panic!("object {id:?} should be a point");
             };
-            assert!((fx - ex.approximate()).abs() < 1e-6, "{id:?}");
-            assert!((fy - ey.approximate()).abs() < 1e-6, "{id:?}");
+            assert!((fx - approximately(ex)).abs() < 1e-6, "{id:?}");
+            assert!((fy - approximately(ey)).abs() < 1e-6, "{id:?}");
         }
+    }
+
+    #[test]
+    fn constructible_and_real_algebraic_evaluation_give_the_same_numbers() {
+        // Each step doubles the degree: the line through the previous point
+        // and `o` meets the circle around it through `b`.
+        let mut c = Construction::new();
+        let o = c.add(free(0, 1));
+        let b = c.add(free(1, 0));
+        let mut current = c.add(free(2, 3));
+        for _ in 0..2 {
+            let circle = c.add(Object::Circle {
+                center: current,
+                through: b,
+            });
+            let line = c.add(Object::Line {
+                through: [current, o],
+            });
+            current = c.add(Object::Meeting {
+                first: line,
+                second: circle,
+                branch: 1,
+            });
+        }
+        let (tower, algebraic) = (exactly(&c), c.evaluate::<RealAlgebraic>());
+        let (Shape::Point { x, y }, Shape::Point { x: ax, y: ay }) =
+            (&tower.0[current.0], &algebraic[current.0])
+        else {
+            panic!("the last object should be a point");
+        };
+        assert_eq!(&RealAlgebraic::from(x), ax);
+        assert_eq!(&RealAlgebraic::from(y), ay);
     }
 
     #[test]
@@ -382,7 +446,7 @@ mod tests {
             second: small,
             branch: 0,
         });
-        let shapes = c.evaluate::<RealAlgebraic>();
+        let (shapes, _tower) = exactly(&c);
         assert!(matches!(shapes[parallel.0], Shape::Missing));
         assert!(matches!(shapes[miss.0], Shape::Missing));
         assert!(
@@ -405,7 +469,7 @@ mod tests {
             branch: 0,
         });
         assert!(c.move_free(a, ratio(1, 2), ratio(1, 4)));
-        let shapes = c.evaluate::<RealAlgebraic>();
+        let (shapes, _tower) = exactly(&c);
         assert_eq!(exact_point(&shapes, corner), "(1/2, 1/4)");
         assert!(
             !c.move_free(ab, ratio(0, 1), ratio(0, 1)),
@@ -464,11 +528,11 @@ mod tests {
             previous = current;
             current = next;
             let start = std::time::Instant::now();
-            let shapes = c.evaluate::<RealAlgebraic>();
+            let (shapes, tower) = exactly(&c);
             println!(
                 "depth {depth}: {:?}  {}",
                 start.elapsed(),
-                shapes[current.0].describe()
+                shapes[current.0].describe(&tower)
             );
         }
     }
@@ -480,7 +544,7 @@ mod tests {
         let o = c.add(free(0, 1));
         let b = c.add(free(1, 0));
         let mut current = c.add(free(2, 3));
-        for depth in 1..=5 {
+        for depth in 1..=8 {
             let circle = c.add(Object::Circle {
                 center: current,
                 through: b,
@@ -494,14 +558,14 @@ mod tests {
                 branch: 1,
             });
             let start = std::time::Instant::now();
-            let shapes = c.evaluate::<RealAlgebraic>();
-            let text = shapes[current.0].describe();
+            let (shapes, tower) = exactly(&c);
+            let text = shapes[current.0].describe(&tower);
             println!("depth {depth}: {:?}  {} chars", start.elapsed(), text.len());
         }
     }
 
-    fn text(shapes: &[Shape<RealAlgebraic>], id: Id) -> String {
-        shapes[id.0].describe()
+    fn text(shapes: &[Shape<Constructible>], tower: &SquareRootTower, id: Id) -> String {
+        shapes[id.0].describe(tower)
     }
 
     #[test]
@@ -515,12 +579,18 @@ mod tests {
         let perpendicular = c.add(Object::Perpendicular { through: p, to: ab });
         let parallel = c.add(Object::Parallel { through: p, to: ab });
         let bisector = c.add(Object::Bisector { ends: [a, b] });
-        let shapes = c.evaluate::<RealAlgebraic>();
-        assert_eq!(text(&shapes, mid), "(2, 1)");
+        let (shapes, tower) = exactly(&c);
+        assert_eq!(text(&shapes, &tower, mid), "(2, 1)");
         // 2x + y = 5 is perpendicular to x - 2y = 0 and passes through (1, 3).
-        assert_eq!(text(&shapes, perpendicular), "x + (1/2)\u{b7}y - 5/2 = 0");
-        assert_eq!(text(&shapes, parallel), "x - 2\u{b7}y + 5 = 0");
-        assert_eq!(text(&shapes, bisector), "x + (1/2)\u{b7}y - 5/2 = 0");
+        assert_eq!(
+            text(&shapes, &tower, perpendicular),
+            "x + (1/2)\u{b7}y - 5/2 = 0"
+        );
+        assert_eq!(text(&shapes, &tower, parallel), "x - 2\u{b7}y + 5 = 0");
+        assert_eq!(
+            text(&shapes, &tower, bisector),
+            "x + (1/2)\u{b7}y - 5/2 = 0"
+        );
     }
 
     #[test]
@@ -546,10 +616,10 @@ mod tests {
             second: beyond,
             branch: 0,
         });
-        let shapes = c.evaluate::<RealAlgebraic>();
-        assert_eq!(text(&shapes, seg), "length sqrt(5)");
-        assert_eq!(text(&shapes, on_segment), "(0, 0)");
-        assert_eq!(text(&shapes, off_segment), "does not exist");
+        let (shapes, tower) = exactly(&c);
+        assert_eq!(text(&shapes, &tower, seg), "length sqrt(5)");
+        assert_eq!(text(&shapes, &tower, on_segment), "(0, 0)");
+        assert_eq!(text(&shapes, &tower, off_segment), "does not exist");
         let floats = c.evaluate::<f64>();
         assert!(matches!(floats[off_segment.0], Shape::Missing));
     }
@@ -569,10 +639,10 @@ mod tests {
         let two = c.add(Object::Polygon {
             vertices: vec![a, b],
         });
-        let shapes = c.evaluate::<RealAlgebraic>();
-        assert_eq!(text(&shapes, counterclockwise), "area 3");
-        assert_eq!(text(&shapes, clockwise), "area 3");
-        assert_eq!(text(&shapes, two), "does not exist");
+        let (shapes, tower) = exactly(&c);
+        assert_eq!(text(&shapes, &tower, counterclockwise), "area 3");
+        assert_eq!(text(&shapes, &tower, clockwise), "area 3");
+        assert_eq!(text(&shapes, &tower, two), "does not exist");
     }
 
     #[test]
@@ -603,10 +673,10 @@ mod tests {
                 vertices: vec![a, b, up],
             });
             let start = std::time::Instant::now();
-            let shapes = c.evaluate::<RealAlgebraic>();
+            let (shapes, tower) = exactly(&c);
             println!("B = ({x}/8, {y}/8): {:?}", start.elapsed());
             for shape in &shapes {
-                println!("    {}", shape.describe());
+                println!("    {}", shape.describe(&tower));
             }
         }
     }

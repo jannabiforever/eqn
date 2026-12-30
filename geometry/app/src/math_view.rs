@@ -42,6 +42,9 @@ fn latex_of(description: &Description) -> (&'static str, String) {
         Description::Length(length) => ("length ", tex(length)),
         Description::Area(area) => ("area ", tex(area)),
         Description::Missing => ("", "\\text{does not exist}".to_owned()),
+        Description::TooLong { characters } => {
+            ("", format!("\\text{{{characters} characters long}}"))
+        }
     }
 }
 
@@ -120,6 +123,9 @@ fn plain(description: &Description, size: f32) -> AnyElement {
             .child(math(area, size))
             .into_any_element(),
         Description::Missing => text("does not exist", size).into_any_element(),
+        Description::TooLong { characters } => {
+            text(&format!("{characters} characters long"), size).into_any_element()
+        }
     }
 }
 

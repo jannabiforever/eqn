@@ -3,9 +3,10 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use eqn_poly::real_algebraic::RealAlgebraic;
+use eqn_poly::constructible::Constructible;
 use geometry_core::construction::{Construction, Id, Object};
-use geometry_core::scalar::ratio;
+use geometry_core::describe::Description;
+use geometry_core::scalar::{Scalar, ratio};
 use geometry_core::shape::Shape;
 use geometry_core::view::View;
 use gpui::prelude::*;
@@ -90,13 +91,16 @@ enum Drag {
 const POINT_REACH: f64 = 10.0;
 const CURVE_REACH: f64 = 6.0;
 
+/// Longer exact descriptions are not shown, only an approximation.
+const MAX_EXACT_CHARACTERS: usize = 300;
+
 pub struct Board {
     construction: Construction,
     /// The constructions before each change, newest last, for undo.
     history: Vec<Construction>,
     floating: Vec<Shape<f64>>,
-    /// The exact shapes, or `None` while they are computed.
-    exact: Option<Vec<Shape<RealAlgebraic>>>,
+    /// What each object is, exactly, or `None` while that is computed.
+    exact: Option<Vec<Description>>,
     exact_job: Option<Task<()>>,
     /// Set to stop the job that is running when a newer one starts.
     exact_cancel: Arc<AtomicBool>,
@@ -238,9 +242,9 @@ impl Board {
         }
     }
 
-    /// Evaluates the construction over the real algebraic numbers on a
-    /// background thread. A newer call makes an older result obsolete, and
-    /// the older job stops before its next object.
+    /// Evaluates the construction exactly on a background thread, in a tower
+    /// of square roots, and describes every object. A newer call makes an
+    /// older result obsolete, and the older job stops before its next object.
     pub fn compute_exact(&mut self, cx: &mut Context<Self>) {
         self.exact_cancel.store(true, Ordering::Relaxed);
         self.exact_cancel = Arc::new(AtomicBool::new(false));
@@ -253,7 +257,16 @@ impl Board {
             let shapes = cx
                 .background_executor()
                 .spawn(async move {
-                    construction.evaluate_until::<RealAlgebraic>(|| cancel.load(Ordering::Relaxed))
+                    let tower = <Constructible as Scalar>::context();
+                    let shapes = construction.evaluate_in_until::<Constructible>(&tower, || {
+                        cancel.load(Ordering::Relaxed)
+                    })?;
+                    Some(
+                        shapes
+                            .iter()
+                            .map(|shape| shape.description(&tower).limited(MAX_EXACT_CHARACTERS))
+                            .collect::<Vec<_>>(),
+                    )
                 })
                 .await;
             let Some(shapes) = shapes else {
@@ -580,18 +593,28 @@ impl Board {
             .text_size(px(size))
             .text_color(rgb(0x6b7280))
             .child(name);
-        if let Some(shape) = self.exact.as_ref().and_then(|exact| exact.get(id.0)) {
+        let description = self.exact.as_ref().and_then(|exact| exact.get(id.0));
+        if let Some(description) = description
+            && !matches!(description, Description::TooLong { .. })
+        {
             let row = div()
                 .flex()
                 .items_center()
                 .child(label)
-                .child(math_view::describe(&shape.description(), size));
+                .child(math_view::describe(description, size));
             return (row.into_any_element(), true);
         }
         let approximate = match &self.floating[id.0] {
             Shape::Point { x, y } => format!("\u{2248} ({x:.3}, {y:.3})"),
             Shape::Missing => "does not exist".to_owned(),
             _ => "\u{2026}".to_owned(),
+        };
+        // An exact value too long to read is shown by its approximation.
+        let approximate = match description {
+            Some(Description::TooLong { characters }) => {
+                format!("{approximate} (exactly {characters} characters)")
+            }
+            _ => approximate,
         };
         let row = div()
             .flex()
@@ -628,7 +651,7 @@ impl Board {
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(if self.exact.is_some() {
-                        "Exact, over the real algebraic numbers"
+                        "Exact, as constructible numbers"
                     } else {
                         "Computing exactly\u{2026} (deep constructions can take long)"
                     }),

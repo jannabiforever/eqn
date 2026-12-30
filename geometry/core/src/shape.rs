@@ -209,7 +209,7 @@ impl<S: Scalar> Shape<S> {
     /// A tangent has only branch 0. A segment meets as the line through it
     /// does, except that a meeting off the segment does not exist, so one
     /// branch can be missing while the other is not.
-    pub fn meeting(first: &Self, second: &Self, branch: usize) -> Self {
+    pub fn meeting(first: &Self, second: &Self, branch: usize, context: &S::Context) -> Self {
         let carrier = |shape: &Self| match shape {
             Self::Segment { .. } => shape
                 .coefficients()
@@ -222,13 +222,13 @@ impl<S: Scalar> Shape<S> {
                 Self::lines_meeting(&carrier_first, &carrier_second, branch)
             }
             (Self::Line { .. }, Self::Circle { .. }) => {
-                Self::line_circle_meeting(&carrier_first, &carrier_second, branch)
+                Self::line_circle_meeting(&carrier_first, &carrier_second, branch, context)
             }
             (Self::Circle { .. }, Self::Line { .. }) => {
-                Self::line_circle_meeting(&carrier_second, &carrier_first, branch)
+                Self::line_circle_meeting(&carrier_second, &carrier_first, branch, context)
             }
             (Self::Circle { .. }, Self::Circle { .. }) => {
-                Self::circles_meeting(&carrier_first, &carrier_second, branch)
+                Self::circles_meeting(&carrier_first, &carrier_second, branch, context)
             }
             _ => Self::Missing,
         };
@@ -270,7 +270,12 @@ impl<S: Scalar> Shape<S> {
         }
     }
 
-    fn line_circle_meeting(line: &Self, circle: &Self, branch: usize) -> Self {
+    fn line_circle_meeting(
+        line: &Self,
+        circle: &Self,
+        branch: usize,
+        context: &S::Context,
+    ) -> Self {
         let (Self::Line { a, b, c }, Self::Circle { cx, cy, r2 }) = (line, circle) else {
             return Self::Missing;
         };
@@ -289,7 +294,7 @@ impl<S: Scalar> Shape<S> {
         let foot_x = cx.minus(&a.times(&scale));
         let foot_y = cy.minus(&b.times(&scale));
         let Some(half) = discriminant
-            .square_root()
+            .square_root(context)
             .and_then(|root| root.quotient(&normal2))
         else {
             return Self::Missing;
@@ -305,7 +310,7 @@ impl<S: Scalar> Shape<S> {
         }
     }
 
-    fn circles_meeting(first: &Self, second: &Self, branch: usize) -> Self {
+    fn circles_meeting(first: &Self, second: &Self, branch: usize, context: &S::Context) -> Self {
         let (
             Self::Circle {
                 cx: x1,
@@ -331,7 +336,7 @@ impl<S: Scalar> Shape<S> {
             b,
             c: power1.minus(&power2),
         };
-        Self::line_circle_meeting(&radical, first, branch)
+        Self::line_circle_meeting(&radical, first, branch, context)
     }
 }
 

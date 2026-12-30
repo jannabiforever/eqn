@@ -34,8 +34,17 @@ it.
 | Scalar | When | Cost |
 | --- | --- | --- |
 | `f64` | every frame of a drag | microseconds |
-| `RealAlgebraic` | after the mouse is released, on a background thread | milliseconds to forever |
+| `Constructible` | after the mouse is released, on a background thread | microseconds to a few hundred milliseconds, see below |
+| `RealAlgebraic` | tests only, as a cross-check of `Constructible` | milliseconds to forever |
 
+`Constructible` is eqn's `eqn_poly::constructible`: an element of a tower of
+square roots, the numbers a straightedge and compass can reach. Every number a
+construction produces is one, because a line meets a circle, and two circles
+meet, in a point one square root away from the data. The arithmetic stays at
+degree `2^n` for a tower of `n` roots, where a real algebraic number pays a
+resultant and a factorization for every operation. The numbers of one
+evaluation share a tower, so `Scalar` has an associated `Context` (the tower
+for `Constructible`, nothing for the rest) that `square_root` extends.
 A free point has rational coordinates and snaps to a grid whose spacing
 follows the zoom (halves, quarters, ... up to 1/64), so what is dragged is
 exactly what is computed. A meeting of a line and a circle is the solution
@@ -66,15 +75,19 @@ interface font.
 
 ## Limits
 
-- **Exact evaluation is slow when constructions nest.** Each meeting that
-  uses an earlier irrational point adds a square root, so the degree
-  doubles. Measured in release mode on a chain of line-circle meetings:
-  depth 1 is 3 ms, depth 2 is 22 ms, depth 3 is 0.75 s, depth 4 did not
-  finish in five minutes (`cargo test -p geometry-core --release --
-  --ignored --nocapture chained`). The board keeps drawing from `f64` and
-  the panel stays grey until the exact result arrives. A newer drag stops an
-  older job before its next object, but a single object cannot be
-  interrupted. The fix is a worker process that can be killed.
+- **Exact values grow when constructions nest.** Each meeting that uses an
+  earlier irrational point adds a square root, so the number of terms doubles
+  with every step. Measured in release mode on a chain of line-circle
+  meetings with `Constructible`: depth 4 is 1.7 ms, depth 6 is 24 ms, depth
+  8 is 0.35 s, and the exact coordinate then writes 80 000 characters
+  (`cargo test -p geometry-core --release -- --ignored --nocapture chained`).
+  With `RealAlgebraic` depth 3 was 0.75 s and depth 4 did not finish in five
+  minutes. The time is no longer the limit but the length: a description
+  longer than 300 characters is not shown, and the panel gives the
+  approximation and the length instead. The board keeps drawing from `f64`,
+  and the panel stays grey until the exact result arrives. A newer drag stops
+  an older job before its next object, but a single object cannot be
+  interrupted.
 - No rays, angles, tangents, loci, save or load yet. Undo restores the
   construction before the last change.
 - A point cannot be attached to a curve, only placed freely.
