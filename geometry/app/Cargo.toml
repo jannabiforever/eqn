@@ -20,3 +20,9 @@ geometry-core = { path = "../core" }
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", default-features = false, features = ["font-kit", "wayland", "x11"] }
 eqn-core = { path = "../../crates/eqn-core" }
+ratex-font = "0.1.16"
+ratex-katex-fonts = "0.1.16"
+ratex-layout = "0.1.16"
+ratex-parser = "0.1.16"
+ratex-types = "0.1.16"
+ttf-parser = "0.25"

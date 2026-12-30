@@ -5,15 +5,95 @@
 //! products, ratios, reciprocals, powers, square roots and equations. Any
 //! other node falls back to eqn's one-line Unicode text.
 
-use eqn_core::print::Math;
+use std::fmt;
+
+use eqn_core::print::latex::LatexPrinter;
 use eqn_core::print::unicode::UnicodePrinter;
+use eqn_core::print::{Math, Printer};
 use geometry_core::describe::Description;
 use gpui::{AnyElement, Div, IntoElement, ParentElement, Styled, div, px, rgb};
 
 const INK: u32 = 0x111827;
 
-/// The description of a shape as an element whose text is `size` pixels high.
+/// The description of a shape as an element whose text is `size` pixels high,
+/// set with TeX's layout when RaTeX accepts it and with the plain layout of
+/// this module otherwise.
 pub fn describe(description: &Description, size: f32) -> AnyElement {
+    let (prefix, latex) = latex_of(description);
+    if let Some(formula) = crate::tex_view::formula(&latex, size * TEX_SCALE) {
+        return row(size)
+            .child(text(prefix, size))
+            .child(formula)
+            .into_any_element();
+    }
+    plain(description, size)
+}
+
+/// How much larger the TeX em is than the surrounding text size, since the
+/// KaTeX fonts have a small x-height.
+const TEX_SCALE: f32 = 1.15;
+
+/// The words that go before the formula, and the formula as LaTeX.
+fn latex_of(description: &Description) -> (&'static str, String) {
+    let tex = |math: &Math| math.printed(&Tex);
+    match description {
+        Description::Point(x, y) => ("", format!("\\left({},\\;{}\\right)", tex(x), tex(y))),
+        Description::Equation(equation) => ("", tex(equation)),
+        Description::Length(length) => ("length ", tex(length)),
+        Description::Area(area) => ("area ", tex(area)),
+        Description::Missing => ("", "\\text{does not exist}".to_owned()),
+    }
+}
+
+/// eqn's LaTeX notation, with `sqrt(x)` written as a radical.
+struct Tex;
+
+impl Printer for Tex {
+    fn fallback(&self) -> &dyn Printer {
+        &LatexPrinter::DEFAULT
+    }
+
+    /// Factors side by side, as TeX sets `\\frac{5}{16}\\sqrt{3}`: only sums
+    /// and negations get brackets, a fraction does not.
+    fn product(
+        &self,
+        p: &dyn Printer,
+        factors: &[Math],
+        _commutative: bool,
+        out: &mut dyn fmt::Write,
+    ) -> fmt::Result {
+        for factor in factors {
+            if matches!(factor, Math::Sum(_) | Math::Neg(_)) {
+                out.write_str("\\left(")?;
+                factor.write(p, out)?;
+                out.write_str("\\right)")?;
+            } else {
+                factor.write(p, out)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn apply(
+        &self,
+        p: &dyn Printer,
+        name: &str,
+        arguments: &[Math],
+        out: &mut dyn fmt::Write,
+    ) -> fmt::Result {
+        match arguments {
+            [radicand] if name == "sqrt" => {
+                out.write_str("\\sqrt{")?;
+                radicand.write(p, out)?;
+                out.write_str("}")
+            }
+            _ => self.fallback().apply(p, name, arguments, out),
+        }
+    }
+}
+
+/// The layout of this module's own, without TeX.
+fn plain(description: &Description, size: f32) -> AnyElement {
     match description {
         Description::Point(x, y) => {
             // Parentheses grow with a stacked fraction between them.
@@ -229,4 +309,64 @@ fn radical(radicand: &Math, size: f32) -> AnyElement {
                 .child(math(radicand, size)),
         )
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn number(digits: &str) -> Math {
+        Math::Number(digits.to_owned())
+    }
+
+    fn five_sixteenths_root_three() -> Math {
+        Math::Product {
+            factors: vec![
+                Math::Ratio(Box::new(number("5")), Box::new(number("16"))),
+                Math::Apply("sqrt".to_owned(), vec![number("3")]),
+            ],
+            commutative: true,
+        }
+    }
+
+    #[test]
+    fn a_square_root_is_written_as_a_radical_in_latex() {
+        let (_, latex) = latex_of(&Description::Length(five_sixteenths_root_three()));
+        assert_eq!(latex, "\\frac{5}{16}\\sqrt{3}");
+    }
+
+    #[test]
+    fn a_fraction_beside_a_radical_has_no_brackets() {
+        let (_, latex) = latex_of(&Description::Area(five_sixteenths_root_three()));
+        assert!(!latex.contains("\\left"), "{latex}");
+    }
+
+    #[test]
+    fn a_point_is_written_between_stretching_brackets() {
+        let point = Description::Point(number("1"), five_sixteenths_root_three());
+        let (_, latex) = latex_of(&point);
+        assert_eq!(latex, "\\left(1,\\;\\frac{5}{16}\\sqrt{3}\\right)");
+    }
+
+    #[test]
+    fn every_kind_of_description_is_laid_out_by_ratex() {
+        let x = Math::Symbol("x".to_owned());
+        let equation = Math::Equation(
+            Box::new(Math::Power(Box::new(x), Box::new(number("2")))),
+            Box::new(number("4")),
+        );
+        for description in [
+            Description::Point(number("1"), five_sixteenths_root_three()),
+            Description::Equation(equation),
+            Description::Length(five_sixteenths_root_three()),
+            Description::Area(five_sixteenths_root_three()),
+            Description::Missing,
+        ] {
+            let (_, latex) = latex_of(&description);
+            assert!(
+                crate::tex_view::formula(&latex, 14.0).is_some(),
+                "RaTeX rejected {latex}"
+            );
+        }
+    }
 }

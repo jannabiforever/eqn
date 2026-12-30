@@ -8,6 +8,7 @@
 mod board;
 mod math_view;
 mod scene;
+mod tex_view;
 
 use gpui::prelude::*;
 use gpui::{App, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};

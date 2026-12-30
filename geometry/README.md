@@ -45,13 +45,24 @@ of a quadratic, and branch 0 or 1 says which of the two roots.
 
 The panel does not print strings. `Shape::description()` returns eqn's own
 `Math` tree (the neutral expression tree behind its Unicode and LaTeX
-printers), and `app/src/math_view.rs` lays that tree out in two dimensions
-with gpui elements: stacked fractions, a radical with its overbar, raised
-exponents, parentheses that grow beside a fraction. The same tree prints as
-Unicode text (`Description::text`) or as LaTeX through eqn, so copying a
-value out as LaTeX needs no new code. Only the node kinds that exact
-geometry produces are drawn this way; any other node falls back to eqn's
-one-line Unicode.
+printers). The app writes that tree as LaTeX through eqn, lays it out with
+[RaTeX](https://github.com/erweixin/RaTeX), a KaTeX-compatible layout engine,
+and paints the result itself in `app/src/tex_view.rs`. So the formulas get
+TeX's spacing, display-style fractions, radicals that fit their contents and
+brackets that stretch around a fraction.
+
+RaTeX only produces a list of glyphs, rules and paths in em units. The app
+fills each glyph from its outline in the KaTeX fonts (embedded through
+`ratex-katex-fonts`, SIL Open Font License) with `ttf-parser`, instead of going
+through gpui's text system, so a face can never be mistaken for another one of
+its family and a glyph sits exactly where the layout put it.
+
+Two small things are done on eqn's side, in `app/src/math_view.rs`: a
+`Printer` that writes `sqrt(x)` as `\sqrt{x}` (eqn's own LaTeX printer does
+not yet) and writes a fraction beside a radical as `\frac{5}{16}\sqrt{3}`
+without brackets. If RaTeX rejects a formula, the panel falls back to the
+plain two-dimensional layout in the same file, which uses gpui elements and the
+interface font.
 
 ## Limits
 

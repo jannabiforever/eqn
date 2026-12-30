@@ -86,6 +86,7 @@ jobs:
         with:
           workspaces: geometry
       - run: cargo clippy --manifest-path geometry/Cargo.toml -p geometry-app --all-targets -- -D warnings
+      - run: cargo test --manifest-path geometry/Cargo.toml -p geometry-app
 
   wasm:
     runs-on: ubuntu-latest
