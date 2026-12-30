@@ -111,7 +111,7 @@
 use std::cmp::Ordering;
 use std::fmt;
 use std::hash::{Hash, Hasher};
-use std::ops::{Add, Mul, Neg};
+use std::ops::{Add, Mul, Neg, Sub};
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use eqn_algebra::field::fraction::Fraction;
@@ -713,6 +713,24 @@ impl Constructible {
         Some(Self::with_tower(self.tower, value))
     }
 
+    /// The number as `base + coefficient \sqrt{radicand}` over the field
+    /// below its top level, or `None` for a rational number.
+    ///
+    /// The coefficient is not zero and the radicand is positive, and
+    /// neither has a square root in the field of `base` and `coefficient`.
+    pub fn as_quadratic(&self) -> Option<Quadratic> {
+        let (Value::Extended(x), Some(tower)) = (&self.value, &self.tower) else {
+            return None;
+        };
+        let part = |value: &Value| Self::with_tower(Some(tower.clone()), value.clone());
+        let radicand = tower.read()[x.level].clone();
+        Some(Quadratic {
+            base: part(&x.base),
+            coefficient: part(&x.coefficient),
+            radicand: part(&radicand),
+        })
+    }
+
     /// The sign, as the order against zero.
     pub fn sign(&self) -> Ordering {
         match &self.tower {
@@ -720,6 +738,18 @@ impl Constructible {
             None => Levels(&[]).sign(&self.value),
         }
     }
+}
+
+/// A constructible number written as `base + coefficient \sqrt{radicand}`;
+/// see [`Constructible::as_quadratic`].
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Quadratic {
+    /// The part of the number below its top root.
+    pub base: Constructible,
+    /// What multiplies the top root.
+    pub coefficient: Constructible,
+    /// What lies under the top root.
+    pub radicand: Constructible,
 }
 
 /// The order of the real numbers, between numbers of one tower.
@@ -747,6 +777,14 @@ impl Neg for Constructible {
 
     fn neg(self) -> Self {
         self.negative()
+    }
+}
+
+impl Sub for Constructible {
+    type Output = Self;
+
+    fn sub(self, rhs: Self) -> Self {
+        self.sum(rhs.negative())
     }
 }
 

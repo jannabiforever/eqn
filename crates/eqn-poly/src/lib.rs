@@ -189,6 +189,7 @@ pub mod rational_solutions;
 pub mod real_algebraic;
 pub mod real_roots;
 pub mod rosenfeld_groebner;
+pub mod ruler_and_compass;
 pub mod solver;
 pub mod univariate;
 
