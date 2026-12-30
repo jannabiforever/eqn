@@ -75,6 +75,33 @@
 //! assert_eq!(tower.depth(), 1);
 //! ```
 //!
+//! Whether a real algebraic number is constructible, and if so, how:
+//!
+//! ```
+//! use eqn_algebra::number::{QAdd, QMul};
+//! use eqn_poly::Polynomial;
+//! use eqn_poly::constructible::SquareRootTower;
+//! use eqn_poly::real_algebraic::RealAlgebraic;
+//! use eqn_poly::univariate::Univariate;
+//!
+//! let roots = |text: &str| {
+//!     let f = text.parse::<Polynomial<(QAdd, QMul)>>().unwrap();
+//!     RealAlgebraic::roots_of(&Univariate::try_from(f).unwrap())
+//! };
+//!
+//! // The golden ratio is a square root away from the rationals.
+//! let golden = roots("x^2 - x - 1").pop().unwrap();
+//! let tower = SquareRootTower::new();
+//! assert_eq!(
+//!     tower.construct(&golden).unwrap().to_string(),
+//!     "1/2 + 1/2*sqrt(5)"
+//! );
+//!
+//! // Doubling the cube and trisecting 60 degrees are impossible.
+//! assert!(!roots("x^3 - 2").pop().unwrap().is_constructible());
+//! assert!(!roots("x^3 - 3*x - 1").pop().unwrap().is_constructible());
+//! ```
+//!
 //! # See also
 //!
 //! - [`crate::real_algebraic`]: the real algebraic numbers, which every
@@ -433,6 +460,89 @@ impl SquareRootTower {
         Some(Constructible::with_tower(tower.cloned(), value))
     }
 
+    /// The constructible number that the real algebraic number is, in the
+    /// field of this tower extended as far as it takes, or `None` when the
+    /// number is not constructible.
+    ///
+    /// The answer is a certificate: the returned number is built by field
+    /// operations and square roots, and equals the given one. A number of
+    /// high degree with many real conjugates takes long to refuse, since
+    /// each conjugate is tried.
+    pub fn construct(&self, number: &RealAlgebraic) -> Option<Constructible> {
+        if let Some(q) = number.as_rational() {
+            return Some(Constructible::from(q));
+        }
+        let degree = number.degree();
+        if !degree.is_power_of_two() {
+            return None;
+        }
+        let conjugates = RealAlgebraic::roots_of(number.minimal_polynomial());
+        conjugates
+            .iter()
+            .filter(|other| *other != number)
+            .find_map(|other| self.construct_by_pair(number, other, degree / 2))
+    }
+
+    /// The number as a root of `y^2 - (a + a')y + a a'` for its conjugate
+    /// `a'`, when the sum and the product are constructible of degree at
+    /// most `bound`.
+    ///
+    /// NOTE: this is complete. A constructible number of degree `2^m` has a
+    /// subfield of index two, since a group of order a power of two has a
+    /// subgroup of index two containing any given subgroup; the nontrivial
+    /// automorphism of the field over that subfield sends the number to a
+    /// conjugate `a'`, and the coefficients of its quadratic over the
+    /// subfield generate the subfield. So the sum and the product of the
+    /// pair have degree dividing `2^{m-1}`, and are constructible.
+    fn construct_by_pair(
+        &self,
+        number: &RealAlgebraic,
+        other: &RealAlgebraic,
+        bound: usize,
+    ) -> Option<Constructible> {
+        let sum = number.clone().sum(other.clone());
+        if sum.degree() > bound {
+            return None;
+        }
+        let product = number.clone().product(other.clone());
+        if product.degree() > bound {
+            return None;
+        }
+        let (sum, product) = (self.construct(&sum)?, self.construct(&product)?);
+        let four = Constructible::from(4);
+        let discriminant = sum
+            .clone()
+            .product(sum.clone())
+            .sum(four.product(product).negative());
+        let root = self.square_root(&discriminant)?;
+        let half = Constructible::from(Quotient::new(Fraction::new(Z::from(1), Z::from(2))));
+        let candidates = [
+            sum.clone().sum(root.clone()).product(half.clone()),
+            sum.sum(root.negative()).product(half),
+        ];
+        // NOTE: the two candidates are the two conjugates, which are apart,
+        // so a narrow enough enclosure of the number holds only one.
+        let mut width = Rationals::one();
+        loop {
+            let (lower, upper) = number.approximation(&width);
+            let (lower, upper) = (Constructible::from(lower), Constructible::from(upper));
+            let inside: Vec<_> = candidates
+                .iter()
+                .filter(|c| {
+                    lower.partial_cmp(c).is_some_and(Ordering::is_le)
+                        && (*c).partial_cmp(&upper).is_some_and(Ordering::is_le)
+                })
+                .collect();
+            match inside.as_slice() {
+                [only] => return Some((*only).clone()),
+                [] => return None,
+                _ => {
+                    width = Rationals::multiply(width, Rationals::invert(Rationals::from_usize(2)))
+                }
+            }
+        }
+    }
+
     fn read(&self) -> RwLockReadGuard<'_, Vec<Value>> {
         self.levels.read().unwrap_or_else(|e| e.into_inner())
     }
@@ -697,6 +807,15 @@ impl Levels<'_> {
                 self.real_algebraic(&x.base) + self.real_algebraic(&x.coefficient) * root
             }
         }
+    }
+}
+
+impl RealAlgebraic {
+    /// Whether the number is constructible: reachable from the rationals by
+    /// field operations and square roots, which is what a straightedge and
+    /// compass reach.
+    pub fn is_constructible(&self) -> bool {
+        SquareRootTower::new().construct(self).is_some()
     }
 }
 
@@ -996,5 +1115,107 @@ mod tests {
             assert_eq!(C::multiply(a.clone(), C::invert(a.clone())), C::one());
             assert_eq!(C::add(a.clone(), C::negate(a.clone())), C::zero());
         }
+    }
+}
+
+#[cfg(test)]
+mod construction_tests {
+    use super::*;
+    use crate::Polynomial;
+    use crate::univariate::Univariate;
+
+    fn roots(src: &str) -> Vec<RealAlgebraic> {
+        let f = Univariate::try_from(src.parse::<Polynomial<Rationals>>().unwrap()).unwrap();
+        RealAlgebraic::roots_of(&f)
+    }
+
+    #[test]
+    fn a_root_of_a_quadratic_is_constructible_and_equals_itself() {
+        let tower = SquareRootTower::new();
+        for root in roots("x^2 - x - 1") {
+            let built = tower.construct(&root).unwrap();
+            assert_eq!(RealAlgebraic::from(&built), root);
+        }
+    }
+
+    #[test]
+    fn a_fourth_root_of_two_is_constructible() {
+        let tower = SquareRootTower::new();
+        for root in roots("x^4 - 2") {
+            let built = tower.construct(&root).unwrap();
+            assert_eq!(RealAlgebraic::from(&built), root);
+        }
+    }
+
+    #[test]
+    fn the_cosine_of_two_pi_over_fifteen_is_constructible() {
+        // NOTE: `2 cos(2 pi / 15)` has degree four.
+        let tower = SquareRootTower::new();
+        for root in roots("x^4 - x^3 - 4*x^2 + 4*x + 1") {
+            let built = tower.construct(&root).unwrap();
+            assert_eq!(RealAlgebraic::from(&built), root);
+        }
+    }
+
+    #[test]
+    fn the_cube_root_of_two_is_not_constructible() {
+        let root = roots("x^3 - 2").pop().unwrap();
+        assert!(!root.is_constructible());
+    }
+
+    #[test]
+    fn the_cosine_of_twenty_degrees_is_not_constructible() {
+        // NOTE: `2 cos(20 degrees)` is a root of `x^3 - 3x - 1`, which is
+        // why an angle of 60 degrees has no trisection.
+        for root in roots("x^3 - 3*x - 1") {
+            assert!(!root.is_constructible());
+        }
+    }
+
+    #[test]
+    fn a_root_of_a_quartic_with_symmetric_group_is_not_constructible() {
+        // NOTE: the Galois group of `x^4 - x - 1` is the symmetric group
+        // of order 24.
+        for root in roots("x^4 - x - 1") {
+            assert!(!root.is_constructible());
+        }
+    }
+
+    /// `f(c)` for the coefficients of `f` from the constant term up.
+    fn evaluated(coefficients: &[i64], c: &Constructible) -> Constructible {
+        coefficients
+            .iter()
+            .rev()
+            .fold(Constructible::zero(), |sum, k| {
+                sum.product(c.clone()).sum(Constructible::from(*k))
+            })
+    }
+
+    #[test]
+    fn the_regular_heptadecagon_is_constructible_in_three_quadratic_steps() {
+        // NOTE: `2 cos(2 pi / 17)` is a root of this polynomial of degree
+        // eight, the first case that Gauss found.
+        let coefficients = [1, -4, -10, 10, 15, -6, -7, 1, 1];
+        let polynomial = "x^8 + x^7 - 7*x^6 - 6*x^5 + 15*x^4 + 10*x^3 - 10*x^2 - 4*x + 1";
+        let tower = SquareRootTower::new();
+        let all = roots(polynomial);
+        assert_eq!(all.len(), 8);
+        let built = tower.construct(&all[7]).unwrap();
+        assert_eq!(evaluated(&coefficients, &built), Constructible::zero());
+        assert_eq!(tower.depth(), 3);
+        // NOTE: the greatest root is `2 cos(2 pi / 17)`, near 1.8649.
+        let approximation = built.sum(Constructible::from(Quotient::new(Fraction::new(
+            Z::from(-18649),
+            Z::from(10000),
+        ))));
+        let width = Constructible::from(Quotient::new(Fraction::new(Z::from(1), Z::from(10000))));
+        assert!(approximation.clone().partial_cmp(&width).unwrap().is_lt());
+        assert!(
+            approximation
+                .negative()
+                .partial_cmp(&width)
+                .unwrap()
+                .is_lt()
+        );
     }
 }
