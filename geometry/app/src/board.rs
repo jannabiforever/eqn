@@ -10,10 +10,11 @@ use geometry_core::shape::Shape;
 use geometry_core::view::View;
 use gpui::prelude::*;
 use gpui::{
-    Context, FontWeight, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Render, ScrollEvent, SharedString, Task, Window, canvas, div, px, rgb,
+    AnyElement, Context, DispatchPhase, FontWeight, IntoElement, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Render, ScrollEvent, Task, Window, canvas, div, px, rgb,
 };
 
+use crate::math_view;
 use crate::scene::{Item, Role, Scene};
 
 /// What a click does.
@@ -21,17 +22,29 @@ use crate::scene::{Item, Role, Scene};
 pub enum Tool {
     Move,
     Point,
+    Segment,
     Line,
     Circle,
+    Midpoint,
+    Perpendicular,
+    Parallel,
+    Bisector,
+    Polygon,
     Intersect,
 }
 
 impl Tool {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 11] = [
         Self::Move,
         Self::Point,
+        Self::Segment,
         Self::Line,
         Self::Circle,
+        Self::Midpoint,
+        Self::Perpendicular,
+        Self::Parallel,
+        Self::Bisector,
+        Self::Polygon,
         Self::Intersect,
     ];
 
@@ -39,8 +52,14 @@ impl Tool {
         match self {
             Self::Move => "Move",
             Self::Point => "Point",
+            Self::Segment => "Segment",
             Self::Line => "Line",
             Self::Circle => "Circle",
+            Self::Midpoint => "Midpoint",
+            Self::Perpendicular => "Perpendicular",
+            Self::Parallel => "Parallel",
+            Self::Bisector => "Bisector",
+            Self::Polygon => "Polygon",
             Self::Intersect => "Intersect",
         }
     }
@@ -49,9 +68,15 @@ impl Tool {
         match self {
             Self::Move => "Drag a blue point, or the background to pan. Scroll to zoom.",
             Self::Point => "Click to place a point on the grid.",
-            Self::Line => "Click two points (or empty space) to draw the line through them.",
+            Self::Segment => "Click two points (or empty space) for the segment between them.",
+            Self::Line => "Click two points (or empty space) for the line through them.",
             Self::Circle => "Click the center, then a point on the circle.",
-            Self::Intersect => "Click two lines or circles to mark where they meet.",
+            Self::Midpoint => "Click two points for their midpoint.",
+            Self::Perpendicular => "Click a point and a line or segment for the perpendicular.",
+            Self::Parallel => "Click a point and a line or segment for the parallel.",
+            Self::Bisector => "Click two points for their perpendicular bisector.",
+            Self::Polygon => "Click the corners, then the first one again to close the polygon.",
+            Self::Intersect => "Click two lines, segments or circles to mark where they meet.",
         }
     }
 }
@@ -67,6 +92,8 @@ const CURVE_REACH: f64 = 6.0;
 
 pub struct Board {
     construction: Construction,
+    /// The constructions before each change, newest last, for undo.
+    history: Vec<Construction>,
     floating: Vec<Shape<f64>>,
     /// The exact shapes, or `None` while they are computed.
     exact: Option<Vec<Shape<RealAlgebraic>>>,
@@ -103,14 +130,18 @@ impl Board {
             center: b,
             through: a,
         });
+        let mut corners = Vec::new();
         for branch in 0..2 {
-            construction.add(Object::Meeting {
+            corners.push(construction.add(Object::Meeting {
                 first,
                 second,
                 branch,
-            });
+            }));
         }
-        construction.add(Object::Line { through: [a, b] });
+        construction.add(Object::Segment { ends: [a, b] });
+        construction.add(Object::Polygon {
+            vertices: vec![a, b, corners[0]],
+        });
         let mut board = Self {
             floating: Vec::new(),
             exact: None,
@@ -118,6 +149,7 @@ impl Board {
             exact_cancel: Arc::new(AtomicBool::new(false)),
             generation: 0,
             construction,
+            history: Vec::new(),
             view: View {
                 origin: (550.0, 360.0),
                 scale: 110.0,
@@ -134,35 +166,76 @@ impl Board {
 
     fn name(&self, id: Id) -> String {
         let objects = self.construction.objects();
-        let same = |o: &Object| std::mem::discriminant(o) == std::mem::discriminant(&objects[id.0]);
-        let rank = objects[..id.0].iter().filter(|o| same(o)).count();
-        match &objects[id.0] {
-            Object::Free { .. } | Object::Meeting { .. } => {
-                let points = objects[..=id.0]
-                    .iter()
-                    .filter(|o| matches!(o, Object::Free { .. } | Object::Meeting { .. }))
-                    .count()
-                    - 1;
-                let letter = (b'A' + (points % 26) as u8) as char;
-                match points / 26 {
+        let group = |object: &Object| match object {
+            Object::Free { .. } | Object::Meeting { .. } | Object::Midpoint { .. } => 0,
+            Object::Segment { .. } => 1,
+            Object::Circle { .. } => 2,
+            Object::Polygon { .. } => 3,
+            _ => 4,
+        };
+        let mine = group(&objects[id.0]);
+        let rank = objects[..id.0]
+            .iter()
+            .filter(|object| group(object) == mine)
+            .count();
+        match mine {
+            0 => {
+                let letter = (b'A' + (rank % 26) as u8) as char;
+                match rank / 26 {
                     0 => letter.to_string(),
                     n => format!("{letter}{n}"),
                 }
             }
-            Object::Line { .. } => format!("l{}", rank + 1),
-            Object::Circle { .. } => format!("c{}", rank + 1),
+            1 => format!("s{}", rank + 1),
+            2 => format!("c{}", rank + 1),
+            3 => format!("P{}", rank + 1),
+            _ => format!("l{}", rank + 1),
         }
     }
 
     fn is_point(&self, id: Id) -> bool {
+        self.construction.get(id).is_some_and(Object::is_point)
+    }
+
+    /// Whether `id` is a line or a segment, something a perpendicular or a
+    /// parallel can follow.
+    fn is_straight(&self, id: Id) -> bool {
         matches!(
+            self.floating.get(id.0),
+            Some(Shape::Line { .. } | Shape::Segment { .. })
+        ) || matches!(
             self.construction.get(id),
-            Some(Object::Free { .. } | Object::Meeting { .. })
+            Some(
+                Object::Line { .. }
+                    | Object::Segment { .. }
+                    | Object::Perpendicular { .. }
+                    | Object::Parallel { .. }
+                    | Object::Bisector { .. }
+            )
         )
+    }
+
+    fn is_circle(&self, id: Id) -> bool {
+        matches!(self.construction.get(id), Some(Object::Circle { .. }))
     }
 
     fn refresh_floating(&mut self) {
         self.floating = self.construction.evaluate();
+    }
+
+    /// Remembers the construction so that [`Self::undo`] can bring it back.
+    fn remember(&mut self) {
+        self.history.push(self.construction.clone());
+    }
+
+    fn undo(&mut self, cx: &mut Context<Self>) {
+        if let Some(previous) = self.history.pop() {
+            self.construction = previous;
+            self.picks.clear();
+            self.hover = None;
+            self.refresh_floating();
+            self.compute_exact(cx);
+        }
     }
 
     /// Evaluates the construction over the real algebraic numbers on a
@@ -198,7 +271,7 @@ impl Board {
     }
 
     /// The object under `(x, y)`: the nearest point if there is one, else the
-    /// nearest line or circle. With `points_only`, only points count.
+    /// nearest line, segment or circle. With `points_only`, only points count.
     fn hit(&self, x: f64, y: f64, points_only: bool) -> Option<Id> {
         let mut best: Option<(bool, f64, Id)> = None;
         for (index, shape) in self.floating.iter().enumerate() {
@@ -229,10 +302,28 @@ impl Board {
 
     fn add_free_point(&mut self, x: f64, y: f64, cx: &mut Context<Self>) -> Id {
         let (px, py) = self.view.snapped(x, y);
+        self.remember();
         let id = self.construction.add(Object::Free { x: px, y: py });
         self.refresh_floating();
         self.compute_exact(cx);
         id
+    }
+
+    /// The point under `(x, y)`, or a new free point there.
+    fn point_at(&mut self, x: f64, y: f64, cx: &mut Context<Self>) -> Id {
+        match self.hit(x, y, true) {
+            Some(id) => id,
+            None => self.add_free_point(x, y, cx),
+        }
+    }
+
+    /// Adds `object` and clears the picks.
+    fn finish(&mut self, object: Object, cx: &mut Context<Self>) {
+        self.remember();
+        self.construction.add(object);
+        self.picks.clear();
+        self.refresh_floating();
+        self.compute_exact(cx);
     }
 
     fn press(&mut self, x: f64, y: f64, cx: &mut Context<Self>) {
@@ -240,6 +331,7 @@ impl Board {
             Tool::Move => {
                 self.drag = match self.hit(x, y, true) {
                     Some(id) if matches!(self.construction.get(id), Some(Object::Free { .. })) => {
+                        self.remember();
                         Some(Drag::Point(id))
                     }
                     Some(_) => None,
@@ -251,33 +343,69 @@ impl Board {
                     self.add_free_point(x, y, cx);
                 }
             }
-            Tool::Line | Tool::Circle => {
-                let id = match self.hit(x, y, true) {
-                    Some(id) => id,
-                    None => self.add_free_point(x, y, cx),
-                };
+            Tool::Segment | Tool::Line | Tool::Circle | Tool::Midpoint | Tool::Bisector => {
+                let id = self.point_at(x, y, cx);
                 if self.picks.contains(&id) {
                     return;
                 }
                 self.picks.push(id);
                 if let [first, second] = self.picks[..] {
+                    let ends = [first, second];
                     let object = match self.tool {
-                        Tool::Line => Object::Line {
-                            through: [first, second],
-                        },
-                        _ => Object::Circle {
+                        Tool::Segment => Object::Segment { ends },
+                        Tool::Line => Object::Line { through: ends },
+                        Tool::Circle => Object::Circle {
                             center: first,
                             through: second,
                         },
+                        Tool::Midpoint => Object::Midpoint { ends },
+                        _ => Object::Bisector { ends },
                     };
-                    self.construction.add(object);
-                    self.picks.clear();
-                    self.refresh_floating();
-                    self.compute_exact(cx);
+                    self.finish(object, cx);
+                }
+            }
+            Tool::Perpendicular | Tool::Parallel => {
+                let id = match self.hit(x, y, false) {
+                    Some(id) if self.is_point(id) || self.is_straight(id) => id,
+                    Some(_) => return,
+                    None if self.picks.iter().any(|id| self.is_point(*id)) => return,
+                    None => self.add_free_point(x, y, cx),
+                };
+                let same_kind = self
+                    .picks
+                    .iter()
+                    .any(|other| self.is_point(*other) == self.is_point(id));
+                if same_kind {
+                    return;
+                }
+                self.picks.push(id);
+                if let [first, second] = self.picks[..] {
+                    let (through, to) = if self.is_point(first) {
+                        (first, second)
+                    } else {
+                        (second, first)
+                    };
+                    let object = match self.tool {
+                        Tool::Perpendicular => Object::Perpendicular { through, to },
+                        _ => Object::Parallel { through, to },
+                    };
+                    self.finish(object, cx);
+                }
+            }
+            Tool::Polygon => {
+                let id = self.point_at(x, y, cx);
+                if self.picks.first() == Some(&id) && self.picks.len() >= 3 {
+                    let vertices = self.picks.clone();
+                    self.finish(Object::Polygon { vertices }, cx);
+                } else if !self.picks.contains(&id) {
+                    self.picks.push(id);
                 }
             }
             Tool::Intersect => {
-                let Some(id) = self.hit(x, y, false).filter(|id| !self.is_point(*id)) else {
+                let Some(id) = self
+                    .hit(x, y, false)
+                    .filter(|id| self.is_straight(*id) || self.is_circle(*id))
+                else {
                     return;
                 };
                 if self.picks.contains(&id) {
@@ -285,6 +413,7 @@ impl Board {
                 }
                 self.picks.push(id);
                 if let [first, second] = self.picks[..] {
+                    self.remember();
                     self.mark_meetings(first, second);
                     self.picks.clear();
                     self.refresh_floating();
@@ -296,13 +425,14 @@ impl Board {
     }
 
     /// Adds the points where `first` and `second` meet, as they would be
-    /// even when the two are apart now: two lines meet once, anything else up
-    /// to twice.
+    /// even when the two are apart now: two straight objects meet once,
+    /// anything else up to twice.
     fn mark_meetings(&mut self, first: Id, second: Id) {
-        let both_lines = [first, second]
-            .iter()
-            .all(|id| matches!(self.construction.get(*id), Some(Object::Line { .. })));
-        let branches = if both_lines { 1 } else { 2 };
+        let branches = if self.is_circle(first) || self.is_circle(second) {
+            2
+        } else {
+            1
+        };
         for branch in 0..branches {
             let known = self.construction.objects().iter().any(|object| {
                 matches!(object, Object::Meeting { first: f, second: s, branch: b }
@@ -345,6 +475,10 @@ impl Board {
 
     fn released(&mut self, cx: &mut Context<Self>) {
         if matches!(self.drag.take(), Some(Drag::Point(_))) {
+            // A drag that went nowhere is not worth an undo step.
+            if self.history.last() == Some(&self.construction) {
+                self.history.pop();
+            }
             self.compute_exact(cx);
         }
     }
@@ -358,7 +492,8 @@ impl Board {
                 let id = Id(index);
                 let role = match self.construction.get(id) {
                     Some(Object::Free { .. }) => Role::FreePoint,
-                    Some(Object::Meeting { .. }) => Role::DependentPoint,
+                    Some(Object::Meeting { .. } | Object::Midpoint { .. }) => Role::DependentPoint,
+                    Some(Object::Polygon { .. }) => Role::Area,
                     _ => Role::Curve,
                 };
                 Item {
@@ -375,72 +510,115 @@ impl Board {
         }
     }
 
-    fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let buttons = Tool::ALL.map(|tool| {
-            let selected = self.tool == tool;
-            div()
-                .id(tool.label())
-                .px_3()
-                .py_1()
-                .rounded_md()
-                .cursor_pointer()
-                .bg(rgb(if selected { 0x4338ca } else { 0xffffff }))
-                .text_color(rgb(if selected { 0xffffff } else { 0x111827 }))
-                .hover(|style| style.bg(rgb(if selected { 0x4338ca } else { 0xeef2ff })))
-                .child(tool.label())
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.tool = tool;
-                    this.picks.clear();
-                    this.drag = None;
-                    cx.notify();
-                }))
-        });
+    fn button(
+        &self,
+        label: &'static str,
+        selected: bool,
+        enabled: bool,
+        cx: &mut Context<Self>,
+        on_click: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+    ) -> impl IntoElement {
         div()
+            .id(label)
+            .px_3()
+            .py_1()
+            .rounded_md()
+            .cursor_pointer()
+            .bg(rgb(if selected { 0x4338ca } else { 0xffffff }))
+            .text_color(rgb(match (selected, enabled) {
+                (true, _) => 0xffffff,
+                (false, true) => 0x111827,
+                (false, false) => 0x9ca3af,
+            }))
+            .hover(|style| style.bg(rgb(if selected { 0x4338ca } else { 0xeef2ff })))
+            .child(label)
+            .on_click(cx.listener(move |this, _, _, cx| on_click(this, cx)))
+    }
+
+    fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut column = div()
             .occlude()
             .absolute()
             .top(px(12.0))
             .left(px(12.0))
             .flex()
+            .flex_col()
             .gap_1()
             .p_1()
             .rounded_lg()
             .border_1()
             .border_color(rgb(0xd1d5db))
-            .bg(rgb(0xffffff))
-            .children(buttons)
+            .bg(rgb(0xffffff));
+        for tool in Tool::ALL {
+            column = column.child(self.button(
+                tool.label(),
+                self.tool == tool,
+                true,
+                cx,
+                move |this, cx| {
+                    this.tool = tool;
+                    this.picks.clear();
+                    this.drag = None;
+                    cx.notify();
+                },
+            ));
+        }
+        column
+            .child(div().h(px(1.0)).bg(rgb(0xd1d5db)))
+            .child(
+                self.button("Undo", false, !self.history.is_empty(), cx, |this, cx| {
+                    this.undo(cx)
+                }),
+            )
     }
 
-    fn row_text(&self, id: Id) -> (SharedString, bool) {
-        let name = self.name(id);
+    /// The row for `id`: its name and what it is, exactly if that is known.
+    fn row(&self, id: Id) -> (AnyElement, bool) {
+        let name = format!("{}: ", self.name(id));
+        let size = 14.0;
+        let label = div()
+            .text_size(px(size))
+            .text_color(rgb(0x6b7280))
+            .child(name);
         if let Some(shape) = self.exact.as_ref().and_then(|exact| exact.get(id.0)) {
-            return (format!("{name}: {}", shape.describe()).into(), true);
+            let row = div()
+                .flex()
+                .items_center()
+                .child(label)
+                .child(math_view::describe(&shape.description(), size));
+            return (row.into_any_element(), true);
         }
         let approximate = match &self.floating[id.0] {
-            Shape::Point { x, y } => format!("≈ ({x:.3}, {y:.3})"),
+            Shape::Point { x, y } => format!("\u{2248} ({x:.3}, {y:.3})"),
             Shape::Missing => "does not exist".to_owned(),
-            _ => "…".to_owned(),
+            _ => "\u{2026}".to_owned(),
         };
-        (format!("{name}: {approximate}").into(), false)
+        let row = div()
+            .flex()
+            .items_center()
+            .text_size(px(size))
+            .text_color(rgb(0x9ca3af))
+            .child(label)
+            .child(approximate);
+        (row.into_any_element(), false)
     }
 
     fn panel(&self) -> impl IntoElement {
-        let rows = (0..self.construction.len()).map(|index| {
-            let (text, exact) = self.row_text(Id(index));
-            div()
-                .text_sm()
-                .text_color(rgb(if exact { 0x111827 } else { 0x9ca3af }))
-                .child(text)
-        });
+        let rows: Vec<AnyElement> = (0..self.construction.len())
+            .map(|index| self.row(Id(index)).0)
+            .collect();
         div()
             .occlude()
+            .id("objects")
             .absolute()
             .top(px(12.0))
             .right(px(12.0))
-            .w(px(360.0))
-            .max_h(px(560.0))
+            .w(px(380.0))
+            .max_h(px(600.0))
+            .overflow_y_scroll()
             .flex()
             .flex_col()
-            .gap_1()
+            .gap_2()
             .p_3()
             .rounded_lg()
             .border_1()
@@ -452,7 +630,7 @@ impl Board {
                     .child(if self.exact.is_some() {
                         "Exact, over the real algebraic numbers"
                     } else {
-                        "Computing exactly… (deep constructions can take long)"
+                        "Computing exactly\u{2026} (deep constructions can take long)"
                     }),
             )
             .children(rows)
@@ -492,6 +670,7 @@ impl Render for Board {
             self.centered = true;
         }
         let scene = self.scene();
+        let board = cx.entity();
         let (width, height) = (f32::from(viewport.width), f32::from(viewport.height));
         let position =
             |p: gpui::Point<gpui::Pixels>| (f32::from(p.x) as f64, f32::from(p.y) as f64);
@@ -513,7 +692,34 @@ impl Render for Board {
                     .child(
                         canvas(
                             |_, _, _| {},
-                            move |_, _, window, _| scene.paint(window, width, height),
+                            move |_, _, window, _| {
+                                scene.paint(window, width, height);
+                                // Moves and releases are heard by the window,
+                                // so a
+                                // drag that ends over the panel or the toolbar
+                                // still
+                                // ends, and the point follows the mouse under
+                                // them.
+                                let moved = board.clone();
+                                window.on_mouse_event(
+                                    move |event: &MouseMoveEvent, phase, _, cx| {
+                                        if phase == DispatchPhase::Capture {
+                                            let (x, y) = position(event.position);
+                                            moved.update(cx, |this, cx| {
+                                                this.pointer_moved(x, y, cx)
+                                            });
+                                        }
+                                    },
+                                );
+                                let released = board.clone();
+                                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                                    if phase == DispatchPhase::Capture
+                                        && event.button == MouseButton::Left
+                                    {
+                                        released.update(cx, |this, cx| this.released(cx));
+                                    }
+                                });
+                            },
                         )
                         .size_full(),
                     )
@@ -523,14 +729,6 @@ impl Render for Board {
                             let (x, y) = position(event.position);
                             this.press(x, y, cx);
                         }),
-                    )
-                    .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
-                        let (x, y) = position(event.position);
-                        this.pointer_moved(x, y, cx);
-                    }))
-                    .on_mouse_up(
-                        MouseButton::Left,
-                        cx.listener(|this, _: &MouseUpEvent, _, cx| this.released(cx)),
                     )
                     .on_scroll(cx.listener(move |this, event: &ScrollEvent, _, cx| {
                         let delta = event.delta.pixel_delta(px(18.0));
@@ -549,7 +747,7 @@ impl Render for Board {
             .child(
                 div()
                     .absolute()
-                    .left(px(12.0))
+                    .left(px(150.0))
                     .bottom(px(12.0))
                     .text_sm()
                     .text_color(rgb(0x4b5563))

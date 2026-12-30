@@ -19,13 +19,25 @@ pub enum Object {
     Line { through: [Id; 2] },
     /// The circle around a center that passes through a point.
     Circle { center: Id, through: Id },
-    /// The `branch`-th point where two lines or circles meet; see
+    /// The `branch`-th point where two lines, segments or circles meet; see
     /// [`Shape::meeting`].
     Meeting {
         first: Id,
         second: Id,
         branch: usize,
     },
+    /// The segment between two points.
+    Segment { ends: [Id; 2] },
+    /// The midpoint of two points.
+    Midpoint { ends: [Id; 2] },
+    /// The line through a point perpendicular to a line or segment.
+    Perpendicular { through: Id, to: Id },
+    /// The line through a point parallel to a line or segment.
+    Parallel { through: Id, to: Id },
+    /// The perpendicular bisector of two points.
+    Bisector { ends: [Id; 2] },
+    /// The polygon through three or more points, in order.
+    Polygon { vertices: Vec<Id> },
 }
 
 impl Object {
@@ -36,7 +48,22 @@ impl Object {
             Self::Line { through } => through.to_vec(),
             Self::Circle { center, through } => vec![*center, *through],
             Self::Meeting { first, second, .. } => vec![*first, *second],
+            Self::Segment { ends } | Self::Midpoint { ends } | Self::Bisector { ends } => {
+                ends.to_vec()
+            }
+            Self::Perpendicular { through, to } | Self::Parallel { through, to } => {
+                vec![*through, *to]
+            }
+            Self::Polygon { vertices } => vertices.clone(),
         }
+    }
+
+    /// Whether the object is a point.
+    pub fn is_point(&self) -> bool {
+        matches!(
+            self,
+            Self::Free { .. } | Self::Meeting { .. } | Self::Midpoint { .. }
+        )
     }
 }
 
@@ -141,6 +168,25 @@ impl Construction {
                     second,
                     branch,
                 } => Shape::meeting(&shapes[first.0], &shapes[second.0], *branch),
+                Object::Segment { ends } => {
+                    Shape::segment_between(&shapes[ends[0].0], &shapes[ends[1].0])
+                }
+                Object::Midpoint { ends } => {
+                    Shape::midpoint_of(&shapes[ends[0].0], &shapes[ends[1].0])
+                }
+                Object::Perpendicular { through, to } => {
+                    Shape::perpendicular_through(&shapes[through.0], &shapes[to.0])
+                }
+                Object::Parallel { through, to } => {
+                    Shape::parallel_through(&shapes[through.0], &shapes[to.0])
+                }
+                Object::Bisector { ends } => {
+                    Shape::bisector_of(&shapes[ends[0].0], &shapes[ends[1].0])
+                }
+                Object::Polygon { vertices } => {
+                    let corners: Vec<&Shape<S>> = vertices.iter().map(|id| &shapes[id.0]).collect();
+                    Shape::polygon_through(&corners)
+                }
             };
             shapes.push(shape);
         }
@@ -451,6 +497,117 @@ mod tests {
             let shapes = c.evaluate::<RealAlgebraic>();
             let text = shapes[current.0].describe();
             println!("depth {depth}: {:?}  {} chars", start.elapsed(), text.len());
+        }
+    }
+
+    fn text(shapes: &[Shape<RealAlgebraic>], id: Id) -> String {
+        shapes[id.0].describe()
+    }
+
+    #[test]
+    fn a_midpoint_a_perpendicular_a_parallel_and_a_bisector_are_exact() {
+        let mut c = Construction::new();
+        let a = c.add(free(0, 0));
+        let b = c.add(free(4, 2));
+        let p = c.add(free(1, 3));
+        let ab = c.add(Object::Line { through: [a, b] });
+        let mid = c.add(Object::Midpoint { ends: [a, b] });
+        let perpendicular = c.add(Object::Perpendicular { through: p, to: ab });
+        let parallel = c.add(Object::Parallel { through: p, to: ab });
+        let bisector = c.add(Object::Bisector { ends: [a, b] });
+        let shapes = c.evaluate::<RealAlgebraic>();
+        assert_eq!(text(&shapes, mid), "(2, 1)");
+        // 2x + y = 5 is perpendicular to x - 2y = 0 and passes through (1, 3).
+        assert_eq!(text(&shapes, perpendicular), "x + (1/2)\u{b7}y - 5/2 = 0");
+        assert_eq!(text(&shapes, parallel), "x - 2\u{b7}y + 5 = 0");
+        assert_eq!(text(&shapes, bisector), "x + (1/2)\u{b7}y - 5/2 = 0");
+    }
+
+    #[test]
+    fn a_segment_has_an_exact_length_and_meets_only_where_it_is() {
+        let mut c = Construction::new();
+        let a = c.add(free(0, 0));
+        let b = c.add(free(1, 2));
+        let far = c.add(free(5, 0));
+        let seg = c.add(Object::Segment { ends: [a, b] });
+        let axis_point = c.add(free(1, 0));
+        let ground = c.add(Object::Line {
+            through: [a, axis_point],
+        });
+        let up = c.add(free(3, 3));
+        let beyond = c.add(Object::Line { through: [up, far] });
+        let on_segment = c.add(Object::Meeting {
+            first: seg,
+            second: ground,
+            branch: 0,
+        });
+        let off_segment = c.add(Object::Meeting {
+            first: seg,
+            second: beyond,
+            branch: 0,
+        });
+        let shapes = c.evaluate::<RealAlgebraic>();
+        assert_eq!(text(&shapes, seg), "length sqrt(5)");
+        assert_eq!(text(&shapes, on_segment), "(0, 0)");
+        assert_eq!(text(&shapes, off_segment), "does not exist");
+        let floats = c.evaluate::<f64>();
+        assert!(matches!(floats[off_segment.0], Shape::Missing));
+    }
+
+    #[test]
+    fn a_polygon_has_its_exact_area_whichever_way_it_runs() {
+        let mut c = Construction::new();
+        let a = c.add(free(0, 0));
+        let b = c.add(free(3, 0));
+        let d = c.add(free(0, 2));
+        let counterclockwise = c.add(Object::Polygon {
+            vertices: vec![a, b, d],
+        });
+        let clockwise = c.add(Object::Polygon {
+            vertices: vec![a, d, b],
+        });
+        let two = c.add(Object::Polygon {
+            vertices: vec![a, b],
+        });
+        let shapes = c.evaluate::<RealAlgebraic>();
+        assert_eq!(text(&shapes, counterclockwise), "area 3");
+        assert_eq!(text(&shapes, clockwise), "area 3");
+        assert_eq!(text(&shapes, two), "does not exist");
+    }
+
+    #[test]
+    #[ignore = "timing probe, run with --release --nocapture"]
+    fn the_demo_after_a_drag_to_an_awkward_rational_point() {
+        for (x, y) in [(2, 1), (11, 2), (11, 8)] {
+            let mut c = Construction::new();
+            let a = c.add(free(-1, 0));
+            let b = c.add(Object::Free {
+                x: ratio(x, 8),
+                y: ratio(y, 8),
+            });
+            let first = c.add(Object::Circle {
+                center: a,
+                through: b,
+            });
+            let second = c.add(Object::Circle {
+                center: b,
+                through: a,
+            });
+            let up = c.add(Object::Meeting {
+                first,
+                second,
+                branch: 0,
+            });
+            c.add(Object::Segment { ends: [a, b] });
+            c.add(Object::Polygon {
+                vertices: vec![a, b, up],
+            });
+            let start = std::time::Instant::now();
+            let shapes = c.evaluate::<RealAlgebraic>();
+            println!("B = ({x}/8, {y}/8): {:?}", start.elapsed());
+            for shape in &shapes {
+                println!("    {}", shape.describe());
+            }
         }
     }
 }

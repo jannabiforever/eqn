@@ -11,8 +11,10 @@ pub enum Role {
     FreePoint,
     /// A point that follows other objects.
     DependentPoint,
-    /// A line or a circle.
+    /// A line, a segment or a circle.
     Curve,
+    /// The inside of a polygon.
+    Area,
 }
 
 /// An object, how to color it and how prominent it is.
@@ -43,7 +45,7 @@ impl Item {
         let base = match self.role {
             Role::FreePoint => FREE,
             Role::DependentPoint => DEPENDENT,
-            Role::Curve => CURVE,
+            Role::Curve | Role::Area => CURVE,
         };
         rgb(if self.picked { PICKED } else { base }).into()
     }
@@ -53,6 +55,9 @@ impl Scene {
     /// Paints everything into `window`, which is `width` by `height` pixels.
     pub fn paint(&self, window: &mut Window, width: f32, height: f32) {
         self.paint_grid(window, width, height);
+        for item in self.items.iter().filter(|i| i.role == Role::Area) {
+            self.paint_area(window, item);
+        }
         for item in self.items.iter().filter(|i| i.role == Role::Curve) {
             self.paint_curve(window, item, width, height);
         }
@@ -134,9 +139,47 @@ impl Scene {
                     }
                 }
             }
-            Shape::Point { .. } | Shape::Missing => return,
+            Shape::Segment { from, to } => {
+                let (fx, fy) = self.view.to_screen(from.0, from.1);
+                let (tx, ty) = self.view.to_screen(to.0, to.1);
+                builder.move_to(screen_point(fx, fy));
+                builder.line_to(screen_point(tx, ty));
+            }
+            Shape::Point { .. } | Shape::Polygon { .. } | Shape::Missing => return,
         }
         if let Ok(path) = builder.build() {
+            window.paint_path(path, item.color());
+        }
+    }
+
+    fn paint_area(&self, window: &mut Window, item: &Item) {
+        let Shape::Polygon { vertices } = &item.shape else {
+            return;
+        };
+        let mut builder = PathBuilder::fill();
+        for (index, (x, y)) in vertices.iter().enumerate() {
+            let (sx, sy) = self.view.to_screen(*x, *y);
+            if index == 0 {
+                builder.move_to(screen_point(sx, sy));
+            } else {
+                builder.line_to(screen_point(sx, sy));
+            }
+        }
+        builder.close();
+        if let Ok(path) = builder.build() {
+            window.paint_path(path, rgb(CURVE).alpha(0.12));
+        }
+        // The edges.
+        let mut edges = PathBuilder::stroke(px(2.0));
+        for (index, (x, y)) in vertices.iter().chain(vertices.first()).enumerate() {
+            let (sx, sy) = self.view.to_screen(*x, *y);
+            if index == 0 {
+                edges.move_to(screen_point(sx, sy));
+            } else {
+                edges.line_to(screen_point(sx, sy));
+            }
+        }
+        if let Ok(path) = edges.build() {
             window.paint_path(path, item.color());
         }
     }

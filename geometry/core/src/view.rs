@@ -88,7 +88,14 @@ impl Shape<f64> {
             Self::Circle { cx, cy, r2 } => {
                 (((px - cx).powi(2) + (py - cy).powi(2)).sqrt() - r2.sqrt()).abs()
             }
-            Self::Missing => return None,
+            Self::Segment { from, to } => {
+                let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+                let length2 = dx * dx + dy * dy;
+                let t = (((px - from.0) * dx + (py - from.1) * dy) / length2).clamp(0.0, 1.0);
+                (px - (from.0 + t * dx)).hypot(py - (from.1 + t * dy))
+            }
+            // A polygon is not picked; its corners and edges are.
+            Self::Polygon { .. } | Self::Missing => return None,
         };
         Some(plane * view.scale)
     }

@@ -6,6 +6,7 @@
 //! coordinates and equations.
 
 mod board;
+mod math_view;
 mod scene;
 
 use gpui::prelude::*;

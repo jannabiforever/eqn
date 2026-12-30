@@ -5,6 +5,11 @@ lines, circles, the points where they meet, and dragging. It is a prototype
 outside the published crates: its own workspace, its own lockfile, no
 version, never published.
 
+Tools: Move, Point, Segment, Line, Circle, Midpoint, Perpendicular,
+Parallel, Bisector (perpendicular bisector), Polygon, Intersect, and Undo.
+Segments have an exact length and polygons an exact area; a segment meets
+other objects only where it is, not along the line through it.
+
 What sets it apart from a floating-point geometry program is the panel on
 the right. Every object is also evaluated **exactly**, over eqn's real
 algebraic numbers, so two circles of radius 2 around `(-1, 0)` and `(1, 0)`
@@ -36,6 +41,18 @@ follows the zoom (halves, quarters, ... up to 1/64), so what is dragged is
 exactly what is computed. A meeting of a line and a circle is the solution
 of a quadratic, and branch 0 or 1 says which of the two roots.
 
+## Showing the exact values
+
+The panel does not print strings. `Shape::description()` returns eqn's own
+`Math` tree (the neutral expression tree behind its Unicode and LaTeX
+printers), and `app/src/math_view.rs` lays that tree out in two dimensions
+with gpui elements: stacked fractions, a radical with its overbar, raised
+exponents, parentheses that grow beside a fraction. The same tree prints as
+Unicode text (`Description::text`) or as LaTeX through eqn, so copying a
+value out as LaTeX needs no new code. Only the node kinds that exact
+geometry produces are drawn this way; any other node falls back to eqn's
+one-line Unicode.
+
 ## Limits
 
 - **Exact evaluation is slow when constructions nest.** Each meeting that
@@ -47,7 +64,8 @@ of a quadratic, and branch 0 or 1 says which of the two roots.
   the panel stays grey until the exact result arrives. A newer drag stops an
   older job before its next object, but a single object cannot be
   interrupted. The fix is a worker process that can be killed.
-- No segments, polygons, perpendiculars, loci, undo, save or load yet.
+- No rays, angles, tangents, loci, save or load yet. Undo restores the
+  construction before the last change.
 - A point cannot be attached to a curve, only placed freely.
 - Which of the two meetings is branch 0 depends on the orientation of the
   line (direction `(-b, a)`), so two points can swap names when a drag turns

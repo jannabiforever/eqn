@@ -19,3 +19,4 @@ eqn-poly = { path = "../../crates/eqn-poly" }
 geometry-core = { path = "../core" }
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", default-features = false, features = ["font-kit", "wayland", "x11"] }
+eqn-core = { path = "../../crates/eqn-core" }

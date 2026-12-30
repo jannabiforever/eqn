@@ -1648,6 +1648,7 @@ dependencies = [
 name = "geometry-app"
 version = "0.0.0"
 dependencies = [
+ "eqn-core",
  "eqn-poly",
  "geometry-core",
  "gpui",
