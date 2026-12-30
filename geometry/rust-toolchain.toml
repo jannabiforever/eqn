@@ -1,0 +1,6 @@
+# gpui tracks the latest stable and uses std APIs that the nightly pinned for
+# the eqn crates (see ../rust-toolchain.toml) does not have yet.
+[toolchain]
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

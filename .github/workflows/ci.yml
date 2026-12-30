@@ -18,6 +18,8 @@ jobs:
           components: rustfmt
       - run: cargo fmt --all -- --check
       - run: cargo fmt --manifest-path oracle/Cargo.toml -- --check
+      # geometry/ pins stable for gpui, so ask for the nightly rustfmt by name.
+      - run: cargo +nightly fmt --manifest-path geometry/Cargo.toml --all -- --check
 
   clippy:
     runs-on: ubuntu-latest
@@ -50,6 +52,38 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --workspace --all-targets --all-features
       - run: cargo test --workspace --all-features
+
+  geometry-core:
+    # The dynamic geometry workspace is outside the published crates and has
+    # its own lockfile. Its GUI-free half is tested here on every platform
+    # the eqn crates are; the gpui half is checked on macOS below.
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: geometry
+      - run: cargo clippy --manifest-path geometry/Cargo.toml -p geometry-core --all-targets -- -D warnings
+      - run: cargo test --manifest-path geometry/Cargo.toml -p geometry-core
+
+  geometry-app:
+    runs-on: macos-latest
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: geometry
+      - run: cargo clippy --manifest-path geometry/Cargo.toml -p geometry-app --all-targets -- -D warnings
 
   wasm:
     runs-on: ubuntu-latest
