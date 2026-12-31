@@ -18,6 +18,10 @@ use gpui::{
 use crate::math_view;
 use crate::scene::{Item, Role, Scene};
 
+mod replay;
+
+use replay::Replay;
+
 /// What a click does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tool {
@@ -111,6 +115,10 @@ pub struct Board {
     picks: Vec<Id>,
     drag: Option<Drag>,
     hover: Option<Id>,
+    /// A construction being played back one step at a time, if any.
+    replay: Option<Replay>,
+    /// The size of the window as last drawn, for fitting the view.
+    viewport: (f64, f64),
 }
 
 impl Board {
@@ -163,6 +171,8 @@ impl Board {
             picks: Vec::new(),
             drag: None,
             hover: None,
+            replay: None,
+            viewport: (1100.0, 720.0),
         };
         board.floating = board.construction.evaluate();
         board
@@ -340,6 +350,12 @@ impl Board {
     }
 
     fn press(&mut self, x: f64, y: f64, cx: &mut Context<Self>) {
+        if let Some(replay) = &mut self.replay {
+            // A replayed construction is looked at, not edited.
+            replay.follow = false;
+            self.drag = Some(Drag::Pan { last: (x, y) });
+            return;
+        }
         match self.tool {
             Tool::Move => {
                 self.drag = match self.hit(x, y, true) {
@@ -497,9 +513,14 @@ impl Board {
     }
 
     fn scene(&self) -> Scene {
+        let shown = self
+            .replay
+            .as_ref()
+            .map_or(self.floating.len(), |r| r.shown);
         let items = self
             .floating
             .iter()
+            .take(shown)
             .enumerate()
             .map(|(index, shape)| {
                 let id = Id(index);
@@ -513,7 +534,8 @@ impl Board {
                     shape: shape.clone(),
                     role,
                     hovered: self.hover == Some(id),
-                    picked: self.picks.contains(&id),
+                    picked: self.picks.contains(&id) || self.replay_current(id),
+                    opacity: self.replay_opacity(id),
                 }
             })
             .collect();
@@ -578,6 +600,9 @@ impl Board {
         }
         column
             .child(div().h(px(1.0)).bg(rgb(0xd1d5db)))
+            .child(self.button("Heptadecagon", false, true, cx, |this, cx| {
+                this.start_heptadecagon(cx)
+            }))
             .child(
                 self.button("Undo", false, !self.history.is_empty(), cx, |this, cx| {
                     this.undo(cx)
@@ -587,7 +612,12 @@ impl Board {
 
     /// The row for `id`: its name and what it is, exactly if that is known.
     fn row(&self, id: Id) -> (AnyElement, bool) {
-        let name = format!("{}: ", self.name(id));
+        self.row_named(id, self.name(id))
+    }
+
+    /// Like [`Self::row`], with the object called `name`.
+    fn row_named(&self, id: Id, name: String) -> (AnyElement, bool) {
+        let name = format!("{name}: ");
         let size = 14.0;
         let label = div()
             .text_size(px(size))
@@ -597,11 +627,14 @@ impl Board {
         if let Some(description) = description
             && !matches!(description, Description::TooLong { .. })
         {
-            let row = div()
-                .flex()
-                .items_center()
-                .child(label)
+            // A formula wider than the panel scrolls sideways.
+            let formula = div()
+                .id(("formula", id.0))
+                .flex_1()
+                .min_w(px(0.0))
+                .overflow_x_scroll()
                 .child(math_view::describe(description, size));
+            let row = div().flex().items_center().child(label).child(formula);
             return (row.into_any_element(), true);
         }
         let approximate = match &self.floating[id.0] {
@@ -667,6 +700,9 @@ impl Board {
                 let Shape::Point { x, y } = shape else {
                     return None;
                 };
+                if self.replay.is_some() && !self.replay_labelled(Id(index)) {
+                    return None;
+                }
                 let (sx, sy) = self.view.to_screen(*x, *y);
                 Some(
                     div()
@@ -675,7 +711,10 @@ impl Board {
                         .top(px(sy as f32 - 24.0))
                         .text_sm()
                         .text_color(rgb(0x374151))
-                        .child(self.name(Id(index))),
+                        .child(match self.replay {
+                            Some(_) => self.replay_name(Id(index)),
+                            None => self.name(Id(index)),
+                        }),
                 )
             })
             .collect()
@@ -685,6 +724,10 @@ impl Board {
 impl Render for Board {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let viewport = window.viewport_size();
+        self.viewport = (
+            f32::from(viewport.width) as f64,
+            f32::from(viewport.height) as f64,
+        );
         if !self.centered {
             self.view.origin = (
                 f32::from(viewport.width) as f64 / 2.0,
@@ -756,6 +799,9 @@ impl Render for Board {
                     .on_scroll(cx.listener(move |this, event: &ScrollEvent, _, cx| {
                         let delta = event.delta.pixel_delta(px(18.0));
                         let (x, y) = position(event.position);
+                        if let Some(replay) = &mut this.replay {
+                            replay.follow = false;
+                        }
                         this.view.zoom_at(
                             x,
                             y,
@@ -765,8 +811,14 @@ impl Render for Board {
                     })),
             )
             .children(self.labels())
-            .child(self.toolbar(cx))
-            .child(self.panel())
+            .child(match self.replay {
+                Some(_) => self.replay_bar(cx).into_any_element(),
+                None => self.toolbar(cx).into_any_element(),
+            })
+            .child(match self.replay {
+                Some(_) => self.replay_panel().into_any_element(),
+                None => self.panel().into_any_element(),
+            })
             .child(
                 div()
                     .absolute()
@@ -774,7 +826,11 @@ impl Render for Board {
                     .bottom(px(12.0))
                     .text_sm()
                     .text_color(rgb(0x4b5563))
-                    .child(status),
+                    .child(if self.replay.is_some() {
+                        String::new()
+                    } else {
+                        status
+                    }),
             )
     }
 }

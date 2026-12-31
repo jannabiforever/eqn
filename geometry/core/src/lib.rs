@@ -11,8 +11,10 @@
 
 pub mod construction;
 pub mod describe;
+pub mod heptadecagon;
 pub mod scalar;
 pub mod shape;
+pub mod steps;
 pub mod view;
 
 pub use construction::{Construction, Id, Object};
